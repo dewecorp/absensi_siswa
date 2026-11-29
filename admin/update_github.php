@@ -30,8 +30,14 @@ function createSourceBackupBeforeUpdate(string $project_root): array {
         return ['success' => false, 'message' => 'File backup source tidak bisa dibuat.'];
     }
 
-    $excluded_dirs = ['.git', 'backups', 'node_modules', 'vendor', 'sessions', 'cache', 'tmp', 'temp', 'update_temp_folder', 'uploads'];
+    // Exclude folder berat dan library statis agar backup source super cepat (~1 detik)
+    $excluded_dirs = [
+        '.git', 'backups', 'node_modules', 'vendor', 'sessions', 'cache', 'tmp', 'temp', 
+        'update_temp_folder', 'uploads', 'assets/uploads', 'assets/vendor', 'assets/fonts', 
+        'assets/fontawesome', 'pembayaran/vendor'
+    ];
     $excluded_files = ['update_temp.zip', 'source_backup.zip'];
+    $allowed_exts = ['php', 'js', 'css', 'json', 'sql', 'html', 'txt'];
     $root_len = strlen(rtrim($project_root, '/\\')) + 1;
     $file_count = 0;
 
@@ -46,17 +52,18 @@ function createSourceBackupBeforeUpdate(string $project_root): array {
             $relative = str_replace('\\', '/', substr($path, $root_len));
             $parts = explode('/', $relative);
 
-            // Jangan ikut sertakan folder uploads, cache, vendor, dll agar hemat memori & cepat
             if (array_intersect($parts, $excluded_dirs) || in_array(basename($relative), $excluded_files, true)) {
                 continue;
             }
             if ($file->isFile()) {
-                $zip->addFile($path, $relative);
-                $file_count++;
+                $ext = strtolower($file->getExtension());
+                if (in_array($ext, $allowed_exts, true)) {
+                    $zip->addFile($path, $relative);
+                    $file_count++;
+                }
             }
         }
     } catch (Throwable $e) {
-        // Abaikan error permission dir saat traversal agar tidak memicu fatal error
         error_log('createSourceBackupBeforeUpdate warning: ' . $e->getMessage());
     }
 
@@ -227,7 +234,6 @@ if ($request_method === 'POST' && $action === 'update_from_github') {
             'https://github.com/dewecorp/absensi_siswa/archive/refs/heads/main.zip'
         ];
         $temp_zip = $project_root . '/update_temp.zip';
-        $temp_extract_path = $project_root . '/update_temp_folder';
 
         $zip_content = false;
         $curl_error = '';
@@ -271,71 +277,95 @@ if ($request_method === 'POST' && $action === 'update_from_github') {
             failUpdateAndLock('Gagal menyimpan file update temporary di server (periksa izin folder root).');
         }
 
-        // Extract ZIP
+        // Extract ZIP langsung secara diferensial (hanya menulis file yang berubah)
         $zip = new ZipArchive;
-        if ($zip->open($temp_zip) === TRUE) {
-            if (!is_dir($temp_extract_path)) @mkdir($temp_extract_path, 0755, true);
-            $zip->extractTo($temp_extract_path);
+        if ($zip->open($temp_zip) === true) {
+            $numFiles = $zip->numFiles;
+            if ($numFiles <= 0) {
+                $zip->close();
+                @unlink($temp_zip);
+                failUpdateAndLock('File ZIP update kosong.');
+            }
+
+            // Tentukan folder pembungkus (misal "absensi_siswa-main/")
+            $firstEntry = (string)$zip->getNameIndex(0);
+            $slashPos = strpos($firstEntry, '/');
+            $prefix = ($slashPos !== false) ? substr($firstEntry, 0, $slashPos + 1) : '';
+            $prefixLen = strlen($prefix);
+
+            $updatedFiles = 0;
+
+            for ($i = 0; $i < $numFiles; $i++) {
+                $entryName = $zip->getNameIndex($i);
+                if ($prefixLen > 0 && strpos($entryName, $prefix) !== 0) {
+                    continue;
+                }
+                $relPath = ($prefixLen > 0) ? substr($entryName, $prefixLen) : $entryName;
+                if ($relPath === '' || $relPath === false) {
+                    continue;
+                }
+
+                // Lindungi konfigurasi dan berkas upload penting
+                if (
+                    strpos($relPath, 'config/database.php') !== false ||
+                    strpos($relPath, 'config/runtime_settings.php') !== false ||
+                    strpos($relPath, 'assets/uploads') !== false ||
+                    strpos($relPath, 'backups') !== false ||
+                    strpos($relPath, '.git') !== false
+                ) {
+                    continue;
+                }
+
+                $destPath = $project_root . '/' . $relPath;
+
+                // Jika folder
+                if (substr($relPath, -1) === '/') {
+                    if (!is_dir($destPath)) {
+                        @mkdir($destPath, 0755, true);
+                    }
+                    continue;
+                }
+
+                // OPTIMISASI CEPAT: Cek apakah file sudah sama (ukuran & CRC32). Jika sama persis, lewati (0 disk write)!
+                $stat = $zip->statIndex($i);
+                $entrySize = $stat['size'] ?? 0;
+                if (is_file($destPath) && filesize($destPath) === $entrySize) {
+                    $statCrc = $stat['crc'] ?? 0;
+                    if ($statCrc > 0 && hexdec(hash_file('crc32b', $destPath)) === $statCrc) {
+                        continue; // File sudah identik, tidak perlu disentuh
+                    }
+                }
+
+                $destDir = dirname($destPath);
+                if (!is_dir($destDir)) {
+                    @mkdir($destDir, 0755, true);
+                }
+
+                // Tulis file langsung dari stream ZIP (tanpa folder temporary / tanpa copy_recursive)
+                $in = $zip->getStream($entryName);
+                if ($in) {
+                    $out = @fopen($destPath, 'wb');
+                    if ($out) {
+                        stream_copy_to_stream($in, $out);
+                        fclose($out);
+                        $updatedFiles++;
+                    }
+                    fclose($in);
+                }
+            }
+
             $zip->close();
             @unlink($temp_zip);
 
-            $extracted_folders = glob($temp_extract_path . '/*', GLOB_ONLYDIR);
-            if (!empty($extracted_folders)) {
-                $source = $extracted_folders[0]; 
-                
-                $copy_recursive = function($src, $dst) use (&$copy_recursive) {
-                    if (!is_dir($src)) return;
-                    $dir = @opendir($src);
-                    if (!$dir) return;
-                    if (!is_dir($dst)) @mkdir($dst, 0755, true);
-                    while (false !== ($file = readdir($dir))) {
-                        if ($file !== '.' && $file !== '..') {
-                            $src_file = $src . '/' . $file;
-                            $dst_file = $dst . '/' . $file;
-                            
-                            // Lindungi konfigurasi database, runtime, dan berkas uploads lokal hosting
-                            $rel_dst = str_replace('\\', '/', $dst_file);
-                            if (
-                                strpos($rel_dst, 'config/database.php') !== false ||
-                                strpos($rel_dst, 'config/runtime_settings.php') !== false ||
-                                strpos($rel_dst, 'assets/uploads') !== false ||
-                                strpos($rel_dst, 'backups') !== false
-                            ) {
-                                continue;
-                            }
-
-                            if (is_dir($src_file)) {
-                                $copy_recursive($src_file, $dst_file);
-                            } else {
-                                @copy($src_file, $dst_file);
-                            }
-                        }
-                    }
-                    closedir($dir);
-                };
-
-                $copy_recursive($source, $project_root);
-                
-                // Cleanup temp folder
-                $delete_recursive = function($dir) use (&$delete_recursive) {
-                    if (!is_dir($dir)) return;
-                    $files = array_diff(scandir($dir), ['.', '..']);
-                    foreach ($files as $file) {
-                        (is_dir("$dir/$file")) ? $delete_recursive("$dir/$file") : @unlink("$dir/$file");
-                    }
-                    return @rmdir($dir);
-                };
-                $delete_recursive($temp_extract_path);
-
-                logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Update via ZIP berhasil');
-                @file_put_contents($project_root . '/version.txt', date('YmdHis'));
-                appSaveRuntimeSettings(['self_update_enabled' => false]);
-                echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.']);
-            } else {
-                failUpdateAndLock('Struktur file ZIP GitHub tidak sesuai.');
-            }
+            logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', "Update via ZIP diferensial berhasil ($updatedFiles berkas disinkronkan)");
+            @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+            appSaveRuntimeSettings(['self_update_enabled' => false]);
+            echo json_encode([
+                'success' => true,
+                'message' => "Aplikasi berhasil diperbarui ($updatedFiles file disinkronkan). Update sistem otomatis dinonaktifkan kembali."
+            ]);
         } else {
-            failUpdateAndLock('Gagal mengekstrak file update ZIP (file rusak atau tidak lengkap).');
+            failUpdateAndLock('Gagal membuka file update ZIP (file rusak atau tidak lengkap).');
         }
     } catch (Throwable $e) {
         appSaveRuntimeSettings(['self_update_enabled' => false]);

@@ -608,6 +608,24 @@ include '../templates/sidebar.php';
 .diskusi-act.liked { color: #1877f2 !important; background: #e7f3ff !important; }
 button:focus, .btn:focus, a:focus { outline: none !important; box-shadow: none !important; }
 .diskusi-reply-box { margin-left: 40px; border-left: 2px solid #e5e7eb; padding-left: 10px; }
+@media (max-width: 575.98px) {
+    .diskusi-card { border-radius: 14px !important; margin-bottom: 10px !important; }
+    .diskusi-card .card-body { padding: 12px 10px !important; }
+    .diskusi-card .px-3 { padding-left: 8px !important; padding-right: 8px !important; }
+    .diskusi-card .mx-3 { margin-left: 6px !important; margin-right: 6px !important; }
+    .diskusi-reply-box { margin-left: 10px !important; padding-left: 8px !important; border-left: 2px solid #e2e8f0 !important; }
+    .diskusi-komen-item .flex-grow-1 { min-width: 0 !important; }
+    .diskusi-bubble { max-width: 100% !important; word-break: break-word !important; overflow-wrap: anywhere !important; padding: 8px 10px !important; }
+    .diskusi-comment-form { width: 100% !important; max-width: 100% !important; }
+    .diskusi-comment-form .diskusi-emoji-wrap { display: flex !important; align-items: center !important; gap: 4px !important; width: 100% !important; }
+    .diskusi-comment-form .diskusi-avatar { width: 28px !important; height: 28px !important; font-size: 11px !important; flex-shrink: 0 !important; }
+    .diskusi-comment-form .diskusi-pill { flex: 1 1 auto !important; min-width: 0 !important; width: 100% !important; padding: 7px 10px !important; font-size: 13px !important; height: 36px !important; }
+    .diskusi-comment-form label.text-muted { padding: 2px 4px !important; margin-bottom: 0 !important; flex-shrink: 0 !important; }
+    .diskusi-comment-form label.text-muted i { font-size: 15px !important; }
+    .diskusi-comment-form .diskusi-emoji-btn { font-size: 16px !important; padding: 0 2px !important; line-height: 1 !important; flex-shrink: 0 !important; }
+    .diskusi-comment-form .diskusi-tag-btn { padding: 3px 6px !important; font-size: 11px !important; flex-shrink: 0 !important; }
+    .diskusi-comment-form button[type="submit"] { width: 32px !important; height: 32px !important; flex-shrink: 0 !important; }
+}
 .diskusi-file-mini img { max-width: 160px; border-radius: 8px; display: block; }
 .diskusi-file-mini video { max-width: 220px; border-radius: 8px; display: block; }
 .diskusi-media { background: #f8fafc; }
@@ -839,7 +857,7 @@ button:focus, .btn:focus, a:focus { outline: none !important; box-shadow: none !
                                     <button type="button" class="diskusi-emoji-btn" data-target="#komen-isi-<?= (int)$p['id'] ?>" title="Emoticon">😀</button>
                                     <span class="diskusi-emoji-panel"></span>
                                 </span>
-                                <button type="button" class="diskusi-tag-btn" data-target="#komen-isi-<?= (int)$p['id'] ?>" title="Colek teman (@)">Colek</button>
+                                <button type="button" class="diskusi-tag-btn" data-target="#komen-isi-<?= (int)$p['id'] ?>" title="Colek teman (@)"><span class="d-none d-sm-inline">Colek</span><span class="d-inline d-sm-none"><i class="fas fa-at"></i></span></button>
                                 
                                 <button type="submit" class="btn btn-sm btn-primary" style="border-radius:50%;width:32px;height:32px;padding:0;flex-shrink:0;" title="Kirim"><i class="fas fa-paper-plane" style="font-size:12px;"></i></button>
                             </div>

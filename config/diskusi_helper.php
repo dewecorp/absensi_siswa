@@ -464,7 +464,7 @@ function diskusi_render_comments_tree(array $komen_list, int $post_id, int $sele
 
             $html .= '<div class="d-flex mt-2 diskusi-komen-item" id="comment-' . $cid . '" style="gap:8px;">';
             $html .= $avatar_html;
-            $html .= '<div class="flex-grow-1">';
+            $html .= '<div class="flex-grow-1" style="min-width:0;">';
             $html .= '<div class="diskusi-bubble px-3 py-2">';
             $html .= '<div class="diskusi-nama"><strong>' . htmlspecialchars($cname) . '</strong>';
             if ($c_guru) {
@@ -575,7 +575,7 @@ function forum_render_comments_tree(array $komen_list, int $post_id, string $cur
 
             $html .= '<div class="d-flex mt-2 diskusi-komen-item" id="comment-' . $cid . '" style="gap:8px;">';
             $html .= $avatar_html;
-            $html .= '<div class="flex-grow-1">';
+            $html .= '<div class="flex-grow-1" style="min-width:0;">';
             $html .= '<div class="diskusi-bubble px-3 py-2">';
             $html .= '<div class="diskusi-nama"><strong>' . htmlspecialchars($cname) . '</strong> ' . $role_badge . '</div>';
             if (trim((string)$c['isi']) !== '') {

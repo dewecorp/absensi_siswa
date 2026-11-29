@@ -18,6 +18,24 @@
         max-width: 100% !important;
     }
 
+    /* Pastikan jarak aman dari mobile app header */
+    body.mobile-has-app-header .main-content {
+        padding-top: 76px !important;
+    }
+
+    /* Card filter kelas & mapel lebih compact & tidak mepet */
+    .section-body > .card:first-child {
+        border-radius: 16px !important;
+        margin-top: 4px !important;
+        margin-bottom: 12px !important;
+    }
+    .section-body > .card:first-child .card-body {
+        padding: 14px 14px 8px 14px !important;
+    }
+    .section-body > .card:first-child .row {
+        margin-bottom: 4px !important;
+    }
+
     /* Hide desktop table and wrappers */
     .nilai-desktop-view {
         display: none !important;

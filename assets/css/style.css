@@ -3744,7 +3744,7 @@ body:not(.sidebar-mini) .sidebar-style-2 .sidebar-menu li.active ul.dropdown-men
 /* main-content padding mengikuti ada/tidaknya mobile-app-header */
 @media (max-width: 991.98px) {
   body.mobile-has-app-header .main-content {
-    padding-top: 82px !important;
+    padding-top: 76px !important;
   }
   body.mobile-no-app-header .main-content {
     padding-top: 0 !important;

@@ -298,9 +298,9 @@ require_once '../templates/sidebar.php';
         </div>
 
         <div class="section-body">
-            <div class="card">
+            <div class="card nilai-filter-card">
                 <div class="card-body">
-                    <div class="row mb-4">
+                    <div class="row mb-2 mb-md-4">
                         <?php if (count($classes) > 1): ?>
                         <div class="col-md-4">
                             <label>Kelas</label>

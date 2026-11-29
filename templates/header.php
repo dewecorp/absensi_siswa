@@ -804,13 +804,17 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
             .main-navbar, .navbar-bg {
                 display: none !important;
             }
-            .main-content {
-                padding-top: 20px !important;
-                padding-left: 20px !important;
-                padding-right: 20px !important;
+            body.mobile-no-app-header .main-content {
+                padding-top: 0 !important;
+                padding-left: 16px !important;
+                padding-right: 16px !important;
+                padding-bottom: 84px !important;
             }
-            .main-content.has-mobile-app-header {
-                padding-top: 56px !important;
+            body.mobile-has-app-header .main-content {
+                padding-top: 76px !important;
+                padding-left: 16px !important;
+                padding-right: 16px !important;
+                padding-bottom: 84px !important;
             }
         }
 

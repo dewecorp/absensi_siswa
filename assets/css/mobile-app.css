@@ -19,12 +19,17 @@
 
   body { background: var(--mapp-bg) !important; }
   .main-content { background: var(--mapp-bg); }
-  /* Reset padding desktop — navbar mobile ada di dalam main-content */
-  body.mobile-no-app-header .main-content,
-  body.mobile-has-app-header .main-content {
+  /* Reset padding desktop — dashboard tanpa header fixed, subhalaman wajib beri ruang untuk header fixed */
+  body.mobile-no-app-header .main-content {
     padding-top: 0 !important;
-    padding-left: 20px !important;
-    padding-right: 20px !important;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    padding-bottom: 84px !important;
+  }
+  body.mobile-has-app-header .main-content {
+    padding-top: 76px !important;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
     padding-bottom: 84px !important;
   }
   /* Spacer lama 70px di footer tidak diperlukan lagi: sudah ada padding-bottom 84px.
@@ -621,6 +626,116 @@
   /* Tabel & card umum tetap nyaman di HP */
   .card { border-radius: 18px !important; }
   .table-responsive { border-radius: 12px; border: 1.5px solid var(--mapp-border); }
+
+  /* Pastikan elemen card / box teratas di subhalaman tidak mepet atau menabrak header */
+  body.mobile-has-app-header .main-content > .section,
+  body.mobile-has-app-header .main-content > .section > .section-body {
+    padding-top: 4px !important;
+  }
+  body.mobile-has-app-header .main-content .card:first-child {
+    margin-top: 0 !important;
+  }
+
+  /* ---------- Forum & Diskusi Responsif Smartphone ---------- */
+  .diskusi-feed {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  .diskusi-card {
+    border-radius: 16px !important;
+    margin-bottom: 12px !important;
+    overflow: hidden !important;
+  }
+  .diskusi-card .px-3 {
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+  .diskusi-card .mx-3 {
+    margin-left: 8px !important;
+    margin-right: 8px !important;
+  }
+
+  /* Bubble komentar & tree balasan */
+  .diskusi-komen-item {
+    max-width: 100% !important;
+  }
+  .diskusi-komen-item .flex-grow-1 {
+    min-width: 0 !important;
+  }
+  .diskusi-bubble {
+    max-width: 100% !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    padding: 8px 10px !important;
+  }
+  .diskusi-bubble .diskusi-teks {
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+  }
+
+  /* Indentasi balasan di smartphone ramping */
+  .diskusi-reply-box {
+    margin-left: 10px !important;
+    padding-left: 8px !important;
+    border-left: 2px solid #e2e8f0 !important;
+  }
+
+  /* Form komentar / balasan: tidak menabrak samping */
+  .diskusi-comment-form {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .diskusi-comment-form .diskusi-emoji-wrap {
+    display: flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+  .diskusi-comment-form .diskusi-avatar {
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 11px !important;
+    flex-shrink: 0 !important;
+  }
+  .diskusi-comment-form .diskusi-pill {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    padding: 7px 10px !important;
+    font-size: 13px !important;
+    height: 36px !important;
+    line-height: normal !important;
+  }
+  .diskusi-comment-form label[title="Lampirkan foto/file"] {
+    padding: 2px 4px !important;
+    margin-bottom: 0 !important;
+    flex-shrink: 0 !important;
+  }
+  .diskusi-comment-form label[title="Lampirkan foto/file"] i {
+    font-size: 15px !important;
+  }
+  .diskusi-comment-form .diskusi-emoji-btn {
+    font-size: 16px !important;
+    padding: 0 2px !important;
+    line-height: 1 !important;
+    flex-shrink: 0 !important;
+  }
+  .diskusi-comment-form .diskusi-tag-btn {
+    padding: 3px 6px !important;
+    font-size: 11px !important;
+    flex-shrink: 0 !important;
+    line-height: 1.3 !important;
+  }
+  .diskusi-comment-form button[type="submit"] {
+    width: 32px !important;
+    height: 32px !important;
+    flex-shrink: 0 !important;
+    font-size: 11px !important;
+    padding: 0 !important;
+  }
 }
 
 /* Samakan tinggi box barcode & agenda (desktop) */
