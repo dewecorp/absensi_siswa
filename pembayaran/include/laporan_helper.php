@@ -62,8 +62,8 @@ function daftar_siswa_alumni_lunas($koneksi, $tahun_ajaran_aktif = null, $limit 
     $q_alumni = mysqli_query(
         $koneksi,
         "SELECT s.nisn, s.nama
-         FROM siswa s
-         JOIN kelas k ON s.id_kelas = k.id_kelas
+         FROM tb_siswa s
+         JOIN tb_kelas k ON s.id_kelas = k.id_kelas
          WHERE LOWER(k.nama_kelas) LIKE '%alumni%'
          ORDER BY s.nama ASC
          LIMIT $limit"
@@ -546,7 +546,7 @@ function cek_tunggakan_tahun_ajaran_lama($koneksi, $nisn, $tahun_ajaran_aktif = 
     $hasil = [];
 
     // Siswa kelas 1 tidak punya tunggakan tahun lampau
-    $q_k = mysqli_query($koneksi, "SELECT k.nama_kelas FROM siswa s JOIN kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '" . mysqli_real_escape_string($koneksi, $nisn) . "' LIMIT 1");
+    $q_k = mysqli_query($koneksi, "SELECT k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '" . mysqli_real_escape_string($koneksi, $nisn) . "' LIMIT 1");
     if ($q_k && ($r_k = mysqli_fetch_assoc($q_k))) {
         $nm = trim($r_k['nama_kelas']);
         if ($nm === '1' || $nm === 'I') return false;
@@ -613,20 +613,20 @@ function ensure_siswa_tanggal_masuk_column($koneksi) {
     static $checked = false;
     if ($checked) return;
     $checked = true;
-    $col = mysqli_query($koneksi, "SHOW COLUMNS FROM siswa LIKE 'tanggal_masuk'");
+    $col = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE 'tanggal_masuk'");
     if (!$col || mysqli_num_rows($col) == 0) {
-        mysqli_query($koneksi, "ALTER TABLE siswa ADD tanggal_masuk DATE NULL AFTER nama_wali");
+        mysqli_query($koneksi, "ALTER TABLE tb_siswa ADD tanggal_masuk DATE NULL AFTER nama_wali");
     }
 
-    $col_tm = mysqli_query($koneksi, "SHOW COLUMNS FROM siswa LIKE 'tahun_masuk'");
+    $col_tm = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE 'tahun_masuk'");
     if (!$col_tm || mysqli_num_rows($col_tm) == 0) {
-        mysqli_query($koneksi, "ALTER TABLE siswa ADD tahun_masuk VARCHAR(10) DEFAULT '' AFTER nama_wali");
+        mysqli_query($koneksi, "ALTER TABLE tb_siswa ADD tahun_masuk VARCHAR(10) GENERATED ALWAYS AS (CASE WHEN tanggal_masuk IS NULL THEN '' ELSE DATE_FORMAT(tanggal_masuk, '%Y') END) VIRTUAL");
     }
 }
 
 function get_bulan_masuk_siswa($koneksi, $nisn, $tahun_ajaran) {
     $nisn_esc = mysqli_real_escape_string($koneksi, $nisn);
-    $q = mysqli_query($koneksi, "SELECT tahun_masuk, tanggal_masuk FROM siswa WHERE nisn = '$nisn_esc' LIMIT 1");
+    $q = mysqli_query($koneksi, "SELECT tahun_masuk, tanggal_masuk FROM tb_siswa WHERE nisn = '$nisn_esc' LIMIT 1");
     if (!$q || !($row = mysqli_fetch_assoc($q))) return 0;
     if (!preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', $tahun_ajaran, $m)) return 0;
     $tahun_mulai = (int)$m[1];
@@ -673,7 +673,7 @@ function cek_tagihan_tunggakan($koneksi, $nisn, $tahun_ajaran = null) {
         return false;
     }
 
-    $q_siswa = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM siswa s JOIN kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn'");
+    $q_siswa = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn'");
     $d_siswa = mysqli_fetch_assoc($q_siswa);
     if (!$d_siswa) {
         return false;

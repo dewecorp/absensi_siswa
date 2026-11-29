@@ -18,7 +18,7 @@ $tahun_ajaran_aktif = get_tahun_ajaran_aktif($koneksi);
 $is_tahun_ajaran_aktif = $tahun_ajaran === $tahun_ajaran_aktif;
 
 // Get Data Siswa & Kelas
-$q_siswa_detail = mysqli_query($koneksi, "SELECT siswa.*, kelas.nama_kelas FROM siswa JOIN kelas ON siswa.id_kelas = kelas.id_kelas WHERE siswa.nisn = '$nisn'");
+$q_siswa_detail = mysqli_query($koneksi, "SELECT tb_siswa.*, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE tb_siswa.nisn = '$nisn'");
 $d_siswa = mysqli_fetch_assoc($q_siswa_detail);
 $nama_kelas = $d_siswa['nama_kelas'];
 

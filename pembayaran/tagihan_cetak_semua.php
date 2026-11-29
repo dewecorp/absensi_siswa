@@ -14,13 +14,13 @@ if (!isset($_GET['id_kelas'])) {
 $id_kelas = $_GET['id_kelas'];
 
 // Get Data Kelas
-$q_kelas = mysqli_query($koneksi, "SELECT nama_kelas FROM kelas WHERE id_kelas = '$id_kelas'");
+$q_kelas = mysqli_query($koneksi, "SELECT nama_kelas FROM tb_kelas WHERE id_kelas = '$id_kelas'");
 $d_kelas = mysqli_fetch_assoc($q_kelas);
 $nama_kelas = $d_kelas['nama_kelas'];
 $is_kelas_alumni = kelas_adalah_alumni($nama_kelas);
 
 // Get Data Siswa
-$q_siswa = mysqli_query($koneksi, "SELECT * FROM siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
+$q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
 
 // Get School Settings
 $q_setting = mysqli_query($koneksi, "SELECT * FROM pengaturan WHERE id_pengaturan = 1");

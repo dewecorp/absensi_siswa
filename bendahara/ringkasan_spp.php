@@ -42,7 +42,7 @@ if ($db_ok) {
         }
         if ($filter_ta === '') $filter_ta = $tahun_options[0] ?? '';
 
-        $total_siswa = (int)$spp->query("SELECT COUNT(*) FROM siswa s JOIN kelas k ON s.id_kelas = k.id_kelas WHERE LOWER(k.nama_kelas) NOT LIKE '%alumni%'")->fetchColumn();
+        $total_siswa = (int)$spp->query("SELECT COUNT(*) FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE LOWER(k.nama_kelas) NOT LIKE '%alumni%'")->fetchColumn();
         $total_jenis = (int)$spp->query("SELECT COUNT(*) FROM jenis_bayar WHERE status = 'Aktif'")->fetchColumn();
 
         $stmt = $spp->prepare("SELECT COALESCE(SUM(jumlah_bayar),0), COUNT(*) FROM pembayaran WHERE tahun_ajaran = ?");
@@ -64,8 +64,8 @@ if ($db_ok) {
         $stmt = $spp->prepare("
             SELECT k.nama_kelas, COUNT(DISTINCT s.nisn) AS jumlah_siswa,
                    COALESCE(SUM(p.jumlah_bayar),0) AS total
-            FROM kelas k
-            LEFT JOIN siswa s ON s.id_kelas = k.id_kelas
+            FROM tb_kelas k
+            LEFT JOIN tb_siswa s ON s.id_kelas = k.id_kelas
             LEFT JOIN pembayaran p ON p.nisn = s.nisn AND p.tahun_ajaran = ?
             WHERE LOWER(k.nama_kelas) NOT LIKE '%alumni%'
             GROUP BY k.id_kelas, k.nama_kelas
@@ -78,8 +78,8 @@ if ($db_ok) {
             SELECT p.no_transaksi, p.tgl_bayar, p.jumlah_bayar, p.tahun_ajaran,
                    s.nama, k.nama_kelas, jb.nama_pembayaran
             FROM pembayaran p
-            LEFT JOIN siswa s ON s.nisn = p.nisn
-            LEFT JOIN kelas k ON s.id_kelas = k.id_kelas
+            LEFT JOIN tb_siswa s ON s.nisn = p.nisn
+            LEFT JOIN tb_kelas k ON s.id_kelas = k.id_kelas
             LEFT JOIN jenis_bayar jb ON jb.id_jenis_bayar = p.id_jenis_bayar
             WHERE p.tahun_ajaran = ?
             ORDER BY p.tgl_bayar DESC, p.id_pembayaran DESC

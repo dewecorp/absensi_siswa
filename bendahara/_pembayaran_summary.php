@@ -28,8 +28,8 @@ if (!function_exists('bendahara_pembayaran_summary')) {
         $jml_siswa = 0;
         $q_siswa = mysqli_query($koneksi, "
             SELECT COUNT(*) AS total
-            FROM siswa s
-            JOIN kelas k ON s.id_kelas = k.id_kelas
+            FROM tb_siswa s
+            JOIN tb_kelas k ON s.id_kelas = k.id_kelas
             WHERE LOWER(k.nama_kelas) NOT LIKE '%alumni%'
         ");
         if ($q_siswa) {
@@ -80,7 +80,7 @@ if (!function_exists('bendahara_pembayaran_summary')) {
         $total_tagihan_aktif = 0;
         $q_siswa_tagihan = mysqli_query($koneksi, "
             SELECT s.nisn
-            FROM siswa s
+            FROM tb_siswa s
         ");
         if ($q_siswa_tagihan) {
             while ($siswa_tagihan = mysqli_fetch_assoc($q_siswa_tagihan)) {

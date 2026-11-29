@@ -15,8 +15,8 @@ if (isset($_POST['no_transaksi'])) {
                                         jb.nominal as nominal_asli,
                                         jb.tagihan_kelas
                                      FROM pembayaran p
-                                     JOIN siswa s ON p.nisn = s.nisn
-                                     JOIN kelas k ON s.id_kelas = k.id_kelas
+                                     JOIN tb_siswa s ON p.nisn = s.nisn
+                                     JOIN tb_kelas k ON s.id_kelas = k.id_kelas
                                      JOIN jenis_bayar jb ON p.id_jenis_bayar = jb.id_jenis_bayar
                                      WHERE p.no_transaksi = '$no_transaksi'");
 

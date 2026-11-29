@@ -8,8 +8,8 @@ if (!isset($_SESSION['login'])) {
 
 $query = mysqli_query($koneksi, "SELECT pembayaran.*, siswa.nama AS nama_siswa, kelas.nama_kelas, jenis_bayar.nama_pembayaran, jenis_bayar.tipe_bayar 
                                  FROM pembayaran 
-                                 JOIN siswa ON pembayaran.nisn = siswa.nisn 
-                                 JOIN kelas ON siswa.id_kelas = kelas.id_kelas 
+                                 JOIN tb_siswa ON pembayaran.nisn = tb_siswa.nisn 
+                                 JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas 
                                  JOIN jenis_bayar ON pembayaran.id_jenis_bayar = jenis_bayar.id_jenis_bayar 
                                  ORDER BY pembayaran.created_at DESC, pembayaran.id_pembayaran DESC");
 

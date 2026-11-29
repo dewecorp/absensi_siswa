@@ -37,8 +37,8 @@ $tahun_ajaran_aktif_dashboard_esc = mysqli_real_escape_string($koneksi, $tahun_a
 // 1. Hitung Jumlah Siswa aktif. Kelas Alumni hanya alat bantu tagihan, bukan siswa aktif.
 $q_siswa = mysqli_query($koneksi, "
     SELECT COUNT(*) as total
-    FROM siswa s
-    JOIN kelas k ON s.id_kelas = k.id_kelas
+    FROM tb_siswa s
+    JOIN tb_kelas k ON s.id_kelas = k.id_kelas
     WHERE LOWER(k.nama_kelas) NOT LIKE '%alumni%'
 ");
 $d_siswa = mysqli_fetch_assoc($q_siswa);
@@ -82,7 +82,7 @@ while ($row = mysqli_fetch_assoc($q_jenis_total)) {
 $total_tagihan_aktif = 0;
 $total_tunggakan = 0;
 $kelas_tunggakan = [];
-$q_kelas_dashboard = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas ORDER BY nama_kelas ASC");
+$q_kelas_dashboard = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM tb_kelas ORDER BY nama_kelas ASC");
 while ($kelas_dashboard = mysqli_fetch_assoc($q_kelas_dashboard)) {
     $id_kelas_dashboard = (int) $kelas_dashboard['id_kelas'];
     $kelas_tunggakan[$id_kelas_dashboard] = [
@@ -98,8 +98,8 @@ while ($kelas_dashboard = mysqli_fetch_assoc($q_kelas_dashboard)) {
 
 $q_siswa_tagihan = mysqli_query($koneksi, "
     SELECT s.nisn, s.nama, k.id_kelas, k.nama_kelas
-    FROM siswa s
-    JOIN kelas k ON s.id_kelas = k.id_kelas
+    FROM tb_siswa s
+    JOIN tb_kelas k ON s.id_kelas = k.id_kelas
     ORDER BY k.nama_kelas ASC, s.nama ASC
 ");
 while ($siswa_tagihan = mysqli_fetch_assoc($q_siswa_tagihan)) {

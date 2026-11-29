@@ -34,7 +34,7 @@ include __DIR__ . '/../templates/pembayaran_header.php';
 </style>
 <?php
 // Fetch Kelas Data
-$q_kelas = mysqli_query($koneksi, "SELECT * FROM kelas ORDER BY nama_kelas ASC");
+$q_kelas = mysqli_query($koneksi, "SELECT * FROM tb_kelas ORDER BY nama_kelas ASC");
 $kelas_list = [];
 while ($k = mysqli_fetch_assoc($q_kelas)) {
     $kelas_list[] = $k;

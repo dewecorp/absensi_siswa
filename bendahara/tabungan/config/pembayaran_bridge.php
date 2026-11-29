@@ -270,7 +270,7 @@ if (!function_exists('tabungan_tagihan_siswa')) {
 
         $tahun_ajaran = tabungan_tahun_ajaran_aktif();
 
-        $st = mysqli_prepare($koneksi, "SELECT s.nisn, s.nama, s.id_kelas, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.nisn = ? LIMIT 1");
+        $st = mysqli_prepare($koneksi, "SELECT s.nisn, s.nama, s.id_kelas, k.nama_kelas FROM tb_siswa s LEFT JOIN tb_kelas k ON k.id_kelas = s.id_kelas WHERE s.nisn = ? LIMIT 1");
         $siswa = null;
         if ($st) {
             mysqli_stmt_bind_param($st, 's', $nisn);

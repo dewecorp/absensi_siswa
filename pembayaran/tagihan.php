@@ -16,7 +16,7 @@ include __DIR__ . '/../templates/pembayaran_header.php';
                         <select name="id_kelas" id="id_kelas" class="form-control select2 filter-kelas" style="width: 100%;" required onchange="this.form.submit()">
                             <option value="">-- Pilih Kelas --</option>
                             <?php
-                            $q_kelas = mysqli_query($koneksi, "SELECT * FROM kelas ORDER BY nama_kelas ASC");
+                            $q_kelas = mysqli_query($koneksi, "SELECT * FROM tb_kelas ORDER BY nama_kelas ASC");
                             while ($k = mysqli_fetch_assoc($q_kelas)) {
                                 $selected = (isset($_GET['id_kelas']) && $_GET['id_kelas'] == $k['id_kelas']) ? 'selected' : '';
                                 echo '<option value="' . $k['id_kelas'] . '" ' . $selected . '>' . $k['nama_kelas'] . '</option>';
@@ -44,7 +44,7 @@ if (isset($_GET['id_kelas'])) {
     ensure_pembayaran_tahun_ajaran_column($koneksi);
     ensure_pembayaran_arsip_table($koneksi);
     ensure_siswa_tanggal_masuk_column($koneksi);
-    $d_kelas = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT nama_kelas FROM kelas WHERE id_kelas = '$id_kelas'"));
+    $d_kelas = mysqli_fetch_assoc(mysqli_query($koneksi, "SELECT nama_kelas FROM tb_kelas WHERE id_kelas = '$id_kelas'"));
     $is_kelas_alumni = kelas_adalah_alumni($d_kelas['nama_kelas'] ?? '');
     $tahun_ajaran_aktif = get_tahun_ajaran_aktif($koneksi);
     $tahun_ajaran_berjalan = tahun_ajaran_berjalan($koneksi);
@@ -73,7 +73,7 @@ if (isset($_GET['id_kelas'])) {
     }
     $tahun_ajaran_opsi = array_values(array_unique($tahun_ajaran_opsi));
 
-    $q_siswa = mysqli_query($koneksi, "SELECT * FROM siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
+    $q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
 ?>
 
 <div class="card">

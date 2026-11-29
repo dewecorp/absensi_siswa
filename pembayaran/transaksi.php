@@ -276,7 +276,7 @@ include __DIR__ . '/../templates/pembayaran_header.php';
 
 <?php
 // Fetch Data Siswa & Jenis Bayar for Modal
-$q_siswa = mysqli_query($koneksi, "SELECT siswa.*, kelas.nama_kelas FROM siswa JOIN kelas ON siswa.id_kelas = kelas.id_kelas ORDER BY siswa.nama ASC");
+$q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas ORDER BY tb_siswa.nama ASC");
 $siswa_list = [];
 while ($s = mysqli_fetch_assoc($q_siswa)) {
     $siswa_list[] = $s;
@@ -435,7 +435,7 @@ if (isset($_POST['tambah'])) {
                 $next_urut = ((int)$d_last_trx['last_urut']) + 1;
                 $no_transaksi = $prefix_trx . sprintf("%03d", $next_urut);
 
-                $stmt_kelas_siswa = mysqli_prepare($koneksi, "SELECT k.nama_kelas FROM siswa s INNER JOIN kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = ? LIMIT 1");
+                $stmt_kelas_siswa = mysqli_prepare($koneksi, "SELECT k.nama_kelas FROM tb_siswa s INNER JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = ? LIMIT 1");
                 if (!$stmt_kelas_siswa) {
                     throw new Exception('Gagal menyiapkan query data siswa: ' . mysqli_error($koneksi));
                 }
@@ -813,8 +813,8 @@ if (isset($_GET['hapus_transaksi'])) {
                                                                 GROUP_CONCAT(DISTINCT p.ket SEPARATOR '<br>') as ket,
                                                                 SUM(p.jumlah_bayar) as jumlah_bayar
                                                              FROM pembayaran p
-                                                             JOIN siswa s ON p.nisn = s.nisn 
-                                                             JOIN kelas k ON s.id_kelas = k.id_kelas 
+                                                             JOIN tb_siswa s ON p.nisn = s.nisn 
+                                                             JOIN tb_kelas k ON s.id_kelas = k.id_kelas 
                                                              JOIN jenis_bayar jb ON p.id_jenis_bayar = jb.id_jenis_bayar 
                                                              GROUP BY p.no_transaksi
                                                              ORDER BY tgl_bayar DESC, id_pembayaran DESC");

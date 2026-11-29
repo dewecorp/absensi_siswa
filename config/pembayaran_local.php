@@ -93,7 +93,7 @@ if (!function_exists('pembayaran_local_billing_for_student')) {
         $months = bulan_akademik_list();
         $limit_index = limit_index_bulan_tahun_ajaran($koneksi, $tahun_ajaran);
         $nisn = mysqli_real_escape_string($koneksi, $siswa['nisn'] ?? '');
-        $q_masuk = mysqli_query($koneksi, "SELECT tanggal_masuk FROM siswa WHERE nisn = '$nisn' LIMIT 1");
+        $q_masuk = mysqli_query($koneksi, "SELECT tanggal_masuk FROM tb_siswa WHERE nisn = '$nisn' LIMIT 1");
         $row_masuk = $q_masuk ? mysqli_fetch_assoc($q_masuk) : null;
         $tanggal_masuk = $row_masuk ? trim($row_masuk['tanggal_masuk'] ?? '') : '';
 
@@ -253,7 +253,7 @@ if (!function_exists('pembayaran_local_get_all_summary')) {
         $tahun_ajaran = pembayaran_local_resolve_tahun($koneksi, $tahun_ajaran_param);
         $aktif = pembayaran_local_tahun_ajaran_aktif($koneksi);
         $data = [];
-        $q = mysqli_query($koneksi, "SELECT s.nisn, s.nama, k.nama_kelas, k.id_kelas FROM siswa s JOIN kelas k ON s.id_kelas = k.id_kelas ORDER BY k.nama_kelas ASC, s.nama ASC");
+        $q = mysqli_query($koneksi, "SELECT s.nisn, s.nama, k.nama_kelas, k.id_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas ORDER BY k.nama_kelas ASC, s.nama ASC");
         while ($q && ($siswa = mysqli_fetch_assoc($q))) {
             $s = pembayaran_local_student_summary($koneksi, $siswa, $tahun_ajaran);
             $data[] = [
@@ -291,7 +291,7 @@ if (!function_exists('pembayaran_local_get_student_data')) {
         $tahun_ajaran = pembayaran_local_resolve_tahun($koneksi, $tahun_ajaran_param);
         $aktif = pembayaran_local_tahun_ajaran_aktif($koneksi);
         $nisn_esc = mysqli_real_escape_string($koneksi, $nisn);
-        $q = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas, k.id_kelas FROM siswa s JOIN kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn_esc' LIMIT 1");
+        $q = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas, k.id_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn_esc' LIMIT 1");
         $siswa = $q ? mysqli_fetch_assoc($q) : null;
         if (!$siswa) return ['status' => 'error', 'message' => 'Student not found'];
 

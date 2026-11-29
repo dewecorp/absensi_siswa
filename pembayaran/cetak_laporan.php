@@ -6,7 +6,7 @@ if (!isset($_GET['nisn'])) {
 }
 
 $nisn = mysqli_real_escape_string($koneksi, $_GET['nisn']);
-$q_siswa = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM siswa s JOIN kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn'");
+$q_siswa = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn'");
 $d_siswa = mysqli_fetch_assoc($q_siswa);
 
 if (!$d_siswa) {

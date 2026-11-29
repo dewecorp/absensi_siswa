@@ -3,7 +3,7 @@ $title = 'Detail Laporan Pembayaran';
 include __DIR__ . '/../templates/pembayaran_header.php';
 
 $nisn = $_GET['nisn'];
-$q_siswa = mysqli_query($koneksi, "SELECT * FROM siswa JOIN kelas ON siswa.id_kelas = kelas.id_kelas WHERE nisn = '$nisn'");
+$q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE nisn = '$nisn'");
 $d_siswa = mysqli_fetch_assoc($q_siswa);
 
 if (!$d_siswa) {

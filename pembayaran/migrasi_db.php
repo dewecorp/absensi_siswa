@@ -176,36 +176,26 @@ foreach ($fkPlan as $fk) {
 
 echo "\n";
 
-// 4. VIEW siswa & kelas (satu sumber data: tb_siswa / tb_kelas).
-$viewSiswa = "CREATE OR REPLACE VIEW `siswa` AS
-    SELECT s.`nisn` AS `nisn`,
-           s.`nama_siswa` AS `nama`,
-           COALESCE(s.`id_kelas`, 0) AS `id_kelas`,
-           NULL AS `alamat`,
-           NULL AS `no_telp`,
-           s.`jenis_kelamin` AS `jenis_kelamin`,
-           s.`tempat_lahir` AS `tempat_lahir`,
-           s.`tanggal_lahir` AS `tgl_lahir`,
-           COALESCE(NULLIF(s.`wali`, ''), '-') AS `nama_wali`,
-           CASE WHEN s.`tanggal_masuk` IS NULL THEN '' ELSE DATE_FORMAT(s.`tanggal_masuk`, '%Y') END AS `tahun_masuk`,
-           s.`tanggal_masuk` AS `tanggal_masuk`
-    FROM `tb_siswa` s";
-
-$viewKelas = "CREATE OR REPLACE VIEW `kelas` AS
-    SELECT k.`id_kelas` AS `id_kelas`, k.`nama_kelas` AS `nama_kelas`
-    FROM `tb_kelas` k
-    UNION ALL
-    SELECT 0 AS `id_kelas`, 'Alumni' AS `nama_kelas`";
-
-foreach (['siswa' => $viewSiswa, 'kelas' => $viewKelas] as $name => $sql) {
-    $type = table_obj_type($db, $name);
-    if ($type === 'BASE TABLE') {
-        mig_log($log, "VIEW $name", false, 'nama sudah dipakai tabel biasa, dilewati');
-        continue;
+// 4. Kolom virtual pada tb_siswa & bersihkan VIEW lama.
+$vCols = [
+    'nama' => "ALTER TABLE `tb_siswa` ADD COLUMN `nama` VARCHAR(100) GENERATED ALWAYS AS (`nama_siswa`) VIRTUAL",
+    'nama_wali' => "ALTER TABLE `tb_siswa` ADD COLUMN `nama_wali` VARCHAR(100) GENERATED ALWAYS AS (COALESCE(NULLIF(`wali`, ''), '-')) VIRTUAL",
+    'tahun_masuk' => "ALTER TABLE `tb_siswa` ADD COLUMN `tahun_masuk` VARCHAR(10) GENERATED ALWAYS AS (CASE WHEN `tanggal_masuk` IS NULL THEN '' ELSE DATE_FORMAT(`tanggal_masuk`, '%Y') END) VIRTUAL",
+    'tgl_lahir' => "ALTER TABLE `tb_siswa` ADD COLUMN `tgl_lahir` DATE GENERATED ALWAYS AS (`tanggal_lahir`) VIRTUAL",
+];
+foreach ($vCols as $colName => $alterSql) {
+    $ck = mysqli_query($db, "SHOW COLUMNS FROM `tb_siswa` LIKE '$colName'");
+    if ($ck && mysqli_num_rows($ck) > 0) {
+        mig_log($log, "VIRTUAL COL `tb_siswa`.`$colName`", true, 'sudah ada');
+    } else {
+        $ok = (bool)mysqli_query($db, $alterSql);
+        mig_log($log, "VIRTUAL COL `tb_siswa`.`$colName`", $ok, $ok ? '' : mysqli_error($db));
     }
-    $ok = (bool)mysqli_query($db, $sql);
-    mig_log($log, "VIEW $name", $ok, $ok ? '' : mysqli_error($db));
 }
+// Hapus view lama jika ada (agar database bersih tanpa view)
+mysqli_query($db, "DROP VIEW IF EXISTS `siswa`");
+mysqli_query($db, "DROP VIEW IF EXISTS `kelas`");
+mig_log($log, "CLEANUP VIEW `siswa` & `kelas`", true, 'view dihapus, memakai tb_siswa & tb_kelas');
 
 echo "\n";
 

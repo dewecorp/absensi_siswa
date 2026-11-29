@@ -38,7 +38,7 @@ $kelas_terpilih = null;
 $is_kelas_alumni = false;
 if ($id_kelas !== '') {
     $id_kelas_esc = mysqli_real_escape_string($koneksi, (string) $id_kelas);
-    $q_kelas_terpilih = mysqli_query($koneksi, "SELECT * FROM kelas WHERE id_kelas = '$id_kelas_esc' LIMIT 1");
+    $q_kelas_terpilih = mysqli_query($koneksi, "SELECT * FROM tb_kelas WHERE id_kelas = '$id_kelas_esc' LIMIT 1");
     $kelas_terpilih = $q_kelas_terpilih ? mysqli_fetch_assoc($q_kelas_terpilih) : null;
     $is_kelas_alumni = $kelas_terpilih ? kelas_adalah_alumni($kelas_terpilih['nama_kelas'] ?? '') : false;
 }
@@ -56,7 +56,7 @@ if ($id_kelas !== '') {
                         <select id="id_kelas_laporan" name="id_kelas" class="form-control select2 select2-filter-laporan filter-kelas" style="width: 100%;" required onchange="this.form.submit()" data-placeholder="-- Pilih Kelas --">
                             <option value="">-- Pilih Kelas --</option>
                             <?php
-                            $q_kelas = mysqli_query($koneksi, "SELECT * FROM kelas WHERE LOWER(nama_kelas) NOT LIKE '%alumni%' ORDER BY nama_kelas ASC");
+                            $q_kelas = mysqli_query($koneksi, "SELECT * FROM tb_kelas WHERE LOWER(nama_kelas) NOT LIKE '%alumni%' ORDER BY nama_kelas ASC");
                             while ($d_kelas = mysqli_fetch_assoc($q_kelas)) {
                                 $selected = ($id_kelas == $d_kelas['id_kelas']) ? 'selected' : '';
                                 echo "<option value='" . $d_kelas['id_kelas'] . "' $selected>" . $d_kelas['nama_kelas'] . "</option>";
@@ -91,7 +91,7 @@ if ($id_kelas !== '') {
             <?php
             $siswa_rows = [];
             $no = 1;
-            $q_siswa = mysqli_query($koneksi, "SELECT * FROM siswa JOIN kelas ON siswa.id_kelas = kelas.id_kelas WHERE siswa.id_kelas = '$id_kelas' ORDER BY nama ASC");
+            $q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE tb_siswa.id_kelas = '$id_kelas' ORDER BY nama ASC");
             while ($d_siswa = mysqli_fetch_assoc($q_siswa)) {
                 $siswa_rows[] = [
                     'no' => $no++,

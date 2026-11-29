@@ -6,7 +6,7 @@ if (!isset($_GET['id_kelas'])) {
 }
 
 $id_kelas = mysqli_real_escape_string($koneksi, $_GET['id_kelas']);
-$q_kelas = mysqli_query($koneksi, "SELECT * FROM kelas WHERE id_kelas = '$id_kelas'");
+$q_kelas = mysqli_query($koneksi, "SELECT * FROM tb_kelas WHERE id_kelas = '$id_kelas'");
 $d_kelas = mysqli_fetch_assoc($q_kelas);
 
 if (!$d_kelas) {
@@ -25,7 +25,7 @@ $nama_sekolah = $d_info['nama_sekolah'] ?? '';
 $tahun_ajaran_laporan = trim((string)($d_info['tahun_ajaran'] ?? get_tahun_ajaran_aktif($koneksi)));
 
 // Ambil semua siswa di kelas ini
-$q_siswa_all = mysqli_query($koneksi, "SELECT * FROM siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
+$q_siswa_all = mysqli_query($koneksi, "SELECT * FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
 
 // Data Tanggal
 $bulan_indo = [
