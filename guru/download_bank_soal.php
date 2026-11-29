@@ -4,9 +4,12 @@ require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
 
-if (!isAuthorized(['guru', 'wali', 'admin', 'kepala_madrasah'])) {
+if (!isAuthorized(['guru', 'wali', 'admin', 'tata_usaha', 'kepala_madrasah'])) {
     redirect('../login.php');
 }
+
+$user_level = getUserLevel();
+$is_admin_or_kepala = in_array($user_level, ['admin', 'kepala_madrasah', 'tata_usaha'], true) || in_array($_GET['session_type'] ?? '', ['admin', 'kepala_madrasah', 'tata_usaha'], true);
 
 $guru_id = getCurrentGuruId($pdo);
 if ($guru_id <= 0 && isset($_SESSION['user_id'])) {
@@ -21,9 +24,19 @@ if ($kode_paket === '') {
 
 ensure_learning_schema($pdo);
 
-$st = $pdo->prepare("SELECT file_soal, topik FROM tb_bank_soal WHERE kode_paket = ? AND id_guru = ? AND file_soal IS NOT NULL AND file_soal != '' ORDER BY id ASC LIMIT 1");
-$st->execute([$kode_paket, $guru_id]);
+if ($is_admin_or_kepala) {
+    $st = $pdo->prepare("SELECT file_soal, topik FROM tb_bank_soal WHERE kode_paket = ? AND file_soal IS NOT NULL AND file_soal != '' ORDER BY id ASC LIMIT 1");
+    $st->execute([$kode_paket]);
+} else {
+    $st = $pdo->prepare("SELECT file_soal, topik FROM tb_bank_soal WHERE kode_paket = ? AND id_guru = ? AND file_soal IS NOT NULL AND file_soal != '' ORDER BY id ASC LIMIT 1");
+    $st->execute([$kode_paket, $guru_id]);
+}
 $row = $st->fetch(PDO::FETCH_ASSOC);
+if (!$row && !$is_admin_or_kepala) {
+    $st = $pdo->prepare("SELECT file_soal, topik FROM tb_bank_soal WHERE kode_paket = ? AND file_soal IS NOT NULL AND file_soal != '' ORDER BY id ASC LIMIT 1");
+    $st->execute([$kode_paket]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+}
 
 if (!$row) {
     http_response_code(404);

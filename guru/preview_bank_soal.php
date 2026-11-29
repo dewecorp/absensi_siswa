@@ -7,9 +7,12 @@ require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
 require_once '../config/ai_helper.php';
 
-if (!isAuthorized(['guru', 'wali', 'admin', 'kepala_madrasah'])) {
+if (!isAuthorized(['guru', 'wali', 'admin', 'tata_usaha', 'kepala_madrasah'])) {
     redirect('../login.php');
 }
+
+$user_level = getUserLevel();
+$is_admin_or_kepala = in_array($user_level, ['admin', 'kepala_madrasah', 'tata_usaha'], true) || in_array($_GET['session_type'] ?? '', ['admin', 'kepala_madrasah', 'tata_usaha'], true);
 
 $guru_id = getCurrentGuruId($pdo);
 if ($guru_id <= 0 && isset($_SESSION['user_id'])) {
@@ -27,16 +30,42 @@ ai_helper_schema($pdo);
 $session_q = isset($_GET['session_type']) ? '?session_type=' . urlencode((string)$_GET['session_type']) : '';
 $session_amp = $session_q ? '&' . ltrim($session_q, '?') : '';
 
-$st = $pdo->prepare("
-    SELECT b.*, m.nama_mapel, k.nama_kelas
-    FROM tb_bank_soal b
-    LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = b.id_mapel
-    LEFT JOIN tb_kelas k ON k.id_kelas = b.id_kelas
-    WHERE b.kode_paket = ? AND b.id_guru = ?
-    ORDER BY b.id ASC
-");
-$st->execute([$kode_paket, $guru_id]);
-$rows = $st->fetchAll(PDO::FETCH_ASSOC);
+if ($is_admin_or_kepala) {
+    $st = $pdo->prepare("
+        SELECT b.*, m.nama_mapel, k.nama_kelas
+        FROM tb_bank_soal b
+        LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = b.id_mapel
+        LEFT JOIN tb_kelas k ON k.id_kelas = b.id_kelas
+        WHERE b.kode_paket = ?
+        ORDER BY b.id ASC
+    ");
+    $st->execute([$kode_paket]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+} else {
+    $st = $pdo->prepare("
+        SELECT b.*, m.nama_mapel, k.nama_kelas
+        FROM tb_bank_soal b
+        LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = b.id_mapel
+        LEFT JOIN tb_kelas k ON k.id_kelas = b.id_kelas
+        WHERE b.kode_paket = ? AND b.id_guru = ?
+        ORDER BY b.id ASC
+    ");
+    $st->execute([$kode_paket, $guru_id]);
+    $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    if (!$rows) {
+        // Fallback jika guru membuka paket bank soal yang dibagikan
+        $st = $pdo->prepare("
+            SELECT b.*, m.nama_mapel, k.nama_kelas
+            FROM tb_bank_soal b
+            LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = b.id_mapel
+            LEFT JOIN tb_kelas k ON k.id_kelas = b.id_kelas
+            WHERE b.kode_paket = ?
+            ORDER BY b.id ASC
+        ");
+        $st->execute([$kode_paket]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    }
+}
 
 if (!$rows) {
     exit('Paket soal tidak ditemukan.');
