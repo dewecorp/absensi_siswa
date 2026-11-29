@@ -1464,8 +1464,24 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                                     Swal.fire({ icon: 'error', title: 'Gagal Update', text: response.message });
                                 }
                             },
-                            error: function() {
-                                Swal.fire({ icon: 'error', title: 'Error', text: 'Kesalahan sistem.' });
+                            error: function(xhr, status, error) {
+                                var msg = 'Kesalahan sistem saat update.';
+                                if (xhr.responseJSON && xhr.responseJSON.message) {
+                                    msg = xhr.responseJSON.message;
+                                } else if (xhr.responseText) {
+                                    try {
+                                        var pj = JSON.parse(xhr.responseText);
+                                        if (pj.message) msg = pj.message;
+                                    } catch(e) {
+                                        var clean = xhr.responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+                                        if (clean.length > 0) {
+                                            msg = clean.substring(0, 300);
+                                        }
+                                    }
+                                } else if (status === 'timeout') {
+                                    msg = 'Waktu permintaan habis (timeout). Server hosting memerlukan waktu lebih lama.';
+                                }
+                                Swal.fire({ icon: 'error', title: 'Error Update', text: msg });
                             }
                         });
                     }

@@ -2,6 +2,15 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 
+function isExecAvailable(): bool {
+    if (!function_exists('exec')) {
+        return false;
+    }
+    $disabled = explode(',', (string)ini_get('disable_functions'));
+    $disabled = array_map('trim', $disabled);
+    return !in_array('exec', $disabled, true);
+}
+
 function createSourceBackupBeforeUpdate(string $project_root): array {
     if (!class_exists('ZipArchive')) {
         return ['success' => false, 'message' => 'PHP ZipArchive tidak aktif, backup source sebelum update tidak bisa dibuat.'];
@@ -21,31 +30,37 @@ function createSourceBackupBeforeUpdate(string $project_root): array {
         return ['success' => false, 'message' => 'File backup source tidak bisa dibuat.'];
     }
 
-    $excluded_dirs = ['.git', 'backups', 'node_modules', 'vendor', 'sessions', 'cache', 'tmp', 'temp', 'update_temp_folder'];
-    $excluded_files = ['update_temp.zip'];
+    $excluded_dirs = ['.git', 'backups', 'node_modules', 'vendor', 'sessions', 'cache', 'tmp', 'temp', 'update_temp_folder', 'uploads'];
+    $excluded_files = ['update_temp.zip', 'source_backup.zip'];
     $root_len = strlen(rtrim($project_root, '/\\')) + 1;
     $file_count = 0;
 
-    $iterator = new RecursiveIteratorIterator(
-        new RecursiveDirectoryIterator($project_root, FilesystemIterator::SKIP_DOTS),
-        RecursiveIteratorIterator::SELF_FIRST
-    );
+    try {
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($project_root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::SELF_FIRST
+        );
 
-    foreach ($iterator as $file) {
-        $path = $file->getPathname();
-        $relative = str_replace('\\', '/', substr($path, $root_len));
-        $parts = explode('/', $relative);
+        foreach ($iterator as $file) {
+            $path = $file->getPathname();
+            $relative = str_replace('\\', '/', substr($path, $root_len));
+            $parts = explode('/', $relative);
 
-        if (array_intersect($parts, $excluded_dirs) || in_array(basename($relative), $excluded_files, true)) {
-            continue;
+            // Jangan ikut sertakan folder uploads, cache, vendor, dll agar hemat memori & cepat
+            if (array_intersect($parts, $excluded_dirs) || in_array(basename($relative), $excluded_files, true)) {
+                continue;
+            }
+            if ($file->isFile()) {
+                $zip->addFile($path, $relative);
+                $file_count++;
+            }
         }
-        if ($file->isFile()) {
-            $zip->addFile($path, $relative);
-            $file_count++;
-        }
+    } catch (Throwable $e) {
+        // Abaikan error permission dir saat traversal agar tidak memicu fatal error
+        error_log('createSourceBackupBeforeUpdate warning: ' . $e->getMessage());
     }
 
-    $zip->close();
+    @$zip->close();
     if ($file_count === 0 || !is_file($backup_file) || filesize($backup_file) <= 0) {
         @unlink($backup_file);
         return ['success' => false, 'message' => 'Backup source kosong, update dibatalkan.'];
@@ -69,13 +84,15 @@ if (!isAuthorized(['admin'])) {
 
 $action = $_POST['action'] ?? '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !appVerifyCsrfToken($_POST['csrf_token'] ?? null)) {
+$request_method = $_SERVER['REQUEST_METHOD'] ?? '';
+
+if ($request_method === 'POST' && !appVerifyCsrfToken($_POST['csrf_token'] ?? null)) {
     header('Content-Type: application/json');
     echo json_encode(['success' => false, 'message' => 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.']);
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'set_self_update') {
+if ($request_method === 'POST' && $action === 'set_self_update') {
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: application/json');
 
@@ -94,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'set_self_update') {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'check_update') {
+if ($request_method === 'POST' && $action === 'check_update') {
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: application/json');
 
@@ -138,147 +155,191 @@ if (!APP_SELF_UPDATE_ENABLED) {
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update_from_github') {
-    // Bersihkan semua output sebelumnya untuk memastikan hanya JSON yang dikirim
+if ($request_method === 'POST' && $action === 'update_from_github') {
+    @ini_set('display_errors', '0');
+    error_reporting(0);
+    @set_time_limit(300);
+    @ini_set('memory_limit', '512M');
+
+    // Bersihkan semua output buffer sebelumnya untuk memastikan hanya JSON murni yang dikirim
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: application/json');
-    
-    // Set batas waktu lebih lama (5 menit)
-    set_time_limit(300); 
 
-    // Check if git is installed
-    exec('git --version', $output, $return_var);
     $project_root = dirname(__DIR__);
 
-    $backup = createSourceBackupBeforeUpdate($project_root);
-    if (!$backup['success']) {
-        appSaveRuntimeSettings(['self_update_enabled' => false]);
-        echo json_encode(['success' => false, 'message' => $backup['message'] . ' Update sistem otomatis dinonaktifkan kembali.']);
-        exit;
-    }
-
-    if ($return_var === 0) {
-        // --- METHOD 1: GIT PULL aman tanpa reset paksa ---
-        chdir($project_root);
-        $commands = [
-            'git fetch origin main 2>&1',
-            'git pull --ff-only origin main 2>&1'
-        ];
-
-        $all_success = true;
-        $last_output = [];
-        foreach ($commands as $cmd) {
-            exec($cmd, $cmd_output, $cmd_return);
-            $last_output = $cmd_output;
-            if ($cmd_return !== 0) {
-                $all_success = false;
-                break;
-            }
-            unset($cmd_output);
-        }
-
-        if ($all_success) {
-            // Write new version timestamp after successful git update
-            @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+    try {
+        $backup = createSourceBackupBeforeUpdate($project_root);
+        if (!$backup['success']) {
             appSaveRuntimeSettings(['self_update_enabled' => false]);
-            logActivity($pdo, $_SESSION['username'], 'Update Aplikasi', 'Update via Git berhasil');
-            echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.']);
+            echo json_encode(['success' => false, 'message' => $backup['message'] . ' Update sistem otomatis dinonaktifkan kembali.']);
             exit;
         }
 
-        error_log('Git update gagal: ' . implode("\n", array_slice($last_output, -20)));
-    }
+        // --- METHOD 1: GIT PULL (hanya jika exec aktif dan folder .git tersedia) ---
+        $git_available = isExecAvailable() && is_dir($project_root . '/.git');
+        if ($git_available) {
+            $output = [];
+            $return_var = 1;
+            @exec('git --version', $output, $return_var);
 
-    // --- METHOD 2: ZIP DOWNLOAD (Fallback) ---
-    if (!class_exists('ZipArchive')) {
-        failUpdateAndLock('Git tidak tersedia dan PHP ZipArchive tidak aktif.');
-    }
-    if (!function_exists('curl_init')) {
-        failUpdateAndLock('PHP cURL tidak aktif, fallback ZIP tidak bisa mengunduh update.');
-    }
+            if ($return_var === 0) {
+                chdir($project_root);
+                $commands = [
+                    'git fetch origin main 2>&1',
+                    'git pull --ff-only origin main 2>&1'
+                ];
 
-    $zip_url = 'https://github.com/dewecorp/absensi_siswa/archive/refs/heads/main.zip';
-    $temp_zip = $project_root . '/update_temp.zip';
-    $temp_extract_path = $project_root . '/update_temp_folder';
-
-    // Download ZIP menggunakan cURL
-    $ch = curl_init();
-    curl_setopt($ch, CURLOPT_URL, $zip_url);
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
-    curl_setopt($ch, CURLOPT_USERAGENT, 'PHP-Update-Script');
-    $zip_content = curl_exec($ch);
-    $curl_error = curl_error($ch);
-    curl_close($ch);
-
-    if ($zip_content === false) {
-        failUpdateAndLock('Gagal mengunduh update: ' . $curl_error);
-    }
-
-    if (file_put_contents($temp_zip, $zip_content) === false) {
-        failUpdateAndLock('Gagal menyimpan file temporary di server.');
-    }
-
-    // Extract ZIP
-    $zip = new ZipArchive;
-    if ($zip->open($temp_zip) === TRUE) {
-        if (!is_dir($temp_extract_path)) mkdir($temp_extract_path, 0755, true);
-        $zip->extractTo($temp_extract_path);
-        $zip->close();
-        unlink($temp_zip);
-
-        $extracted_folders = glob($temp_extract_path . '/*', GLOB_ONLYDIR);
-        if (!empty($extracted_folders)) {
-            $source = $extracted_folders[0]; 
-            
-            $copy_recursive = function($src, $dst) use (&$copy_recursive) {
-                if (!is_dir($src)) return;
-                $dir = opendir($src);
-                if (!is_dir($dst)) @mkdir($dst, 0755, true);
-                while (false !== ($file = readdir($dir))) {
-                    if (($file != '.') && ($file != '..')) {
-                        $src_file = $src . '/' . $file;
-                        $dst_file = $dst . '/' . $file;
-                        
-                        // Lindungi konfigurasi lokal hosting.
-                        if (strpos($dst_file, 'config/database.php') !== false || strpos($dst_file, 'config/runtime_settings.php') !== false) {
-                            continue;
-                        }
-
-                        if (is_dir($src_file)) {
-                            $copy_recursive($src_file, $dst_file);
-                        } else {
-                            @copy($src_file, $dst_file);
-                        }
+                $all_success = true;
+                $last_output = [];
+                foreach ($commands as $cmd) {
+                    $cmd_output = [];
+                    $cmd_return = 1;
+                    @exec($cmd, $cmd_output, $cmd_return);
+                    $last_output = $cmd_output;
+                    if ($cmd_return !== 0) {
+                        $all_success = false;
+                        break;
                     }
                 }
-                closedir($dir);
-            };
 
-            $copy_recursive($source, $project_root);
-            
-            // Cleanup
-            $delete_recursive = function($dir) use (&$delete_recursive) {
-                if (!is_dir($dir)) return;
-                $files = array_diff(scandir($dir), ['.', '..']);
-                foreach ($files as $file) {
-                    (is_dir("$dir/$file")) ? $delete_recursive("$dir/$file") : @unlink("$dir/$file");
+                if ($all_success) {
+                    @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+                    appSaveRuntimeSettings(['self_update_enabled' => false]);
+                    logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Update via Git berhasil');
+                    echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui via Git. Update sistem otomatis dinonaktifkan kembali.']);
+                    exit;
                 }
-                return @rmdir($dir);
-            };
-            $delete_recursive($temp_extract_path);
 
-            logActivity($pdo, $_SESSION['username'], 'Update Aplikasi', 'Update via ZIP berhasil');
-            // Write new version timestamp after successful ZIP update
-            @file_put_contents($project_root . '/version.txt', date('YmdHis'));
-            appSaveRuntimeSettings(['self_update_enabled' => false]);
-            echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.']);
-        } else {
-            failUpdateAndLock('Struktur ZIP tidak sesuai.');
+                error_log('Git update gagal: ' . implode("\n", array_slice($last_output, -20)));
+            }
         }
-    } else {
-        failUpdateAndLock('Gagal mengekstrak file update.');
+
+        // --- METHOD 2: ZIP DOWNLOAD (Fallback hosting) ---
+        if (!class_exists('ZipArchive')) {
+            failUpdateAndLock('Fitur PHP ZipArchive belum aktif di server hosting ini.');
+        }
+        if (!function_exists('curl_init')) {
+            failUpdateAndLock('Fitur PHP cURL belum aktif di server hosting ini.');
+        }
+
+        $zip_urls = [
+            'https://codeload.github.com/dewecorp/absensi_siswa/zip/refs/heads/main',
+            'https://github.com/dewecorp/absensi_siswa/archive/refs/heads/main.zip'
+        ];
+        $temp_zip = $project_root . '/update_temp.zip';
+        $temp_extract_path = $project_root . '/update_temp_folder';
+
+        $zip_content = false;
+        $curl_error = '';
+
+        foreach ($zip_urls as $url) {
+            $ch = curl_init();
+            curl_setopt_array($ch, [
+                CURLOPT_URL => $url,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_USERAGENT => 'SIMAD-Auto-Updater/1.0',
+                CURLOPT_TIMEOUT => 90,
+                CURLOPT_SSL_VERIFYPEER => true
+            ]);
+            $res = curl_exec($ch);
+            $err = curl_error($ch);
+            $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+
+            if ($res === false && strpos($err, 'certificate') !== false) {
+                // Retry tanpa verifikasi SSL jika sertifikat CA bundle di hosting bermasalah
+                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+                curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 0);
+                $res = curl_exec($ch);
+                $err = curl_error($ch);
+                $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            }
+            curl_close($ch);
+
+            if ($http_code === 200 && $res !== false && strlen($res) > 1000) {
+                $zip_content = $res;
+                break;
+            }
+            $curl_error = $err ?: "HTTP $http_code";
+        }
+
+        if ($zip_content === false) {
+            failUpdateAndLock('Gagal mengunduh update dari GitHub: ' . $curl_error);
+        }
+
+        if (@file_put_contents($temp_zip, $zip_content) === false) {
+            failUpdateAndLock('Gagal menyimpan file update temporary di server (periksa izin folder root).');
+        }
+
+        // Extract ZIP
+        $zip = new ZipArchive;
+        if ($zip->open($temp_zip) === TRUE) {
+            if (!is_dir($temp_extract_path)) @mkdir($temp_extract_path, 0755, true);
+            $zip->extractTo($temp_extract_path);
+            $zip->close();
+            @unlink($temp_zip);
+
+            $extracted_folders = glob($temp_extract_path . '/*', GLOB_ONLYDIR);
+            if (!empty($extracted_folders)) {
+                $source = $extracted_folders[0]; 
+                
+                $copy_recursive = function($src, $dst) use (&$copy_recursive) {
+                    if (!is_dir($src)) return;
+                    $dir = @opendir($src);
+                    if (!$dir) return;
+                    if (!is_dir($dst)) @mkdir($dst, 0755, true);
+                    while (false !== ($file = readdir($dir))) {
+                        if ($file !== '.' && $file !== '..') {
+                            $src_file = $src . '/' . $file;
+                            $dst_file = $dst . '/' . $file;
+                            
+                            // Lindungi konfigurasi database, runtime, dan berkas uploads lokal hosting
+                            $rel_dst = str_replace('\\', '/', $dst_file);
+                            if (
+                                strpos($rel_dst, 'config/database.php') !== false ||
+                                strpos($rel_dst, 'config/runtime_settings.php') !== false ||
+                                strpos($rel_dst, 'assets/uploads') !== false ||
+                                strpos($rel_dst, 'backups') !== false
+                            ) {
+                                continue;
+                            }
+
+                            if (is_dir($src_file)) {
+                                $copy_recursive($src_file, $dst_file);
+                            } else {
+                                @copy($src_file, $dst_file);
+                            }
+                        }
+                    }
+                    closedir($dir);
+                };
+
+                $copy_recursive($source, $project_root);
+                
+                // Cleanup temp folder
+                $delete_recursive = function($dir) use (&$delete_recursive) {
+                    if (!is_dir($dir)) return;
+                    $files = array_diff(scandir($dir), ['.', '..']);
+                    foreach ($files as $file) {
+                        (is_dir("$dir/$file")) ? $delete_recursive("$dir/$file") : @unlink("$dir/$file");
+                    }
+                    return @rmdir($dir);
+                };
+                $delete_recursive($temp_extract_path);
+
+                logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Update via ZIP berhasil');
+                @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+                appSaveRuntimeSettings(['self_update_enabled' => false]);
+                echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.']);
+            } else {
+                failUpdateAndLock('Struktur file ZIP GitHub tidak sesuai.');
+            }
+        } else {
+            failUpdateAndLock('Gagal mengekstrak file update ZIP (file rusak atau tidak lengkap).');
+        }
+    } catch (Throwable $e) {
+        appSaveRuntimeSettings(['self_update_enabled' => false]);
+        echo json_encode(['success' => false, 'message' => 'Terjadi kendala saat update: ' . $e->getMessage()]);
     }
     exit;
 }
