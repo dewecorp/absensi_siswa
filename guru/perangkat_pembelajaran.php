@@ -328,53 +328,55 @@ $(document).ready(function() {
         var html = '';
 
         // 1. Header Card (Judul & Metadata Tag)
-        html += '<div style="background: #ffffff; border: 1px solid #cbd5e1; border-left: 5px solid #2563eb; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">';
-        html += '  <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 8px;">';
-        html += '    <h4 style="margin: 0; font-size: 18px; font-weight: 800; color: #0f172a; line-height: 1.3;">' + $('<div>').text(data.judul || '').html() + '</h4>';
-        html += '    <div style="display: flex; gap: 6px; flex-shrink: 0;">';
-        html += '      <span style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; font-weight: 700; font-size: 12px; padding: 3px 8px; border-radius: 4px;">' + $('<div>').text(data.jenis_perangkat || '').html() + '</span>';
-        html += '      <span style="background: ' + statusBg + '; color: ' + statusColor + '; border: 1px solid ' + statusBorder + '; font-weight: 700; font-size: 12px; padding: 3px 8px; border-radius: 4px;">' + $('<div>').text(data.status || '').html() + '</span>';
-        html += '    </div>';
+        html += '<div class="perangkat-header-card">';
+        html += '  <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">';
+        html += '    <span class="perangkat-badge-pill" style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;">' + $('<div>').text(data.jenis_perangkat || '').html() + '</span>';
+        html += '    <span class="perangkat-badge-pill" style="background: ' + statusBg + '; color: ' + statusColor + '; border: 1px solid ' + statusBorder + ';">' + $('<div>').text(data.status || '').html() + '</span>';
         html += '  </div>';
+        html += '  <h4 class="perangkat-title-text">' + $('<div>').text(data.judul || '').html() + '</h4>';
 
         var metaPills = [];
         if (data.nama_mapel) {
-            metaPills.push('<span style="background: #f1f5f9; color: #0f172a; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #cbd5e1;"><i class="fas fa-book mr-1 text-primary"></i> ' + $('<div>').text(data.nama_mapel).html() + '</span>');
+            metaPills.push('<span class="perangkat-meta-pill"><i class="fas fa-book mr-1 text-primary"></i> ' + $('<div>').text(data.nama_mapel).html() + '</span>');
         }
         if (data.nama_kelas) {
-            metaPills.push('<span style="background: #f1f5f9; color: #0f172a; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #cbd5e1;"><i class="fas fa-graduation-cap mr-1 text-success"></i> Kelas ' + $('<div>').text(data.nama_kelas).html() + '</span>');
+            metaPills.push('<span class="perangkat-meta-pill"><i class="fas fa-graduation-cap mr-1 text-success"></i> Kelas ' + $('<div>').text(data.nama_kelas).html() + '</span>');
         }
         if (data.semester) {
-            metaPills.push('<span style="background: #f1f5f9; color: #0f172a; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #cbd5e1;"><i class="fas fa-calendar mr-1 text-warning"></i> ' + $('<div>').text(data.semester).html() + '</span>');
+            metaPills.push('<span class="perangkat-meta-pill"><i class="fas fa-calendar mr-1 text-warning"></i> ' + $('<div>').text(data.semester).html() + '</span>');
         }
         if (data.tahun_ajaran) {
-            metaPills.push('<span style="background: #f1f5f9; color: #0f172a; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; border: 1px solid #cbd5e1;"><i class="fas fa-calendar-alt mr-1 text-info"></i> ' + $('<div>').text(data.tahun_ajaran).html() + '</span>');
+            metaPills.push('<span class="perangkat-meta-pill"><i class="fas fa-calendar-alt mr-1 text-info"></i> ' + $('<div>').text(data.tahun_ajaran).html() + '</span>');
         }
 
         if (metaPills.length > 0) {
-            html += '  <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">' + metaPills.join('') + '</div>';
+            html += '  <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;">' + metaPills.join('') + '</div>';
         }
         html += '</div>';
 
         // 2. Hasil Generate AI tanpa file: tampilkan tombol Baca + Unduh seperti versi file
         if ((!data.file_path || data.file_path.trim() === '') && (data.isi_dokumen || data.deskripsi)) {
-            html += '<div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">';
-            html += '  <div style="display: flex; align-items: center; gap: 12px;">';
-            html += '    <div style="width: 40px; height: 40px; background: #dcfce7; color: #15803d; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px;">';
-            html += '      <i class="fas fa-robot"></i>';
+            html += '<div class="perangkat-action-card">';
+            html += '  <div class="perangkat-action-inner">';
+            html += '    <div class="perangkat-action-header">';
+            html += '      <div class="perangkat-action-icon" style="background: #dcfce7; color: #15803d;">';
+            html += '        <i class="fas fa-robot"></i>';
+            html += '      </div>';
+            html += '      <div style="min-width: 0;">';
+            html += '        <div style="font-size: 14px; font-weight: 700; color: #0f172a; line-height: 1.3;">Dokumen Hasil Generate</div>';
+            html += '        <div style="font-size: 12px; color: #475569; font-weight: 600;">Pratinjau teks & unduh dokumen</div>';
+            html += '      </div>';
             html += '    </div>';
-            html += '    <div>';
-            html += '      <div style="font-size: 14px; font-weight: 700; color: #0f172a;">Dokumen Hasil Generate</div>';
-            html += '      <div style="font-size: 12px; color: #475569; font-weight: 600;">Pratinjau teks + unduh PDF / Word / Excel</div>';
+            html += '    <div class="perangkat-action-btn-group">';
+            html += '      <a href="preview_perangkat.php?id=' + data.id + '" target="_blank" class="btn-baca">';
+            html += '        <i class="fas fa-book-reader mr-1"></i> Baca Dokumen';
+            html += '      </a>';
+            html += '      <div class="perangkat-export-btns">';
+            html += '        <button type="button" onclick="downloadPerangkat(' + data.id + ', \'pdf\')" class="btn-exp btn-exp-pdf" title="Unduh PDF"><i class="fas fa-file-pdf"></i> PDF</button>';
+            html += '        <button type="button" onclick="downloadPerangkat(' + data.id + ', \'docx\')" class="btn-exp btn-exp-docx" title="Unduh Word"><i class="fas fa-file-word"></i> Word</button>';
+            html += '        <button type="button" onclick="downloadPerangkat(' + data.id + ', \'xlsx\')" class="btn-exp btn-exp-xlsx" title="Unduh Excel"><i class="fas fa-file-excel"></i> Excel</button>';
+            html += '      </div>';
             html += '    </div>';
-            html += '  </div>';
-            html += '  <div style="display: flex; gap: 6px;">';
-            html += '    <a href="preview_perangkat.php?id=' + data.id + '" target="_blank" class="btn btn-sm" style="background: #2563eb; color: #ffffff; font-weight: 700; padding: 7px 14px; border-radius: 6px; text-decoration: none;">';
-            html += '      <i class="fas fa-book-reader mr-1"></i> Baca Dokumen';
-            html += '    </a>';
-            html += '    <button type="button" onclick="downloadPerangkat(' + data.id + ', \'pdf\')" class="btn btn-sm" style="background: #dc2626; color: #ffffff; font-weight: 700; padding: 7px 12px; border-radius: 6px; border:none;" title="Unduh PDF"><i class="fas fa-file-pdf"></i></button>';
-            html += '    <button type="button" onclick="downloadPerangkat(' + data.id + ', \'docx\')" class="btn btn-sm" style="background: #1d4ed8; color: #ffffff; font-weight: 700; padding: 7px 12px; border-radius: 6px; border:none;" title="Unduh Word"><i class="fas fa-file-word"></i></button>';
-            html += '    <button type="button" onclick="downloadPerangkat(' + data.id + ', \'xlsx\')" class="btn btn-sm" style="background: #16a34a; color: #ffffff; font-weight: 700; padding: 7px 12px; border-radius: 6px; border:none;" title="Unduh Excel"><i class="fas fa-file-excel"></i></button>';
             html += '  </div>';
             html += '</div>';
         }
@@ -382,23 +384,25 @@ $(document).ready(function() {
         // 2b. Berkas Terlampir (Hanya jika ada)
         if (data.file_path && data.file_path.trim() !== '') {
             var ext = data.file_path.split('.').pop().toUpperCase();
-            html += '<div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 16px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; box-shadow: 0 1px 2px rgba(0,0,0,0.04);">';
-            html += '  <div style="display: flex; align-items: center; gap: 12px;">';
-            html += '    <div style="width: 40px; height: 40px; background: #e0f2fe; color: #0284c7; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 18px;">';
-            html += '      <i class="fas fa-file-alt"></i>';
+            html += '<div class="perangkat-action-card file-attached">';
+            html += '  <div class="perangkat-action-inner">';
+            html += '    <div class="perangkat-action-header">';
+            html += '      <div class="perangkat-action-icon" style="background: #e0f2fe; color: #0284c7;">';
+            html += '        <i class="fas fa-file-alt"></i>';
+            html += '      </div>';
+            html += '      <div style="min-width: 0;">';
+            html += '        <div style="font-size: 14px; font-weight: 700; color: #0f172a; line-height: 1.3;">Berkas Dokumen Terlampir</div>';
+            html += '        <div style="font-size: 12px; color: #475569; font-weight: 600;">Format berkas: .' + ext + '</div>';
+            html += '      </div>';
             html += '    </div>';
-            html += '    <div>';
-            html += '      <div style="font-size: 14px; font-weight: 700; color: #0f172a;">Berkas Dokumen Terlampir</div>';
-            html += '      <div style="font-size: 12px; color: #475569; font-weight: 600;">Format berkas: .' + ext + '</div>';
+            html += '    <div class="perangkat-action-btn-group">';
+            html += '      <a href="preview_perangkat.php?id=' + data.id + '" target="_blank" class="btn-baca">';
+            html += '        <i class="fas fa-book-reader mr-1"></i> Baca Dokumen';
+            html += '      </a>';
+            html += '      <button type="button" onclick="downloadPerangkat(' + data.id + ')" class="perangkat-btn-unduh-file">';
+            html += '        <i class="fas fa-download mr-1"></i> Unduh (' + ext + ')';
+            html += '      </button>';
             html += '    </div>';
-            html += '  </div>';
-            html += '  <div style="display: flex; gap: 8px;">';
-            html += '    <a href="preview_perangkat.php?id=' + data.id + '" target="_blank" class="btn btn-sm" style="background: #2563eb; color: #ffffff; font-weight: 700; padding: 7px 14px; border-radius: 6px; text-decoration: none;">';
-            html += '      <i class="fas fa-book-reader mr-1"></i> Baca Dokumen';
-            html += '    </a>';
-            html += '    <button type="button" onclick="downloadPerangkat(' + data.id + ')" class="btn btn-sm" style="background: #16a34a; color: #ffffff; font-weight: 700; padding: 7px 16px; border-radius: 6px; border: none; box-shadow: 0 2px 4px rgba(22,163,74,0.3);">';
-            html += '      <i class="fas fa-download mr-1"></i> Unduh (' + ext + ')';
-            html += '    </button>';
             html += '  </div>';
             html += '</div>';
         }
@@ -531,12 +535,12 @@ $(document).ready(function() {
                     });
                 }
                 var preWrapStyle = isTableContent ? '' : 'white-space: pre-wrap; ';
-                html += '<div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; margin-bottom: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.03);">';
-                html += '  <div style="background: #f1f5f9; padding: 9px 14px; border-bottom: 1px solid #cbd5e1; display: flex; align-items: center; gap: 8px;">';
+                html += '<div class="perangkat-content-card">';
+                html += '  <div class="perangkat-content-head">';
                 html += '    <i class="' + item.icon + '" style="color: #2563eb; font-size: 13px;"></i>';
                 html += '    <span style="font-size: 12.5px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.3px;">' + item.label + '</span>';
                 html += '  </div>';
-                html += '  <div style="padding: 12px 14px; font-size: 14px; line-height: 1.6; color: #0f172a; font-weight: 500; ' + preWrapStyle + 'background: #ffffff;">' + bodyHtml + '</div>';
+                html += '  <div class="perangkat-content-body" style="' + preWrapStyle + '">' + bodyHtml + '</div>';
                 html += '</div>';
             }
         });
@@ -546,7 +550,7 @@ $(document).ready(function() {
         }
 
         // 4. Metadata Pembuat & Tanggal (High Contrast Footer)
-        html += '<div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; margin-top: 14px; display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 12px; color: #334155; gap: 10px;">';
+        html += '<div class="perangkat-footer-card">';
         html += '  <span><i class="fas fa-user-edit mr-1 text-primary"></i> Pembuat: <strong style="color: #0f172a;">' + $('<div>').text(data.nama_guru || '-').html() + '</strong></span>';
         html += '  <span><i class="fas fa-clock mr-1 text-info"></i> Dibuat: <strong style="color: #0f172a;">' + $('<div>').text(data.created_at || '-').html() + '</strong></span>';
         if (data.updated_at && data.updated_at !== data.created_at) {
@@ -652,6 +656,281 @@ if (!empty($message)) {
 include '../templates/header.php';
 include '../templates/sidebar.php';
 ?>
+
+<style>
+/* Responsive Detail Modal & Export Buttons */
+#modalDetail .modal-dialog {
+    max-width: 860px;
+}
+#modalDetail .modal-content {
+    border-radius: 12px;
+    border: none;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    overflow: hidden;
+}
+#modalDetail .modal-header {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 14px 18px;
+}
+#modalDetail .modal-title {
+    font-size: 16px;
+    font-weight: 700;
+}
+#modalDetail .modal-body {
+    padding: 16px;
+    background: #f8fafc;
+    max-height: calc(85vh - 120px);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Card Header Dokumen */
+.perangkat-header-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-left: 5px solid #2563eb;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+}
+.perangkat-title-text {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.45;
+    word-break: break-word;
+}
+.perangkat-badge-pill {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 4px;
+    display: inline-block;
+}
+.perangkat-meta-pill {
+    background: #f1f5f9;
+    color: #1e293b;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid #e2e8f0;
+    display: inline-flex;
+    align-items: center;
+}
+
+/* Card Aksi Dokumen & Ekspor */
+.perangkat-action-card {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.03);
+}
+.perangkat-action-card.file-attached {
+    background: #f0f9ff;
+    border-color: #bae6fd;
+}
+.perangkat-action-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+}
+.perangkat-action-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1 1 240px;
+}
+.perangkat-action-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+.perangkat-action-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+.perangkat-action-btn-group .btn-baca {
+    background: #2563eb;
+    color: #ffffff !important;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 6px;
+    text-decoration: none;
+    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+    border: none;
+    white-space: nowrap;
+}
+.perangkat-action-btn-group .btn-baca:hover {
+    background: #1d4ed8;
+}
+.perangkat-export-btns {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.perangkat-export-btns .btn-exp {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 7px 11px;
+    border-radius: 6px;
+    border: none;
+    color: #ffffff !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 33px;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+}
+.perangkat-export-btns .btn-exp:hover {
+    opacity: 0.9;
+}
+.perangkat-export-btns .btn-exp-pdf {
+    background: #dc2626;
+}
+.perangkat-export-btns .btn-exp-docx {
+    background: #1d4ed8;
+}
+.perangkat-export-btns .btn-exp-xlsx {
+    background: #16a34a;
+}
+.perangkat-btn-unduh-file {
+    background: #16a34a;
+    color: #ffffff !important;
+    font-weight: 700;
+    padding: 7px 16px;
+    border-radius: 6px;
+    border: none;
+    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 2px 4px rgba(22,163,74,0.3);
+}
+
+/* Card Konten */
+.perangkat-content-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+}
+.perangkat-content-head {
+    background: #f1f5f9;
+    padding: 9px 14px;
+    border-bottom: 1px solid #cbd5e1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.perangkat-content-body {
+    padding: 14px;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: #0f172a;
+    font-weight: 500;
+    background: #ffffff;
+    word-break: break-word;
+}
+
+/* Footer Card */
+.perangkat-footer-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #475569;
+    gap: 10px;
+}
+
+/* Penyesuaian Mobile Ekstrem (< 768px) */
+@media (max-width: 767.98px) {
+    #modalDetail .modal-dialog {
+        margin: 8px auto;
+        max-width: calc(100vw - 16px);
+    }
+    #modalDetail .modal-body {
+        padding: 10px !important;
+    }
+    .perangkat-header-card {
+        padding: 12px 14px;
+    }
+    .perangkat-title-text {
+        font-size: 15px;
+    }
+    .perangkat-action-card {
+        padding: 12px;
+    }
+    .perangkat-action-inner {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+    }
+    .perangkat-action-header {
+        flex: none;
+        width: 100%;
+    }
+    .perangkat-action-btn-group {
+        width: 100%;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .perangkat-action-btn-group .btn-baca {
+        width: 100%;
+        padding: 9px 12px;
+        font-size: 13px;
+    }
+    .perangkat-export-btns {
+        width: 100%;
+        display: flex;
+        gap: 6px;
+    }
+    .perangkat-export-btns .btn-exp {
+        flex: 1 1 0;
+        padding: 8px 4px;
+        font-size: 12px;
+    }
+    .perangkat-btn-unduh-file {
+        width: 100%;
+        padding: 9px 12px;
+        font-size: 13px;
+    }
+    .perangkat-footer-card {
+        flex-direction: column;
+        gap: 6px;
+    }
+}
+</style>
 
 <div class="main-content">
     <section class="section">

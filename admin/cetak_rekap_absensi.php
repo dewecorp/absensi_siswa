@@ -232,7 +232,7 @@ if ($filter_type == 'daily') {
                     <td><?= $no++ ?></td>
                     <td class="text-left"><?= htmlspecialchars($row['nama_siswa']) ?></td>
                     <td><?= $row['jam_masuk'] ? date('H:i', strtotime($row['jam_masuk'])) : '-' ?></td>
-                    <td><?= htmlspecialchars($row['keterangan'] ?? 'Belum Absen') ?></td>
+                    <td><?= htmlspecialchars(($row['keterangan'] === 'Belum Absen' || empty($row['keterangan'])) ? 'Belum Mengisi Kehadiran' : $row['keterangan']) ?></td>
                 </tr>
                 <?php endforeach; ?>
             </tbody>
