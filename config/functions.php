@@ -3611,19 +3611,30 @@ function get_forum_notifications(PDO $pdo, int $limit = 10, ?string $user_key = 
         $user_key = function_exists('get_current_user_key') ? get_current_user_key() : 'user_' . ($_SESSION['user_id'] ?? 0);
     }
     try {
-        $st = $pdo->prepare("
+        $lvl = function_exists('getUserLevel') ? getUserLevel() : ($_SESSION['level'] ?? '');
+        $isAdmin = ($lvl === 'admin');
+
+        // Admin dapat melihat seluruh log notifikasi aktivitas forum (termasuk status/colekan yang ia buat sendiri),
+        // sedangkan pengguna biasa hanya melihat pemberitahuan dari pengguna lain.
+        $actor_filter = $isAdmin ? "1=1" : "(n.actor_key IS NULL OR n.actor_key != ?)";
+
+        $sql = "
             SELECT n.*, (CASE WHEN r.notif_id IS NOT NULL THEN 1 ELSE 0 END) AS is_read
             FROM tb_notifikasi n
             LEFT JOIN tb_notifikasi_read r ON r.notif_id = n.id AND r.user_key = ?
             WHERE n.created_at >= NOW() - INTERVAL 24 HOUR
-              AND (n.actor_key IS NULL OR n.actor_key != ?)
+              AND {$actor_filter}
               AND (n.message LIKE 'Forum Guru:%' OR (n.message LIKE '%mencolek%' AND n.message LIKE '%[Forum%'))
             ORDER BY n.created_at DESC
             LIMIT ?
-        ");
-        $st->bindValue(1, $user_key, PDO::PARAM_STR);
-        $st->bindValue(2, $user_key, PDO::PARAM_STR);
-        $st->bindValue(3, $limit, PDO::PARAM_INT);
+        ";
+        $st = $pdo->prepare($sql);
+        $idx = 1;
+        $st->bindValue($idx++, $user_key, PDO::PARAM_STR);
+        if (!$isAdmin) {
+            $st->bindValue($idx++, $user_key, PDO::PARAM_STR);
+        }
+        $st->bindValue($idx++, $limit, PDO::PARAM_INT);
         $st->execute();
         return $st->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
@@ -3636,19 +3647,28 @@ function get_diskusi_notifications(PDO $pdo, int $limit = 10, ?string $user_key 
         $user_key = function_exists('get_current_user_key') ? get_current_user_key() : 'user_' . ($_SESSION['user_id'] ?? 0);
     }
     try {
-        $st = $pdo->prepare("
+        $lvl = function_exists('getUserLevel') ? getUserLevel() : ($_SESSION['level'] ?? '');
+        $isAdmin = ($lvl === 'admin');
+
+        $actor_filter = $isAdmin ? "1=1" : "(n.actor_key IS NULL OR n.actor_key != ?)";
+
+        $sql = "
             SELECT n.*, (CASE WHEN r.notif_id IS NOT NULL THEN 1 ELSE 0 END) AS is_read
             FROM tb_notifikasi n
             LEFT JOIN tb_notifikasi_read r ON r.notif_id = n.id AND r.user_key = ?
             WHERE n.created_at >= NOW() - INTERVAL 24 HOUR
-              AND (n.actor_key IS NULL OR n.actor_key != ?)
+              AND {$actor_filter}
               AND (n.message LIKE 'Diskusi Kelas:%' OR (n.message LIKE '%mencolek%' AND n.message LIKE '%[Diskusi%'))
             ORDER BY n.created_at DESC
             LIMIT ?
-        ");
-        $st->bindValue(1, $user_key, PDO::PARAM_STR);
-        $st->bindValue(2, $user_key, PDO::PARAM_STR);
-        $st->bindValue(3, $limit, PDO::PARAM_INT);
+        ";
+        $st = $pdo->prepare($sql);
+        $idx = 1;
+        $st->bindValue($idx++, $user_key, PDO::PARAM_STR);
+        if (!$isAdmin) {
+            $st->bindValue($idx++, $user_key, PDO::PARAM_STR);
+        }
+        $st->bindValue($idx++, $limit, PDO::PARAM_INT);
         $st->execute();
         return $st->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
