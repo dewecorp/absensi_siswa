@@ -220,19 +220,22 @@ function diskusi_fetch_link_meta(string $url): array {
 function diskusi_match_mention_name(string $candidate, array $names): ?string {
     $cand = mb_strtolower(trim($candidate));
     if ($cand === '') return null;
-    $cand_norm = preg_replace('/[.\s]+/u', ' ', $cand);
+    // Normalisasi: samakan variasi kutip/backtick (' ’ `) menjadi standar satu tanda kutip
+    $cand_clean = str_replace(["`", "’", "&#039;", "&apos;", "&rsquo;"], "'", $cand);
+    $cand_norm = preg_replace('/[.\s]+/u', ' ', $cand_clean);
     $cand_norm = trim(preg_replace('/\s+/u', ' ', (string)$cand_norm));
     $best = null;
     $best_len = 0;
     foreach ($names as $nm) {
         $n = mb_strtolower(trim((string)$nm));
         if ($n === '') continue;
-        if (mb_strpos($cand, $n) === 0) {
+        $n_clean = str_replace(["`", "’"], "'", $n);
+        if (mb_strpos($cand_clean, $n_clean) === 0 || mb_strpos($cand, $n) === 0) {
             $len = mb_strlen($n);
             if ($len > $best_len) { $best = (string)$nm; $best_len = $len; }
             continue;
         }
-        $n_norm = preg_replace('/[.\s]+/u', ' ', $n);
+        $n_norm = preg_replace('/[.\s]+/u', ' ', $n_clean);
         $n_norm = trim(preg_replace('/\s+/u', ' ', (string)$n_norm));
         if ($n_norm !== '' && mb_strpos($cand_norm, $n_norm) === 0) {
             $len = mb_strlen($n_norm);
@@ -247,11 +250,24 @@ function diskusi_collect_mention_names(PDO $pdo): array {
     if (is_array($cache)) return $cache;
     $cache = [];
     try {
+        // 1. Seluruh data guru
         $st = $pdo->query("SELECT nama_guru FROM tb_guru WHERE nama_guru IS NOT NULL AND nama_guru != ''");
         foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $nm) {
             $nm = trim((string)$nm);
             if ($nm !== '') $cache[] = $nm;
         }
+        // 2. Seluruh wali kelas
+        $stK = $pdo->query("SELECT DISTINCT wali_kelas FROM tb_kelas WHERE wali_kelas IS NOT NULL AND wali_kelas != ''");
+        foreach ($stK->fetchAll(PDO::FETCH_COLUMN) as $nm) {
+            $nm = trim((string)$nm);
+            if ($nm === '') continue;
+            $dup = false;
+            foreach ($cache as $c) {
+                if (strcasecmp($c, $nm) === 0) { $dup = true; break; }
+            }
+            if (!$dup) $cache[] = $nm;
+        }
+        // 3. Seluruh pengguna akun
         $st2 = $pdo->query("SELECT COALESCE(NULLIF(nama,''), username) FROM tb_pengguna WHERE (nama IS NOT NULL AND nama != '') OR (username IS NOT NULL AND username != '')");
         foreach ($st2->fetchAll(PDO::FETCH_COLUMN) as $nm) {
             $nm = trim((string)$nm);
@@ -262,6 +278,15 @@ function diskusi_collect_mention_names(PDO $pdo): array {
             }
             if (!$dup) $cache[] = $nm;
         }
+        // 4. Role kunci
+        foreach (['Kepala Madrasah', 'Wali Kelas'] as $rk) {
+            $dup = false;
+            foreach ($cache as $c) {
+                if (strcasecmp($c, $rk) === 0) { $dup = true; break; }
+            }
+            if (!$dup) $cache[] = $rk;
+        }
+        // 5. Seluruh siswa
         $st3 = $pdo->query("SELECT nama_siswa FROM tb_siswa WHERE nama_siswa IS NOT NULL AND nama_siswa != ''");
         foreach ($st3->fetchAll(PDO::FETCH_COLUMN) as $nm) {
             $nm = trim((string)$nm);
@@ -329,8 +354,8 @@ function diskusi_format_text(?string $text, ?PDO $pdo = null): string {
             continue;
         }
         $escaped = htmlspecialchars($part, ENT_QUOTES, 'UTF-8');
-        $formatted = preg_replace_callback('/@([A-Za-z0-9\.\,\_\-\s]{2,80})/u', function($matches) use ($names) {
-            $full = $matches[1];
+        $formatted = preg_replace_callback('/@((?:[A-Za-z0-9\.\,\_\-\s`\'’]|&#039;|&apos;|&rsquo;){2,100})/u', function($matches) use ($names) {
+            $full = html_entity_decode($matches[1], ENT_QUOTES, 'UTF-8');
             // Pisahkan trailing "..." (elipsis konten) dari nama tag, tapi pertahankan gelar "A.Ma." di dalam nama.
             $trail = '';
             if (preg_match('/(\.{2,})\s*$/u', $full, $tm)) {
@@ -340,18 +365,16 @@ function diskusi_format_text(?string $text, ?PDO $pdo = null): string {
             $tag_name = trim($full, " \t\n\r\0\x0B");
             // Tag khusus @semua selalu jadi badge (tak perlu cocok nama DB).
             if (preg_match('/^(semua)\b/iu', $tag_name, $sm)) {
-                $rest = trim(mb_substr($tag_name, mb_strlen($sm[1])));
-                return '<span class="diskusi-mention" style="display:inline-flex;align-items:center;gap:3px;background:#e7f3ff;color:#1877f2;font-weight:700;font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap;"><i class="fas fa-at" style="font-size:11px;"></i>semua</span>' . ($rest !== '' ? ' ' . $rest : '') . $trail;
+                $rest = mb_substr($full, mb_strlen($sm[1]));
+                return '<span class="diskusi-mention" style="display:inline-flex;align-items:center;gap:3px;background:#e7f3ff;color:#1877f2;font-weight:700;font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap;"><i class="fas fa-at" style="font-size:11px;"></i>semua</span>' . htmlspecialchars($rest, ENT_QUOTES, 'UTF-8') . $trail;
             }
             // Jika ada daftar nama asli, potong kandidat ke nama terpanjang yang cocok di depannya.
             // Ini mencegah kata konten ("alaikumussalam ...") ikut masuk ke dalam badge mention.
             if (!empty($names)) {
                 $matched = diskusi_match_mention_name($tag_name, $names);
                 if ($matched !== null) {
-                    $rest = trim(mb_substr($tag_name, mb_strlen($matched)));
-                    // Jika huruf pertama sisa adalah huruf kecil lanjutan kata nama yang sama
-                    // (mis. "Madrasah" vs "MADRASAH"), tetap pakai yang cocok; selain itu kembalikan sisa ke teks.
-                    return '<span class="diskusi-mention" style="display:inline-flex;align-items:center;gap:3px;background:#e7f3ff;color:#1877f2;font-weight:700;font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap;"><i class="fas fa-at" style="font-size:11px;"></i>' . $matched . '</span>' . ($rest !== '' ? ' ' . $rest : '') . $trail;
+                    $rest = mb_substr($full, mb_strlen($matched));
+                    return '<span class="diskusi-mention" style="display:inline-flex;align-items:center;gap:3px;background:#e7f3ff;color:#1877f2;font-weight:700;font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap;"><i class="fas fa-at" style="font-size:11px;"></i>' . htmlspecialchars($matched, ENT_QUOTES, 'UTF-8') . '</span>' . htmlspecialchars($rest, ENT_QUOTES, 'UTF-8') . $trail;
                 }
                 // Tidak cocok nama mana pun: jangan jadikan badge (biarkan teks @ mentah).
                 return $matches[0];
@@ -360,7 +383,7 @@ function diskusi_format_text(?string $text, ?PDO $pdo = null): string {
             $tag_name = rtrim($tag_name);
             // Gelar singkatan boleh diakhiri satu titik (mis. "A.Ma."); titik ganda sudah dipisah di atas.
             if ($tag_name === '') return $matches[0];
-            return '<span class="diskusi-mention" style="display:inline-flex;align-items:center;gap:3px;background:#e7f3ff;color:#1877f2;font-weight:700;font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap;"><i class="fas fa-at" style="font-size:11px;"></i>' . $tag_name . '</span>' . $trail;
+            return '<span class="diskusi-mention" style="display:inline-flex;align-items:center;gap:3px;background:#e7f3ff;color:#1877f2;font-weight:700;font-size:13px;padding:1px 8px;border-radius:999px;white-space:nowrap;"><i class="fas fa-at" style="font-size:11px;"></i>' . htmlspecialchars($tag_name, ENT_QUOTES, 'UTF-8') . '</span>' . $trail;
         }, $escaped);
         $out .= $formatted;
     }
@@ -369,20 +392,72 @@ function diskusi_format_text(?string $text, ?PDO $pdo = null): string {
 
 function forum_get_mentionable_users(PDO $pdo): array {
     $users = [['name' => 'semua', 'role' => 'Semua', 'foto' => '']];
+    
+    // Petakan wali kelas dari tb_kelas agar perannya spesifik (misal: "Wali Kelas VI", "Wali Kelas I")
+    $wali_map = [];
     try {
-        $st = $pdo->query("SELECT nama_guru AS name, 'Guru' AS role, foto FROM tb_guru WHERE nama_guru IS NOT NULL AND nama_guru != '' ORDER BY nama_guru ASC");
-        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $users[] = ['name' => trim($r['name']), 'role' => $r['role'], 'foto' => $r['foto'] ?? ''];
+        $stK = $pdo->query("SELECT nama_kelas, wali_kelas FROM tb_kelas WHERE wali_kelas IS NOT NULL AND wali_kelas != ''");
+        foreach ($stK->fetchAll(PDO::FETCH_ASSOC) as $k) {
+            $wk = trim((string)$k['wali_kelas']);
+            if ($wk !== '') {
+                $wali_map[$wk] = 'Wali Kelas ' . trim((string)$k['nama_kelas']);
+            }
         }
+    } catch (Throwable $e) {}
+
+    try {
+        // 1. Seluruh data guru dari tb_guru tanpa terkecuali
+        $st = $pdo->query("SELECT nama_guru, jabatan, foto FROM tb_guru WHERE nama_guru IS NOT NULL AND nama_guru != '' ORDER BY nama_guru ASC");
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $nm = trim((string)$r['nama_guru']);
+            if ($nm === '') continue;
+            
+            $role = 'Guru';
+            if (isset($wali_map[$nm])) {
+                $role = $wali_map[$nm];
+            } elseif (!empty($r['jabatan'])) {
+                $role = trim((string)$r['jabatan']);
+            }
+
+            $users[] = [
+                'name' => $nm,
+                'role' => $role,
+                'foto' => $r['foto'] ?? ''
+            ];
+        }
+
+        // 2. Seluruh akun pengguna (Admin, Kepala Madrasah, Tata Usaha, Bendahara, Wali)
         $st2 = $pdo->query("SELECT COALESCE(NULLIF(nama,''), username) AS name, level AS role, foto FROM tb_pengguna WHERE (nama IS NOT NULL AND nama != '') OR (username IS NOT NULL AND username != '') ORDER BY nama ASC");
         foreach ($st2->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $nm = trim($r['name']);
+            $nm = trim((string)$r['name']);
+            if ($nm === '') continue;
+
             $already = false;
             foreach ($users as $u) {
                 if (strcasecmp($u['name'], $nm) === 0) { $already = true; break; }
             }
-            if (!$already && $nm !== '') {
-                $users[] = ['name' => $nm, 'role' => ucfirst($r['role'] ?? 'Staf'), 'foto' => $r['foto'] ?? ''];
+            if (!$already) {
+                $role_label = ucwords(str_replace('_', ' ', (string)($r['role'] ?? 'Staf')));
+                $users[] = [
+                    'name' => $nm,
+                    'role' => $role_label,
+                    'foto' => $r['foto'] ?? ''
+                ];
+            }
+        }
+
+        // 3. Pastikan Kepala Madrasah & Wali Kelas selalu tersedia sebagai entitas tag
+        $ensure_entities = [
+            ['name' => 'Kepala Madrasah', 'role' => 'Pimpinan'],
+            ['name' => 'Wali Kelas', 'role' => 'Semua Wali']
+        ];
+        foreach ($ensure_entities as $ee) {
+            $found = false;
+            foreach ($users as $u) {
+                if (strcasecmp($u['name'], $ee['name']) === 0) { $found = true; break; }
+            }
+            if (!$found) {
+                $users[] = ['name' => $ee['name'], 'role' => $ee['role'], 'foto' => ''];
             }
         }
     } catch (Throwable $e) {}
@@ -392,6 +467,27 @@ function forum_get_mentionable_users(PDO $pdo): array {
 function diskusi_get_mentionable_users(PDO $pdo, int $id_kelas): array {
     $users = [['name' => 'semua', 'role' => 'Semua', 'foto' => '']];
     try {
+        if ($id_kelas > 0) {
+            $stW = $pdo->prepare("SELECT wali_kelas FROM tb_kelas WHERE id_kelas = ? LIMIT 1");
+            $stW->execute([$id_kelas]);
+            $wk = trim((string)$stW->fetchColumn());
+            if ($wk !== '') {
+                $users[] = ['name' => $wk, 'role' => 'Wali Kelas', 'foto' => ''];
+            }
+        }
+        $stG = $pdo->query("SELECT nama_guru, jabatan, foto FROM tb_guru WHERE nama_guru IS NOT NULL AND nama_guru != '' ORDER BY nama_guru ASC");
+        foreach ($stG->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            $nm = trim((string)$g['nama_guru']);
+            if ($nm === '') continue;
+            $already = false;
+            foreach ($users as $u) {
+                if (strcasecmp($u['name'], $nm) === 0) { $already = true; break; }
+            }
+            if (!$already) {
+                $role = !empty($g['jabatan']) ? trim((string)$g['jabatan']) : 'Guru';
+                $users[] = ['name' => $nm, 'role' => $role, 'foto' => $g['foto'] ?? ''];
+            }
+        }
         if ($id_kelas > 0) {
             $st2 = $pdo->prepare("SELECT nama_siswa AS name, 'Siswa' AS role, foto FROM tb_siswa WHERE id_kelas = ? AND nama_siswa IS NOT NULL AND nama_siswa != '' ORDER BY nama_siswa ASC");
             $st2->execute([$id_kelas]);
@@ -641,7 +737,7 @@ function forum_render_comments_tree(array $komen_list, int $post_id, string $cur
 function diskusi_process_mentions_notification(PDO $pdo, string $isi, string $author_name, string $source_name, string $link): void {
     if (strpos($isi, '@') === false) return;
     
-    if (preg_match('/@semua\b/i', $isi)) {
+    if (preg_match('/@semua\b/iu', $isi)) {
         if (function_exists('createNotification')) {
             createNotification($pdo, "[$source_name] $author_name mencolek @semua", $link);
         }
@@ -649,14 +745,15 @@ function diskusi_process_mentions_notification(PDO $pdo, string $isi, string $au
     }
 
     $names = diskusi_collect_mention_names($pdo);
-    if (preg_match_all('/@([^\s,.:;!?()\x{2010}-\x{2015}]+)/u', $isi, $matches)) {
-        $notified = [];
-        foreach ($matches[1] as $candidate) {
-            $matched = diskusi_match_mention_name($candidate, $names);
-            if ($matched && !isset($notified[$matched])) {
-                $notified[$matched] = true;
+    $notified = [];
+    foreach ($names as $nm) {
+        if ($nm === 'semua') continue;
+        $nm_regex = preg_replace('/[`\'’]/u', "['`’]", preg_quote($nm, '/'));
+        if (preg_match('/@' . $nm_regex . '(\b|[^\w])/iu', $isi)) {
+            if (!isset($notified[$nm])) {
+                $notified[$nm] = true;
                 if (function_exists('createNotification')) {
-                    createNotification($pdo, "[$source_name] $author_name mencolek Anda (@$matched)", $link);
+                    createNotification($pdo, "[$source_name] $author_name mencolek Anda (@$nm)", $link);
                 }
             }
         }

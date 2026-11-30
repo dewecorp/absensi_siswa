@@ -488,23 +488,47 @@ function mentionHide() { $('#diskusiMentionPanel').hide().empty(); MENTION_INPUT
 function mentionPlace(input) {
     var r = input.getBoundingClientRect();
     var panel = $('#diskusiMentionPanel');
-    var w = 280, h = Math.min(240, Math.max(80, panel.outerHeight() || 120));
+    var w = Math.min(320, window.innerWidth - 16);
+    var h = Math.min(280, Math.max(100, panel.outerHeight() || 180));
     var left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
     var top = r.top - h - 8;
     if (top < 8) top = Math.min(window.innerHeight - h - 8, r.bottom + 8);
-    panel.css({ left: left + 'px', top: Math.max(8, top) + 'px' });
+    panel.css({ left: left + 'px', top: Math.max(8, top) + 'px', width: w + 'px' });
 }
 function mentionRender(input, query) {
     var panel = $('#diskusiMentionPanel');
     if (!Array.isArray(DISKUSI_MENTION) || !DISKUSI_MENTION.length) { mentionHide(); return; }
-    q = (query || '').toLowerCase();
-    var list = DISKUSI_MENTION.filter(function(u) { return !q || (u.name || '').toLowerCase().indexOf(q) !== -1; }).slice(0, 8);
+    var q = (query || '').toLowerCase().replace(/[`’']/g, "'").trim();
+    var list = DISKUSI_MENTION.filter(function(u) {
+        if (!q) return true;
+        var nm = (u.name || '').toLowerCase().replace(/[`’']/g, "'");
+        var rl = (u.role || '').toLowerCase();
+        return nm.indexOf(q) !== -1 || rl.indexOf(q) !== -1;
+    });
     if (!list.length) { mentionHide(); return; }
     var html = '';
     list.forEach(function(u) {
-        var nm = $('<div>').text(u.name).html();
-        var rl = $('<div>').text(u.role || '').html();
-        html += '<button type="button" class="diskusi-mention-item" data-name="' + nm + '"><span style="font-weight:700;font-size:13px;color:#111;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">@' + nm + '</span><span class="ml-auto small text-muted">' + rl + '</span></button>';
+        var rawName = u.name || '';
+        var rawRole = u.role || 'Anggota';
+        var nm = $('<div>').text(rawName).html();
+        var rl = $('<div>').text(rawRole).html();
+        var badgeColor = '#475569';
+        var badgeBg = '#f1f5f9';
+        var rlLower = rawRole.toLowerCase();
+        if (rlLower.indexOf('wali') !== -1) {
+            badgeColor = '#059669';
+            badgeBg = '#d1fae5';
+        } else if (rlLower.indexOf('guru') !== -1) {
+            badgeColor = '#2563eb';
+            badgeBg = '#dbeafe';
+        } else if (rlLower === 'semua') {
+            badgeColor = '#7c3aed';
+            badgeBg = '#ede9fe';
+        }
+        html += '<button type="button" class="diskusi-mention-item" data-name="' + nm + '">';
+        html += '  <span class="diskusi-mention-name">@' + nm + '</span>';
+        html += '  <span class="diskusi-mention-role" style="background:' + badgeBg + ';color:' + badgeColor + ';">' + rl + '</span>';
+        html += '</button>';
     });
     panel.html(html).show();
     mentionPlace(input);
@@ -515,7 +539,7 @@ $(document).on('input click keyup', 'textarea[name="isi"], input[name="isi"]', f
     var pos = input.selectionStart;
     if (pos == null) return;
     var val = input.value.substring(0, pos);
-    var m = val.match(/@([A-Za-z0-9\.\,\_\-\s]{0,60})$/);
+    var m = val.match(/@([A-Za-z0-9\.\,\_\-\s`'’]{0,60})$/);
     if (!m) { if (MENTION_INPUT === input) mentionHide(); return; }
     MENTION_INPUT = input; MENTION_START = pos - m[0].length;
     mentionRender(input, m[1] || '');
@@ -647,9 +671,11 @@ button:focus, .btn:focus, a:focus { outline: none !important; box-shadow: none !
 .diskusi-tag-btn:hover { background: #1877f2; color: #fff; }
 .diskusi-edit-form textarea { font-size: 14px; }
 .diskusi-post-actions .btn-link, .diskusi-edit-toggle { text-decoration: none !important; }
-#diskusiMentionPanel { display: none; position: fixed; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 10000; width: 280px; max-height: 240px; overflow-y: auto; padding: 6px; }
-.diskusi-mention-item { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; padding: 6px 8px; border-radius: 8px; cursor: pointer; }
-.diskusi-mention-item:hover { background: #f0f2f5; }
+#diskusiMentionPanel { display: none; position: fixed; background: #fff; border: 1px solid #cbd5e1; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,.15); z-index: 10000; width: 320px; max-width: calc(100vw - 20px); max-height: 280px; overflow-y: auto; padding: 6px; }
+.diskusi-mention-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px; cursor: pointer; transition: background 0.15s; }
+.diskusi-mention-item:hover, .diskusi-mention-item:focus { background: #f1f5f9; }
+.diskusi-mention-name { font-weight: 700; font-size: 13px; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.diskusi-mention-role { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 6px; white-space: nowrap; flex-shrink: 0; }
 </style>
 <div class="main-content">
     <section class="section">
