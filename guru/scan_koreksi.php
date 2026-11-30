@@ -40,8 +40,25 @@ if (!$sesi) {
 
 $page_title = 'Scan Lembar Jawaban - ' . $sesi['judul'];
 
-// Kunci jawaban sesi
-$kunci_jawaban = json_decode($sesi['kunci_jawaban'] ?? '{}', true) ?: [];
+// Kunci jawaban sesi: gabungkan dari tb_koreksi_soal dan tb_koreksi_sesi
+$kunci_jawaban = [];
+$stSoalKunci = $pdo->prepare("SELECT nomor_soal, kunci_jawaban, jenis_soal FROM tb_koreksi_soal WHERE id_sesi = ? ORDER BY nomor_soal ASC");
+$stSoalKunci->execute([$id_sesi]);
+$soal_db_list = $stSoalKunci->fetchAll(PDO::FETCH_ASSOC);
+foreach ($soal_db_list as $rk) {
+    if (!empty($rk['kunci_jawaban'])) {
+        $kunci_jawaban[(string)$rk['nomor_soal']] = strtoupper(trim($rk['kunci_jawaban']));
+    }
+}
+
+// Fallback jika ada di json kolom tb_koreksi_sesi
+$sesi_kunci_raw = json_decode($sesi['kunci_jawaban'] ?? '{}', true) ?: [];
+foreach ($sesi_kunci_raw as $no => $kVal) {
+    if (!empty($kVal) && empty($kunci_jawaban[(string)$no])) {
+        $kunci_jawaban[(string)$no] = strtoupper(trim($kVal));
+    }
+}
+
 $jumlah_soal = (int)$sesi['jumlah_soal'];
 $jumlah_opsi = (int)$sesi['jumlah_opsi'];
 $opsi_list = array_slice(['A', 'B', 'C', 'D', 'E'], 0, $jumlah_opsi);
@@ -1016,6 +1033,113 @@ function preprocessScannerPrinterImage(canvas) {
     }
 }
 
+// Detektor Batas Kertas Putih (Mengabaikan Latar Hitam/Abu-abu Scanner Flatbed)
+function detectPaperBounds(pixels, w, h) {
+    const colWhiteRatio = new Float32Array(w);
+    const yStart = Math.floor(h * 0.10);
+    const yEnd = Math.floor(h * 0.90);
+    const yStep = 6;
+    const sampleYCount = Math.max(1, Math.floor((yEnd - yStart) / yStep));
+
+    for (let x = 0; x < w; x++) {
+        let whiteCount = 0;
+        for (let y = yStart; y < yEnd; y += yStep) {
+            const idx = (y * w + x) * 4;
+            const lum = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+            if (lum > 140) whiteCount++;
+        }
+        colWhiteRatio[x] = whiteCount / sampleYCount;
+    }
+
+    // Cari segmen horizontal putih kontinu terpanjang (minimal 30% lebar canvas)
+    let bestXStart = 0;
+    let bestXLen = w;
+    let curXStart = -1;
+
+    for (let x = 0; x < w; x++) {
+        if (colWhiteRatio[x] >= 0.45) {
+            if (curXStart === -1) curXStart = x;
+        } else {
+            if (curXStart !== -1) {
+                const len = x - curXStart;
+                if (len > bestXLen || (bestXLen === w && len > w * 0.30)) {
+                    bestXLen = len;
+                    bestXStart = curXStart;
+                }
+                curXStart = -1;
+            }
+        }
+    }
+    if (curXStart !== -1) {
+        const len = w - curXStart;
+        if (len > bestXLen || (bestXLen === w && len > w * 0.30)) {
+            bestXLen = len;
+            bestXStart = curXStart;
+        }
+    }
+
+    const paperLeft = bestXStart;
+    const paperRight = Math.min(w - 1, bestXStart + bestXLen);
+    const paperW = paperRight - paperLeft;
+
+    // Cari batas vertikal atas & bawah di dalam kolom kertas putih
+    const rowWhiteRatio = new Float32Array(h);
+    const xStep = 6;
+    const sampleXStart = Math.floor(paperLeft + paperW * 0.10);
+    const sampleXEnd = Math.floor(paperLeft + paperW * 0.90);
+
+    for (let y = 0; y < h; y++) {
+        let whiteCount = 0;
+        let tot = 0;
+        for (let x = sampleXStart; x < sampleXEnd; x += xStep) {
+            tot++;
+            const idx = (y * w + x) * 4;
+            const lum = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
+            if (lum > 140) whiteCount++;
+        }
+        rowWhiteRatio[y] = tot > 0 ? (whiteCount / tot) : 0;
+    }
+
+    let bestYStart = 0;
+    let bestYLen = h;
+    let curYStart = -1;
+
+    for (let y = 0; y < h; y++) {
+        if (rowWhiteRatio[y] >= 0.40) {
+            if (curYStart === -1) curYStart = y;
+        } else {
+            if (curYStart !== -1) {
+                const len = y - curYStart;
+                if (len > bestYLen || (bestYLen === h && len > h * 0.30)) {
+                    bestYLen = len;
+                    bestYStart = curYStart;
+                }
+                curYStart = -1;
+            }
+        }
+    }
+    if (curYStart !== -1) {
+        const len = h - curYStart;
+        if (len > bestYLen || (bestYLen === h && len > h * 0.30)) {
+            bestYLen = len;
+            bestYStart = curYStart;
+        }
+    }
+
+    const paperTop = bestYStart;
+    const paperBottom = Math.min(h - 1, bestYStart + bestYLen);
+    const paperH = paperBottom - paperTop;
+
+    return {
+        left: paperLeft,
+        right: paperRight,
+        top: paperTop,
+        bottom: paperBottom,
+        width: Math.max(100, paperW),
+        height: Math.max(100, paperH)
+    };
+}
+
 // ----------------------------------------------------
 // 4. PEMBACAAN TULISAN TANGAN SISWA (HANDWRITING OCR)
 // ----------------------------------------------------
@@ -1027,44 +1151,23 @@ async function extractAndRecognizeHandwriting(canvas, templatePreset) {
 
     const w = canvas.width;
     const h = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const paper = detectPaperBounds(imgData.data, w, h);
 
-    // Area identitas siswa (Nama, Nomor/NISN, Kelas, dsb)
-    // Pada LJK Madrasah/ASAS/PAS/Dinas/SIMAD, baris nama berada di bawah judul kop (Y: 7.5% s/d 22%)
-    let cropX = Math.round(w * 0.035);
-    let cropY = Math.round(h * 0.075);
-    let cropW = Math.round(w * 0.72);
-    let cropH = Math.round(h * 0.145);
+    // Area identitas siswa (Nama Peserta, Nomor/NISN, Kelas, Mapel)
+    // Relatif terhadap batas kertas putih yang terdeteksi
+    const cropX = paper.left + Math.round(paper.width * 0.035);
+    const cropY = paper.top + Math.round(paper.height * 0.028);
+    const cropW = Math.min(w - cropX, Math.round(paper.width * 0.70));
+    const cropH = Math.min(h - cropY, Math.round(paper.height * 0.098));
 
-    if (templatePreset === 'simad_omr') {
-        // Pada LJK SIMAD, baris nama berada di info-box kiri atas
-        cropX = Math.round(w * 0.04);
-        cropY = Math.round(h * 0.075);
-        cropW = Math.round(w * 0.60);
-        cropH = Math.round(h * 0.12);
-    }
-
-    // Salin potongan tulisan tangan ke kanvas preview
+    // Salin potongan tulisan tangan asli ke kanvas preview
     const cropCanvas = document.getElementById('handwriting_crop_canvas');
     cropCanvas.width = cropW;
     cropCanvas.height = cropH;
     const cropCtx = cropCanvas.getContext('2d');
     cropCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
-
-    // Filter kontras cerdas: putihkan background kertas & tegaskan guratan pensil maupun pulpen
-    const imgData = cropCtx.getImageData(0, 0, cropW, cropH);
-    const p = imgData.data;
-    for (let i = 0; i < p.length; i += 4) {
-        let lum = (0.299 * p[i] + 0.587 * p[i+1] + 0.114 * p[i+2]);
-        if (lum > 200) {
-            p[i] = p[i+1] = p[i+2] = 255; // Latar belakang kertas jadi putih bersih
-        } else if (lum < 140) {
-            p[i] = p[i+1] = p[i+2] = Math.max(0, lum - 50); // Tulisan dihitamkan pekat
-        } else {
-            // Rentang abu-abu pensil (140 - 200) ditegaskan tanpa terputus
-            p[i] = p[i+1] = p[i+2] = Math.max(0, Math.round(lum * 0.72));
-        }
-    }
-    cropCtx.putImageData(imgData, 0, 0);
 
     $('#handwriting_preview_box').show();
     $('#ocr_detected_text').html('<i class="fas fa-spinner fa-spin mr-1"></i> Membaca tulisan tangan...');
@@ -1083,9 +1186,9 @@ async function extractAndRecognizeHandwriting(canvas, templatePreset) {
         console.warn('Gagal membaca OCR tulisan tangan:', e);
     }
 
-    // Ekstraksi Cerdas Baris Nama Siswa
+    // Ekstraksi Cerdas Baris Nama Siswa & Nomor Peserta
     let extractedName = '';
-    let extractedNisn = '';
+    let extractedNo = '';
     const lines = (rawOcrText || '').split(/[\r\n]+/);
 
     for (let line of lines) {
@@ -1093,29 +1196,28 @@ async function extractAndRecognizeHandwriting(canvas, templatePreset) {
         if (!l) continue;
 
         // Pola NAMA [: / = / - / .] [Nama Siswa]
-        const matchNama = l.match(/(?:nama|siswa|peserta|name)\s*[:\.\-=]?\s*([a-zA-Z\s'\.]{3,50})/i);
+        const matchNama = l.match(/(?:nama\s*peserta|nama\s*siswa|nama|name)\s*[:\.\-=]?\s*([a-zA-Z\s'\.]{3,50})/i);
         if (matchNama) {
             let candidate = matchNama[1].trim();
-            // Buang teks kolom di sebelahnya jika terbaca sebaris (MAPEL, KELAS, NOMOR, NO, RUANG, dsb)
-            candidate = candidate.replace(/\b(mapel|mata\s*pelajaran|kelas|nomor|no|ruang|tgl|tanggal|nis|nisn)\b.*$/i, '').trim();
+            // Buang teks kolom tetangga jika terbaca sebaris (MAPEL, KELAS, NO, NOMOR, RUANG, dsb)
+            candidate = candidate.replace(/\b(mapel|mata\s*pelajaran|kelas|no|nomor|ruang|tgl|tanggal|waktu|nis|nisn)\b.*$/i, '').trim();
             candidate = candidate.replace(/[\.\-_=\/\\]+$/g, '').trim();
             if (candidate.length >= 3) {
                 extractedName = candidate;
-                break;
             }
         }
 
-        // Tangkap nomor / NISN jika ada
-        const matchNo = l.match(/(?:nomor|no|nis|nisn|peserta)\s*[:\.\-=]?\s*([0-9]{4,15})/i);
+        // Tangkap No. Peserta / Nomor Ujian jika ada
+        const matchNo = l.match(/(?:no\.\s*peserta|nomor\s*peserta|no|nomor|nis|nisn)\s*[:\.\-=]?\s*([0-9]{1,15})/i);
         if (matchNo) {
-            extractedNisn = matchNo[1].trim();
+            extractedNo = matchNo[1].trim();
         }
     }
 
     // Jika pola eksplisit nama belum tertangkap, bersihkan teks dari boilerplate judul umum LJK
     let cleanText = extractedName;
     if (!cleanText) {
-        cleanText = rawOcrText.replace(/(lembar\s*jawab|asesmen\s*sumatif|akhir\s*semester|asas|pas|pat|madrasah\s*ibtidaiyah|semester\s*gasal|semester\s*genap|tahun\s*pelajaran|pilihan\s*ganda|komplek|nama|siswa|peserta|nomor|nisn|kelas|mapel|ujian|:|_|\-|\=|\/)/gi, ' ').trim();
+        cleanText = rawOcrText.replace(/(lembar\s*jawab|asesmen\s*sumatif|akhir\s*semester|asas|pas|pat|madrasah\s*ibtidaiyah|semester\s*gasal|semester\s*genap|tahun\s*pelajaran|pilihan\s*ganda|komplek|nama|peserta|siswa|nomor|nisn|kelas|mapel|ujian|waktu|hari|tanggal|:|_|\-|\=|\/)/gi, ' ').trim();
         cleanText = cleanText.replace(/\s+/g, ' ');
     }
 
@@ -1124,35 +1226,36 @@ async function extractAndRecognizeHandwriting(canvas, templatePreset) {
 
     // Cocokkan teks hasil bacaan dengan data siswa kelas guru login
     if (SISWA_KELAS_LIST && SISWA_KELAS_LIST.length > 0) {
-        matchStudentWithClass(extractedName, cleanText, rawOcrText, extractedNisn);
+        matchStudentWithClass(extractedName, cleanText, rawOcrText, extractedNo);
     }
 }
 
 // Algoritma Pencocokan Cerdas (Fuzzy String & Token Matching Siswa Kelas)
-function matchStudentWithClass(extractedName, cleanOcr, rawOcr, extractedNisn) {
-    if (!extractedName && !cleanOcr && !rawOcr) return;
+function matchStudentWithClass(extractedName, cleanOcr, rawOcr, extractedNo) {
+    if (!extractedName && !cleanOcr && !rawOcr && !extractedNo) return;
 
     const lowerExtracted = (extractedName || '').toLowerCase().trim();
     const lowerClean = (cleanOcr || '').toLowerCase().trim();
     const fullLowerOcr = (rawOcr || '').toLowerCase();
-    const digitsInOcr = (extractedNisn || '') + (rawOcr || '').replace(/\D/g, '');
+    const targetNo = parseInt(extractedNo) || 0;
 
     const scoredStudents = [];
 
-    SISWA_KELAS_LIST.forEach(s => {
+    SISWA_KELAS_LIST.forEach((s, sIdx) => {
         const sName = s.nama_siswa.toLowerCase().trim();
         const sNisn = (s.nisn || '').trim();
+        const sAbsen = sIdx + 1; // Nomor urut / absen siswa di kelas
 
         let score = 0;
 
-        // 1. Kecocokan langsung NISN
-        if (sNisn && sNisn.length >= 4 && digitsInOcr.includes(sNisn)) {
+        // 1. Kecocokan langsung NISN jika nomor berupa NISN
+        if (sNisn && extractedNo && (extractedNo === sNisn || digitsIn(rawOcr).includes(sNisn))) {
             score = 1.0;
-        } 
+        }
         // 2. Kecocokan nama yang diekstrak dari label NAMA
         else if (lowerExtracted && (sName === lowerExtracted || sName.includes(lowerExtracted) || lowerExtracted.includes(sName))) {
             score = 0.98;
-        } 
+        }
         // 3. Nama lengkap siswa ada di dalam seluruh teks OCR
         else if (fullLowerOcr.includes(sName)) {
             score = 0.95;
@@ -1174,12 +1277,21 @@ function matchStudentWithClass(extractedName, cleanOcr, rawOcr, extractedNisn) {
             const tokenRatio = sTokens.length > 0 ? (matchedTokens / sTokens.length) : 0;
             const sim = lowerExtracted ? calcStringSimilarity(sName, lowerExtracted) : calcStringSimilarity(sName, lowerClean);
             score = Math.max(tokenRatio * 0.95, sim);
+
+            // Jika nomor urut / absen cocok dan ada kecocokan nama parsial, tambahkan skor
+            if (targetNo > 0 && targetNo === sAbsen && score >= 0.30) {
+                score = Math.min(0.99, score + 0.35);
+            }
         }
 
         if (score >= 0.30) {
             scoredStudents.push({ student: s, score: score });
         }
     });
+
+    function digitsIn(str) {
+        return (str || '').replace(/\D/g, '');
+    }
 
     // Urutkan dari skor tertinggi
     scoredStudents.sort((a, b) => b.score - a.score);
@@ -1405,8 +1517,12 @@ async function processImageOMR(canvas, base64Image) {
     const h = canvas.height;
     const templatePreset = $('#sel_template_ljk').val();
 
-    // 1. Optimasi citra khusus jika menggunakan Scanner Printer Flatbed/ADF
-    preprocessScannerPrinterImage(canvas);
+    // 1. Baca Tulisan Tangan Siswa (Handwriting OCR) dari citra asli & Cocokkan dengan Siswa Kelas
+    try {
+        await extractAndRecognizeHandwriting(canvas, templatePreset);
+    } catch (e) {
+        console.warn('Handwriting OCR failed:', e);
+    }
 
     // 2. Coba baca QR Code jika ada di lembar LJK
     let qrDetected = false;
@@ -1423,14 +1539,10 @@ async function processImageOMR(canvas, base64Image) {
         console.warn('QR check failed', e);
     }
 
-    // 3. Baca Tulisan Tangan Siswa (Handwriting OCR) & Cocokkan dengan Siswa Kelas
-    try {
-        await extractAndRecognizeHandwriting(canvas, templatePreset);
-    } catch (e) {
-        console.warn('Handwriting OCR failed:', e);
-    }
+    // 3. Optimasi citra khusus jika menggunakan Scanner Printer Flatbed/ADF
+    preprocessScannerPrinterImage(canvas);
 
-    // 4. Ekstraksi Citra & Analisis Densitas Bulatan
+    // 4. Ekstraksi Citra & Analisis Jawaban (Mendukung Tabel Matriks Silang & Bubble OMR)
     const thresholdSlider = parseInt($('#sensitivitas_omr').val()) || 40;
     const detectedAnswers = analyzeOmrGrid(canvas, thresholdSlider);
 
@@ -1441,14 +1553,6 @@ async function processImageOMR(canvas, base64Image) {
     $('#scanner_status_msg').html('<span class="text-success"><i class="fas fa-check-circle mr-1"></i> Lembar berhasil dianalisis! Silakan periksa hasil di panel kanan.</span>');
 }
 
-// Analisis Grid Bulatan (Mendukung Multi-Format LJK)
-function analyzeOmrGrid(canvas, thresholdRatio) {
-    const ctx = canvas.getContext('2d');
-    const w = canvas.width;
-    const h = canvas.height;
-    const templatePreset = $('#sel_template_ljk').val();
-
-    // Dapatkan data piksel citra biner (grayscale & thresholding)
 // ----------------------------------------------------
 // ANALISIS GRID JAWABAN (MENDUKUNG FORMAT MATRIKS TABEL SILANG & BUBBLE OMR)
 // ----------------------------------------------------
@@ -1470,7 +1574,7 @@ function analyzeOmrGrid(canvas, thresholdRatio) {
         }
     }
 
-    // Jika preset madrasah_asas_tabel dipilih ATAU terdeteksi minimal 3 jawaban di tabel
+    // Jika preset madrasah_asas_tabel dipilih ATAU terdeteksi minimal 3 jawaban di tabel matriks
     if (templatePreset === 'madrasah_asas_tabel' || tableDetectedCount >= 3) {
         return tableAnswers;
     }
@@ -1487,86 +1591,70 @@ function analyzeOmrGrid(canvas, thresholdRatio) {
     return (tableDetectedCount > bubbleDetectedCount) ? tableAnswers : bubbleAnswers;
 }
 
-// Detektor Batas Garis Tabel pada Citra
-function findTableBounds(pixels, w, h, ySearchStart, ySearchEnd, xSearchStart, xSearchEnd) {
-    const minX = Math.floor(xSearchStart * w);
-    const maxX = Math.floor(xSearchEnd * w);
-    const spanX = maxX - minX;
+// Detektor Batas Garis Vertikal Tabel (Atas & Bawah) Di Dalam Koordinat Kertas
+function findTableVerticalBounds(pixels, w, h, ySearchStartPx, ySearchEndPx, xSearchStartPx, xSearchEndPx) {
+    const yStart = Math.max(0, Math.floor(ySearchStartPx));
+    const yEnd = Math.min(h - 1, Math.floor(ySearchEndPx));
+    const xStart = Math.max(0, Math.floor(xSearchStartPx));
+    const xEnd = Math.min(w - 1, Math.floor(xSearchEndPx));
+    const spanX = Math.max(1, xEnd - xStart);
 
-    const minY = Math.floor(ySearchStart * h);
-    const maxY = Math.floor(ySearchEnd * h);
-    const lineY = [];
+    let bestTopY = -1;
+    let maxTopScore = 0;
 
-    for (let y = minY; y <= maxY; y++) {
+    const halfY = Math.floor((yStart + yEnd) / 2);
+    for (let y = yStart; y <= halfY; y++) {
         let dark = 0;
-        for (let x = minX; x <= maxX; x++) {
+        for (let x = xStart; x <= xEnd; x++) {
             const idx = (y * w + x) * 4;
             const lum = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
-            if (lum < 145) dark++;
+            if (lum < 155) dark++;
         }
-        if (dark / spanX > 0.18) {
-            lineY.push(y);
+        const score = dark / spanX;
+        if (score > 0.25 && score > maxTopScore) {
+            maxTopScore = score;
+            bestTopY = y;
         }
     }
 
-    if (lineY.length < 2) return null;
-
-    const distinctY = [];
-    let lastY = -999;
-    for (let y of lineY) {
-        if (y - lastY > 5) {
-            distinctY.push(y);
-        }
-        lastY = y;
-    }
-
-    if (distinctY.length < 3) return null;
-
-    const top = distinctY[0];
-    const bottom = distinctY[distinctY.length - 1];
-
-    const spanY = bottom - top;
-    const colX = [];
-    for (let x = Math.floor(0.08 * w); x <= Math.floor(0.94 * w); x++) {
+    let bestBottomY = -1;
+    let maxBottomScore = 0;
+    for (let y = halfY; y <= yEnd; y++) {
         let dark = 0;
-        for (let y = top; y <= bottom; y++) {
+        for (let x = xStart; x <= xEnd; x++) {
             const idx = (y * w + x) * 4;
             const lum = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
-            if (lum < 145) dark++;
+            if (lum < 155) dark++;
         }
-        if (dark / spanY > 0.22) {
-            colX.push(x);
+        const score = dark / spanX;
+        if (score > 0.25 && score > maxBottomScore) {
+            maxBottomScore = score;
+            bestBottomY = y;
         }
     }
 
-    let left = Math.floor(0.115 * w);
-    let right = Math.floor(0.905 * w);
-    if (colX.length >= 2) {
-        left = colX[0];
-        right = colX[colX.length - 1];
-    }
-
-    return { top, bottom, left, right };
+    return { topY: bestTopY, bottomY: bestBottomY };
 }
 
-// Hitung Kepadatan Piksel Tanda Silang (X) di Dalam Kotak Sel (Mengabaikan Border Tabel)
-function calculateCellDarkness(pixels, imgW, imgH, x, y, w, h) {
-    const padX = Math.round(w * 0.20);
-    const padY = Math.round(h * 0.20);
-    const startX = Math.max(0, Math.floor(x + padX));
-    const endX = Math.min(imgW - 1, Math.ceil(x + w - padX));
-    const startY = Math.max(0, Math.floor(y + padY));
-    const endY = Math.min(imgH - 1, Math.ceil(y + h - padY));
+// Hitung Kepadatan Piksel Tanda Silang (X) di Dalam Kotak Sel (Mengabaikan Garis Border Tabel)
+function calculateCellDarkness(pixels, imgW, imgH, cellX, cellY, cellW, cellH) {
+    // Beri bantalan (padding) 25% agar piksel border hitam kotak tabel tidak pernah terhitung
+    const padX = cellW * 0.25;
+    const padY = cellH * 0.25;
+    const xStart = Math.max(0, Math.floor(cellX + padX));
+    const xEnd = Math.min(imgW - 1, Math.ceil(cellX + cellW - padX));
+    const yStart = Math.max(0, Math.floor(cellY + padY));
+    const yEnd = Math.min(imgH - 1, Math.ceil(cellY + cellH - padY));
 
     let darkPixels = 0;
     let totalPixels = 0;
 
-    for (let py = startY; py <= endY; py++) {
-        for (let px = startX; px <= endX; px++) {
+    for (let py = yStart; py <= yEnd; py++) {
+        for (let px = xStart; px <= xEnd; px++) {
             totalPixels++;
             const idx = (py * imgW + px) * 4;
             const lum = 0.299 * pixels[idx] + 0.587 * pixels[idx + 1] + 0.114 * pixels[idx + 2];
-            if (lum < 165) {
+            if (lum < 160) {
                 darkPixels++;
             }
         }
@@ -1578,94 +1666,100 @@ function calculateCellDarkness(pixels, imgW, imgH, x, y, w, h) {
 // Analisis Format LJK Tabel Matriks Silang (Format ASAS / PAS Madrasah / SD / MI)
 function analyzeTableMatrixLJK(pixels, w, h, thresholdRatio) {
     const answers = {};
+    const paper = detectPaperBounds(pixels, w, h);
 
-    // 1. Batas Tabel 1: Bagian I Pilihan Ganda (Soal 1 s/d 15)
-    let t1 = findTableBounds(pixels, w, h, 0.22, 0.48, 0.10, 0.92);
-    if (!t1) {
-        t1 = {
-            top: Math.round(h * 0.252),
-            bottom: Math.round(h * 0.435),
-            left: Math.round(w * 0.115),
-            right: Math.round(w * 0.905)
-        };
-    }
+    // Sensitivitas tanda silang pensil
+    const minThreshold = 0.040;
 
-    const t1W = t1.right - t1.left;
-    const t1H = t1.bottom - t1.top;
+    // 1. Tabel 1: Bagian I Pilihan Ganda (Soal 1 s/d 15)
+    const t1SearchTop = paper.top + paper.height * 0.11;
+    const t1SearchBottom = paper.top + paper.height * 0.35;
+    const t1SearchLeft = paper.left + paper.width * 0.05;
+    const t1SearchRight = paper.left + paper.width * 0.95;
+
+    let t1Bounds = findTableVerticalBounds(pixels, w, h, t1SearchTop, t1SearchBottom, t1SearchLeft, t1SearchRight);
+    let t1Top = (t1Bounds.topY > 0) ? t1Bounds.topY : Math.round(paper.top + paper.height * 0.155);
+    let t1Bottom = (t1Bounds.bottomY > t1Top + Math.round(paper.height * 0.08)) ? t1Bounds.bottomY : Math.round(paper.top + paper.height * 0.315);
+    let t1Left = Math.round(paper.left + paper.width * 0.045);
+    let t1Right = Math.round(paper.left + paper.width * 0.955);
+
+    const t1W = Math.max(10, t1Right - t1Left);
+    const t1H = Math.max(10, t1Bottom - t1Top);
     const qCount1 = Math.min(15, JUMLAH_SOAL);
-    const labelColW1 = t1W * 0.055;
+    const labelColW1 = t1W * 0.058;
     const qColW1 = (t1W - labelColW1) / 15;
     const rowH1 = t1H / 5; // Baris 0 = nomor 1-15, Baris 1..4 = opsi A, B, C, D
 
     for (let q = 1; q <= qCount1; q++) {
-        const cellX = t1.left + labelColW1 + (q - 1) * qColW1;
+        const cellX = t1Left + labelColW1 + (q - 1) * qColW1;
         const optScores = {};
 
-        OPSI_LIST.forEach((opt, oIdx) => {
-            const cellY = t1.top + (oIdx + 1) * rowH1;
-            const darkRatio = calculateCellDarkness(pixels, w, h, cellX, cellY, qColW1, rowH1);
-            optScores[opt] = darkRatio;
+        ['A', 'B', 'C', 'D'].forEach((opt, oIdx) => {
+            const cellY = t1Top + (oIdx + 1) * rowH1;
+            optScores[opt] = calculateCellDarkness(pixels, w, h, cellX, cellY, qColW1, rowH1);
         });
 
-        const sorted = Object.keys(optScores).sort((a, b) => optScores[b] - optScores[a]);
+        const sorted = ['A', 'B', 'C', 'D'].sort((a, b) => optScores[b] - optScores[a]);
         const bestOpt = sorted[0];
         const bestVal = optScores[bestOpt];
         const secondOpt = sorted[1];
         const secondVal = optScores[secondOpt];
 
-        const minCrossThreshold = 0.045; // Ambang batas tanda silang pensil
-        if (bestVal >= minCrossThreshold && bestVal > (secondVal + 0.02)) {
-            answers[q] = bestOpt;
-        } else if (bestVal >= minCrossThreshold && (bestVal - secondVal) <= 0.02 && secondVal >= minCrossThreshold) {
-            answers[q] = 'DOUBLE';
+        if (bestVal >= minThreshold) {
+            // Hanya anggap DOUBLE jika nilai kedua juga pekat dan selisihnya sangat tipis (< 0.025)
+            if (secondVal >= minThreshold && (bestVal - secondVal) < 0.025) {
+                answers[q] = 'DOUBLE';
+            } else {
+                answers[q] = bestOpt;
+            }
         } else {
             answers[q] = ''; // Kosong
         }
     }
 
-    // 2. Batas Tabel 2: Bagian II Pilihan Ganda Komplek (Soal 16 s/d JUMLAH_SOAL)
+    // 2. Tabel 2: Bagian II Pilihan Ganda Komplek (Soal 16 s/d 20)
+    // Pada format ASAS Madrasah/SD, Tabel 2 HANYA berisi soal 16 s/d 20 (5 kolom)
     if (JUMLAH_SOAL > 15) {
-        let t2 = findTableBounds(pixels, w, h, 0.47, 0.72, 0.10, 0.92);
-        if (!t2) {
-            t2 = {
-                top: Math.round(h * 0.485),
-                bottom: Math.round(h * 0.670),
-                left: Math.round(w * 0.115),
-                right: Math.round(w * 0.905)
-            };
-        }
+        const qCount2End = Math.min(20, JUMLAH_SOAL);
 
-        const t2W = t2.right - t2.left;
-        const t2H = t2.bottom - t2.top;
-        const labelColW2 = t2W * 0.055;
-        const qColW2 = (t2W - labelColW2) / 15;
+        let t2Top = Math.round(paper.top + paper.height * 0.355);
+        let t2Bottom = Math.round(paper.top + paper.height * 0.480);
+        let t2Left = Math.round(paper.left + paper.width * 0.045);
+        let t2Right = Math.round(paper.left + paper.width * 0.380); // Hanya 5 kolom soal
+
+        const t2W = Math.max(10, t2Right - t2Left);
+        const t2H = Math.max(10, t2Bottom - t2Top);
+        const labelColW2 = t2W * 0.160;
+        const qColW2 = (t2W - labelColW2) / 5;
         const rowH2 = t2H / 5;
 
-        for (let q = 16; q <= JUMLAH_SOAL; q++) {
+        for (let q = 16; q <= qCount2End; q++) {
             const colIdx = q - 16;
-            const cellX = t2.left + labelColW2 + colIdx * qColW2;
+            const cellX = t2Left + labelColW2 + colIdx * qColW2;
             const optScores = {};
 
-            OPSI_LIST.forEach((opt, oIdx) => {
-                const cellY = t2.top + (oIdx + 1) * rowH2;
-                const darkRatio = calculateCellDarkness(pixels, w, h, cellX, cellY, qColW2, rowH2);
-                optScores[opt] = darkRatio;
+            ['A', 'B', 'C', 'D'].forEach((opt, oIdx) => {
+                const cellY = t2Top + (oIdx + 1) * rowH2;
+                optScores[opt] = calculateCellDarkness(pixels, w, h, cellX, cellY, qColW2, rowH2);
             });
 
-            const sorted = Object.keys(optScores).sort((a, b) => optScores[b] - optScores[a]);
+            const sorted = ['A', 'B', 'C', 'D'].sort((a, b) => optScores[b] - optScores[a]);
             const bestOpt = sorted[0];
             const bestVal = optScores[bestOpt];
             const secondOpt = sorted[1];
             const secondVal = optScores[secondOpt];
 
-            const minCrossThreshold = 0.045;
-            if (bestVal >= minCrossThreshold && bestVal > (secondVal + 0.02)) {
+            if (bestVal >= minThreshold) {
+                // Untuk PG Kompleks, ambil opsi terpekat (atau tidak menghukum DOUBLE salah)
                 answers[q] = bestOpt;
-            } else if (bestVal >= minCrossThreshold && (bestVal - secondVal) <= 0.02 && secondVal >= minCrossThreshold) {
-                answers[q] = 'DOUBLE';
             } else {
-                answers[q] = ''; // Kosong
+                answers[q] = '';
             }
+        }
+
+        // Soal 21 s/d JUMLAH_SOAL (Bagian III Isian & IV Uraian tulisan tangan)
+        for (let q = 21; q <= JUMLAH_SOAL; q++) {
+            answers[q] = ''; // Diisi manual guru / diverifikasi
         }
     }
 
@@ -1724,7 +1818,6 @@ function analyzeStandardBubbleOMR(pixels, w, h, templatePreset, thresholdRatio) 
     }
 
     return answers;
-}
 }
 
 // Fungsi Helper Hitung Kegelapan Lingkaran (Darkness Density)
@@ -1798,19 +1891,67 @@ function onStudentSelectChanged() {
 }
 
 // ----------------------------------------------------
-// 3. UPDATE UI DAN SKOR PERHITUNGAN
+// 3. RENDER BARIS SOAL & UPDATE UI HASIL PERHITUNGAN
 // ----------------------------------------------------
+function renderEmptyAnswersList() {
+    const container = $('#answers_list_container');
+    container.empty();
+
+    let html = '';
+    for (let i = 1; i <= JUMLAH_SOAL; i++) {
+        const key = KUNCI_JAWABAN[i] || '';
+        const keyBadge = key ? `<span class="badge badge-light border text-muted mr-2" title="Kunci Jawaban">Kunci: <strong>${key}</strong></span>` : '';
+
+        let typeLabel = '';
+        if (i <= 15) {
+            typeLabel = '<span class="badge badge-info mr-2">PG</span>';
+        } else if (i <= 20) {
+            typeLabel = '<span class="badge badge-primary mr-2">PG Komplek</span>';
+        } else if (i <= 25) {
+            typeLabel = '<span class="badge badge-secondary mr-2">Isian</span>';
+        } else {
+            typeLabel = '<span class="badge badge-dark mr-2">Uraian</span>';
+        }
+
+        html += `
+        <div class="d-flex justify-content-between align-items-center py-1 border-bottom q-row" id="row_q_${i}">
+            <div class="d-flex align-items-center">
+                <span class="font-weight-bold mr-2 text-secondary" style="min-width: 28px;">#${i}.</span>
+                ${typeLabel}
+                ${keyBadge}
+            </div>
+            <div class="btn-group btn-group-sm">
+        `;
+
+        OPSI_LIST.forEach(opt => {
+            html += `<button type="button" class="btn btn-outline-secondary opt-choice-btn py-0 px-2 font-weight-bold" id="btn_q_${i}_${opt}" onclick="manualSelectOption(${i}, '${opt}')">${opt}</button>`;
+        });
+
+        html += `
+            </div>
+        </div>
+        `;
+    }
+    container.html(html);
+}
+
 function updateResultsUI(answers) {
     let totalBenar = 0;
     let totalSalah = 0;
     let totalKosong = 0;
     let totalGanda = 0;
     let skorMentah = 0;
+    let countScoredQuestions = 0;
 
     for (let i = 1; i <= JUMLAH_SOAL; i++) {
         const ans = answers[i] || '';
         const key = KUNCI_JAWABAN[i] || '';
         const row = $(`#row_q_${i}`);
+
+        // Hitung butir soal yang memiliki kunci
+        if (key !== '') {
+            countScoredQuestions++;
+        }
 
         // Reset tombol opsi
         $(`#row_q_${i} .opt-choice-btn`).removeClass('btn-success btn-danger btn-warning btn-primary active').addClass('btn-outline-secondary');
@@ -1818,27 +1959,36 @@ function updateResultsUI(answers) {
 
         if (ans === '' || ans === '-') {
             totalKosong++;
-            skorMentah += BOBOT_KOSONG;
+            if (key !== '') {
+                skorMentah += BOBOT_KOSONG;
+            }
             row.addClass('empty');
         } else if (ans === 'DOUBLE') {
             totalGanda++;
             totalSalah++;
             skorMentah += BOBOT_SALAH;
             row.addClass('incorrect');
-        } else if (ans === key && key !== '') {
+        } else if (key !== '' && ans === key) {
             totalBenar++;
             skorMentah += BOBOT_BENAR;
             $(`#btn_q_${i}_${ans}`).removeClass('btn-outline-secondary').addClass('btn-success active text-white');
             row.addClass('correct');
         } else {
-            totalSalah++;
-            skorMentah += BOBOT_SALAH;
-            $(`#btn_q_${i}_${ans}`).removeClass('btn-outline-secondary').addClass('btn-danger active text-white');
-            row.addClass('incorrect');
+            // Jika ada kunci tapi jawaban beda -> Salah
+            // Jika belum ada kunci (soal isian/uraian), tampilkan warna biru tanpa mengurangi skor
+            if (key !== '') {
+                totalSalah++;
+                skorMentah += BOBOT_SALAH;
+                $(`#btn_q_${i}_${ans}`).removeClass('btn-outline-secondary').addClass('btn-danger active text-white');
+                row.addClass('incorrect');
+            } else {
+                $(`#btn_q_${i}_${ans}`).removeClass('btn-outline-secondary').addClass('btn-primary active text-white');
+            }
         }
     }
 
-    const maxScore = JUMLAH_SOAL * BOBOT_BENAR;
+    const maxItems = (countScoredQuestions > 0) ? countScoredQuestions : JUMLAH_SOAL;
+    const maxScore = maxItems * BOBOT_BENAR;
     let finalScore = (maxScore > 0) ? Math.round((skorMentah / maxScore) * SKALA_NILAI) : 0;
     if (finalScore < 0) finalScore = 0;
     if (finalScore > SKALA_NILAI) finalScore = SKALA_NILAI;
