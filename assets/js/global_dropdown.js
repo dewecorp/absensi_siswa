@@ -6,6 +6,7 @@
   function isEnhanceable(sel) {
     if (!sel || sel.tagName !== 'SELECT') return false;
     if (sel.multiple) return false;
+    if (sel.id === 'res_id_siswa' || sel.classList.contains('no-gds') || sel.closest('.no-gds')) return false;
     if (sel.closest('.modal')) return false;
     if (sel.closest('#jurnalModal')) return false;
     if (sel.closest('#modalCatatan')) return false;
@@ -243,7 +244,8 @@
     window.addEventListener('resize', function() {
       if (wrap.classList.contains('open')) positionList();
     });
-    window.addEventListener('scroll', function() {
+    window.addEventListener('scroll', function(e) {
+      if (e && e.target && (e.target === list || list.contains(e.target))) return;
       if (wrap.classList.contains('open')) positionList();
     }, true);
 

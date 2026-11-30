@@ -449,10 +449,10 @@
   box-shadow: 0 0 0 3px rgba(103,119,239,.15) !important;
 }
 .select2-results > .select2-results__options {
-  max-height: 240px !important;
+  max-height: 260px !important;
   overflow-y: auto !important;
   overscroll-behavior: contain !important;
-  scroll-behavior: smooth !important;
+  scroll-behavior: auto !important;
   scrollbar-width: thin !important;
   scrollbar-color: #b9c4d8 transparent !important;
   padding: 2px !important;

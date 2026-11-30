@@ -1320,6 +1320,7 @@ switch ($user_level) {
         $pembelajaran_submenu_guru = [
             ['title' => 'Data Buku Ajar', 'url' => '../guru/buku_ajar.php', 'active' => $current_page === 'buku_ajar.php'],
             ['title' => 'Perangkat Pembelajaran', 'url' => '../guru/perangkat_pembelajaran.php', 'active' => in_array($current_page, ['perangkat_pembelajaran.php', 'preview_perangkat.php'])],
+            ['title' => 'Koreksi Soal', 'url' => '../guru/koreksi_soal.php', 'active' => in_array($current_page, ['koreksi_soal.php', 'cetak_ljk.php', 'detail_koreksi.php'])],
             ['title' => 'Tugas Siswa', 'url' => '../guru/tugas.php', 'active' => in_array($current_page, ['tugas.php', 'detail_tugas.php'])],
             ['title' => 'Bank Soal', 'url' => '../guru/bank_soal.php', 'active' => in_array($current_page, ['bank_soal.php', 'preview_bank_soal.php'])],
             ['title' => 'Bahan Ajar', 'url' => '../guru/bahan_ajar.php', 'active' => $current_page === 'bahan_ajar.php'],
@@ -1357,7 +1358,7 @@ switch ($user_level) {
                 'title' => 'Pembelajaran',
                 'icon' => 'fas fa-chalkboard-teacher',
                 'submenu' => $pembelajaran_submenu_guru,
-                'active' => in_array($current_page, ['perangkat_pembelajaran.php', 'preview_perangkat.php', 'tugas.php', 'detail_tugas.php', 'bank_soal.php', 'preview_bank_soal.php', 'generate_soal.php', 'generate_perangkat.php', 'bahan_ajar.php', 'catatan_perkembangan.php', 'data_perkembangan.php', 'komunikasi_kelas.php', 'diskusi.php'])
+                'active' => in_array($current_page, ['perangkat_pembelajaran.php', 'preview_perangkat.php', 'koreksi_soal.php', 'cetak_ljk.php', 'detail_koreksi.php', 'scan_koreksi.php', 'tugas.php', 'detail_tugas.php', 'bank_soal.php', 'preview_bank_soal.php', 'generate_soal.php', 'generate_perangkat.php', 'bahan_ajar.php', 'catatan_perkembangan.php', 'data_perkembangan.php', 'komunikasi_kelas.php', 'diskusi.php'])
             ],
             [
                 'title' => 'Pengelolaan Kelas',
@@ -1633,6 +1634,7 @@ switch ($user_level) {
             ['title' => 'Data Buku Ajar', 'url' => '../guru/buku_ajar.php?session_type=wali', 'active' => $current_page === 'buku_ajar.php'],
             ['title' => 'Jurnal Mengajar', 'url' => '../guru/jurnal_mengajar.php?session_type=wali', 'active' => $current_page === 'jurnal_mengajar.php'],
             ['title' => 'Perangkat Pembelajaran', 'url' => '../guru/perangkat_pembelajaran.php?session_type=wali', 'active' => in_array($current_page, ['perangkat_pembelajaran.php', 'preview_perangkat.php'])],
+            ['title' => 'Koreksi Soal', 'url' => '../guru/koreksi_soal.php?session_type=wali', 'active' => in_array($current_page, ['koreksi_soal.php', 'cetak_ljk.php', 'detail_koreksi.php', 'scan_koreksi.php'])],
             ['title' => 'Tugas Siswa', 'url' => '../guru/tugas.php?session_type=wali', 'active' => in_array($current_page, ['tugas.php', 'detail_tugas.php'])],
             ['title' => 'Bank Soal', 'url' => '../guru/bank_soal.php?session_type=wali', 'active' => in_array($current_page, ['bank_soal.php', 'preview_bank_soal.php'])],
             ['title' => 'Bahan Ajar', 'url' => '../guru/bahan_ajar.php?session_type=wali', 'active' => $current_page === 'bahan_ajar.php'],
@@ -1681,7 +1683,7 @@ switch ($user_level) {
                 'title' => 'Pembelajaran',
                 'icon' => 'fas fa-chalkboard-teacher',
                 'submenu' => $pembelajaran_submenu_wali,
-                'active' => in_array($current_page, ['jurnal_mengajar.php', 'jurnal_les.php', 'perangkat_pembelajaran.php', 'preview_perangkat.php', 'tugas.php', 'detail_tugas.php', 'bank_soal.php', 'preview_bank_soal.php', 'generate_soal.php', 'generate_perangkat.php', 'bahan_ajar.php', 'catatan_perkembangan.php', 'data_perkembangan.php', 'komunikasi_kelas.php', 'diskusi.php'])
+                'active' => in_array($current_page, ['koreksi_soal.php', 'cetak_ljk.php', 'detail_koreksi.php', 'scan_koreksi.php', 'jurnal_mengajar.php', 'jurnal_les.php', 'perangkat_pembelajaran.php', 'preview_perangkat.php', 'tugas.php', 'detail_tugas.php', 'bank_soal.php', 'preview_bank_soal.php', 'generate_soal.php', 'generate_perangkat.php', 'bahan_ajar.php', 'catatan_perkembangan.php', 'data_perkembangan.php', 'komunikasi_kelas.php', 'diskusi.php'])
             ],
             [
                 'title' => 'Forum Guru',
