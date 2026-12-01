@@ -44,16 +44,59 @@ $ai_cfg = ai_guru_config($pdo, $guru_id);
 
 $js_page = [<<<'JS'
 var aiLastDoc = null;
+
+function isPerangkatMakro(jenis) {
+    jenis = (jenis || '').toLowerCase().trim();
+    return jenis.indexOf('cp') !== -1 ||
+           jenis.indexOf('atp') !== -1 ||
+           jenis.indexOf('prota') !== -1 ||
+           jenis.indexOf('promes') !== -1 ||
+           jenis.indexOf('program tahunan') !== -1 ||
+           jenis.indexOf('program semester') !== -1;
+}
+
+function updatePerangkatFormFields() {
+    var jenis = $('#ai_jenis').val() || '';
+    var isMakro = isPerangkatMakro(jenis);
+    if (isMakro) {
+        $('#wrapper_ai_topik, #wrapper_ai_sub_topik, #wrapper_ai_file, #wrapper_ai_materi').hide();
+        $('#ai_topik').prop('required', false);
+        $('#wrapper_ai_instruksi_tambahan').removeClass('col-md-6').addClass('col-md-12');
+    } else {
+        $('#wrapper_ai_topik, #wrapper_ai_sub_topik, #wrapper_ai_file, #wrapper_ai_materi').show();
+        $('#ai_topik').prop('required', true);
+        $('#wrapper_ai_instruksi_tambahan').removeClass('col-md-12').addClass('col-md-6');
+    }
+}
+
+$(document).ready(function() {
+    $('#ai_jenis').on('change', updatePerangkatFormFields);
+    updatePerangkatFormFields();
+});
+
 $('#formGeneratePerangkat').on('submit', function(e) {
     e.preventDefault();
-    if (($('#ai_topik').val() || '').trim() === '') {
+    var jenis = $('#ai_jenis').val() || '';
+    var isMakro = isPerangkatMakro(jenis);
+    if (!isMakro && ($('#ai_topik').val() || '').trim() === '') {
         Swal.fire({ icon: 'warning', title: 'Topik kosong', text: 'Topik / materi pokok wajib diisi.' });
         return;
     }
     var fd = new FormData(this);
     fd.append('aksi', 'generate');
     $('#btnProsesAI').prop('disabled', true);
-    if (typeof aiShowOverlay === 'function') aiShowOverlay('perangkat');
+    var mapelText = $('#ai_mapel option:selected').text() || '';
+    if (mapelText.indexOf('--') !== -1) mapelText = '';
+    var kelasText = $('#ai_kelas option:selected').text() || '';
+    if (kelasText.indexOf('--') !== -1) kelasText = '';
+    if (typeof aiShowOverlay === 'function') {
+        aiShowOverlay({
+            jenis: jenis,
+            mapel: mapelText.trim(),
+            kelas: kelasText.trim(),
+            topik: ($('#ai_topik').val() || '').trim()
+        });
+    }
     $('#aiHasilWrap').hide();
     $.ajax({
         url: 'ajax_generate_perangkat.php',
@@ -346,23 +389,23 @@ include '../templates/sidebar.php';
                                 <label>Tahun Ajaran</label>
                                 <input type="text" name="tahun_ajaran" id="ai_tahun" class="form-control" value="<?= htmlspecialchars($tahun_default) ?>" placeholder="Contoh: 2025/2026">
                             </div>
-                            <div class="col-md-4 form-group">
+                            <div class="col-md-4 form-group" id="wrapper_ai_topik">
                                 <label>Topik / Materi Pokok <span class="text-danger">*</span></label>
                                 <input type="text" name="topik" id="ai_topik" class="form-control" required placeholder="Contoh: Sistem Pencernaan Manusia">
                             </div>
-                            <div class="col-md-4 form-group">
+                            <div class="col-md-4 form-group" id="wrapper_ai_sub_topik">
                                 <label>Sub Topik <span class="text-muted">(opsional)</span></label>
                                 <input type="text" name="sub_topik" id="ai_sub_topik" class="form-control" placeholder="Contoh: Organ pencernaan">
                             </div>
-                            <div class="col-md-4 form-group">
+                            <div class="col-md-4 form-group" id="wrapper_ai_file">
                                 <label>Upload Materi <span class="text-muted">(opsional, .docx/.txt maks 2MB)</span></label>
                                 <input type="file" name="materi_file" id="ai_file" class="form-control-file" accept=".docx,.txt">
                             </div>
-                            <div class="col-md-6 form-group">
+                            <div class="col-md-6 form-group" id="wrapper_ai_materi">
                                 <label class="font-weight-bold">Materi Detail <span class="text-muted small font-weight-normal">(opsional — ketik manual / tempel materi)</span></label>
                                 <textarea name="materi" id="ai_materi" class="form-control" rows="10" style="min-height: 220px;" placeholder="Opsional: tempel ringkasan materi, teks bab, atau poin-poin penting... (bisa digabung dengan file upload)"></textarea>
                             </div>
-                            <div class="col-md-6 form-group">
+                            <div class="col-md-6 form-group" id="wrapper_ai_instruksi_tambahan">
                                 <label class="font-weight-bold">Instruksi Tambahan <span class="text-muted small font-weight-normal">(opsional — perintah khusus tambahan)</span></label>
                                 <textarea name="instruksi_tambahan" id="ai_instruksi_tambahan" class="form-control" rows="10" style="min-height: 220px;" placeholder="Contoh: Tambahkan deskripsi gambar/ilustrasi pada bagian yang memerlukan gambar, sertakan studi kasus kontekstual, gunakan bahasa sederhana, dll."></textarea>
                             </div>
@@ -421,38 +464,204 @@ include '../templates/sidebar.php';
 </style>
 <script>
 var _aiMsgTimer = null;
-var _aiMsgsByType = {
-    soal: [
-        'Menyusun kisi-kisi soal...',
-        'Menganalisis kompetensi dasar...',
-        'Merancang butir pertanyaan...',
-        'Memilih level kognitif Bloom...',
-        'Menyusun pilihan jawaban...',
-        'Memfinalisasi paket soal...',
-        'Hampir selesai, mohon tunggu...'
-    ],
-    perangkat: [
-        'Menyusun perangkat pembelajaran...',
-        'Menganalisis tujuan pembelajaran...',
-        'Merancang alur kegiatan...',
-        'Menyusun asesmen formatif...',
-        'Membuat bahan refleksi...',
-        'Memfinalisasi dokumen...',
-        'Hampir selesai, mohon tunggu...'
-    ]
-};
-function aiShowOverlay(type) {
-    var msgs = _aiMsgsByType[type] || _aiMsgsByType['perangkat'];
+
+function getDynamicAiNarratives(param) {
+    var jenis = '';
+    var mapel = '';
+    var kelas = '';
+    var topik = '';
+
+    if (typeof param === 'string') {
+        jenis = param;
+    } else if (param && typeof param === 'object') {
+        jenis = param.jenis || '';
+        mapel = param.mapel || '';
+        kelas = param.kelas || '';
+        topik = param.topik || '';
+    }
+
+    if (!jenis) {
+        jenis = $('#ai_jenis').val() || 'Perangkat Pembelajaran';
+    }
+    if (!mapel) {
+        var mText = $('#ai_mapel option:selected').text() || '';
+        mapel = (mText.indexOf('--') === -1) ? mText.trim() : '';
+    }
+    if (!kelas) {
+        var kText = $('#ai_kelas option:selected').text() || '';
+        kelas = (kText.indexOf('--') === -1) ? kText.trim() : '';
+    }
+    if (!topik) {
+        topik = ($('#ai_topik').val() || '').trim();
+    }
+
+    var suffix = (mapel ? ' ' + mapel : '') + (kelas ? ' ' + kelas : '');
+    var jLower = jenis.toLowerCase();
+
+    // 1. Program Tahunan (Prota)
+    if (jLower.indexOf('prota') !== -1 || jLower.indexOf('program tahunan') !== -1) {
+        return [
+            'Menganalisis kalender akademik dan alokasi waktu tahun ajaran...',
+            'Menghitung jumlah minggu efektif semester ganjil dan genap' + suffix + '...',
+            'Memetakan lingkup materi capaian' + (mapel ? ' ' + mapel : '') + ' dalam 1 tahun ajaran...',
+            'Mendistribusikan alokasi Jam Pelajaran (JP) per bab pembelajaran...',
+            'Menyusun tabel matriks Program Tahunan (Prota)...',
+            'Memfinalisasi dokumen Prota...',
+            'Hampir selesai, menyempurnakan format tabel...'
+        ];
+    }
+
+    // 2. Program Semester (Promes)
+    if (jLower.indexOf('promes') !== -1 || jLower.indexOf('program semester') !== -1) {
+        return [
+            'Memeriksa kalender akademik dan pekan efektif semester...',
+            'Menghitung distribusi jam pelajaran per minggu' + suffix + '...',
+            'Memetakan jadwal materi pokok ke dalam pekan dan bulan efektif...',
+            'Mengatur agenda asesmen sumatif dan jeda tengah semester...',
+            'Menyusun tabel rincian Program Semester (Promes)...',
+            'Memfinalisasi jadwal Promes...',
+            'Hampir selesai, menyempurnakan format tabel...'
+        ];
+    }
+
+    // 3. CP / TP
+    if (jLower.indexOf('cp') !== -1) {
+        return [
+            'Menganalisis Capaian Pembelajaran (CP)' + suffix + '...',
+            'Membedah fase dan elemen kompetensi dasar kurikulum...',
+            'Merumuskan Tujuan Pembelajaran (TP) operasional per lingkup materi...',
+            'Menyelaraskan kata kerja operasional Taksonomi Bloom...',
+            'Menyusun kriteria dan indikator bukti ketercapaian...',
+            'Memfinalisasi dokumen CP & TP...',
+            'Hampir selesai, menyempurnakan dokumen...'
+        ];
+    }
+
+    // 4. ATP
+    if (jLower.indexOf('atp') !== -1) {
+        return [
+            'Menelaah alur capaian pembelajaran' + suffix + '...',
+            'Menyusun urutan Tujuan Pembelajaran secara logis dan bertahap...',
+            'Menghitung perkiraan alokasi Jam Pelajaran (JP) per pertemuan...',
+            'Memetakan materi pokok dan prasyarat kompetensi peserta didik...',
+            'Merangkai matriks Alur Tujuan Pembelajaran (ATP)...',
+            'Memfinalisasi dokumen ATP...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // 5. Modul Ajar
+    if (jLower.indexOf('modul') !== -1) {
+        return [
+            'Menyusun identitas Modul Ajar' + suffix + '...',
+            'Merumuskan pertanyaan pemantik dan apersepsi' + (topik ? ' materi ' + topik : '') + '...',
+            'Merancang alur kegiatan pendahuluan, inti, dan penutup...',
+            'Menyusun instrumen asesmen diagnostik, formatif, dan sumatif...',
+            'Menyusun lembar refleksi guru dan peserta didik...',
+            'Memfinalisasi Modul Ajar lengkap...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // 6. RPP
+    if (jLower.indexOf('rpp') !== -1) {
+        return [
+            'Menyusun identitas Rencana Pelaksanaan Pembelajaran' + suffix + '...',
+            'Merumuskan tujuan pembelajaran dan indikator ketercapaian...',
+            'Merancang sintaks model pembelajaran dan langkah interaksi kelas...',
+            'Menentukan media, sumber belajar, dan alokasi waktu...',
+            'Menyusun teknik serta rubrik penilaian pembelajaran...',
+            'Memfinalisasi dokumen RPP...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // 7. Silabus
+    if (jLower.indexOf('silabus') !== -1) {
+        return [
+            'Menganalisis standar kompetensi dan materi pokok' + suffix + '...',
+            'Merumuskan indikator pencapaian dan pengalaman belajar siswa...',
+            'Menentukan alokasi waktu dan sumber belajar...',
+            'Menyusun tabel matriks silabus pembelajaran...',
+            'Memfinalisasi dokumen silabus...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // 8. KKTP
+    if (jLower.indexOf('kktp') !== -1 || jLower.indexOf('kriteria ketercapaian') !== -1) {
+        return [
+            'Menganalisis Tujuan Pembelajaran' + suffix + '...',
+            'Merumuskan rubrik deskripsi kriteria ketercapaian kompetensi...',
+            'Menentukan interval nilai dan skala ketuntasan belajar...',
+            'Menyusun rencana intervensi remedial dan pengayaan...',
+            'Memfinalisasi dokumen KKTP...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // 9. LKPD
+    if (jLower.indexOf('lkpd') !== -1 || jLower.indexOf('lembar kerja') !== -1) {
+        return [
+            'Merancang stimulus kontekstual LKPD' + (topik ? ' topik ' + topik : suffix) + '...',
+            'Menyusun petunjuk pengerjaan dan langkah kegiatan bertahap...',
+            'Membuat tabel pengamatan dan ruang pengisian data peserta didik...',
+            'Menyusun pertanyaan analitis dan bahan diskusi kelompok...',
+            'Menyusun lembar kesimpulan dan refleksi mandiri siswa...',
+            'Memfinalisasi lembar kerja peserta didik (LKPD)...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // 10. PPT Slide
+    if (jLower.indexOf('ppt') !== -1 || jLower.indexOf('slide') !== -1) {
+        return [
+            'Merancang struktur outline presentasi slide' + (topik ? ' topik ' + topik : suffix) + '...',
+            'Menyusun poin-poin materi inti dan stimulus konsep per slide...',
+            'Menuliskan naskah catatan pembicara (speaker notes) untuk guru...',
+            'Menyusun slide aktivitas interaktif dan rangkuman materi...',
+            'Memfinalisasi naskah slide show PPT...',
+            'Hampir selesai, menyempurnakan format slide...'
+        ];
+    }
+
+    // 11. Materi Kokurikuler
+    if (jLower.indexOf('kokurikuler') !== -1) {
+        return [
+            'Memetakan tema projek dan dimensi profil kelulusan...',
+            'Merancang alur tahapan aktivitas kokurikuler (pengenalan hingga aksi)...',
+            'Menyusun panduan kontekstual aksi nyata peserta didik...',
+            'Merumuskan rubrik observasi dan asesmen kokurikuler...',
+            'Memfinalisasi modul panduan kokurikuler...',
+            'Hampir selesai, menyempurnakan format dokumen...'
+        ];
+    }
+
+    // Default / Lainnya
+    return [
+        'Menelaah format dan standar dokumen ' + jenis + '...',
+        'Menganalisis konteks pembelajaran' + suffix + '...',
+        'Menyusun struktur naskah dan sistematika dokumen...',
+        'Menyelaraskan pedoman kurikulum yang dipilih...',
+        'Memfinalisasi dokumen ' + jenis + '...',
+        'Hampir selesai, menyempurnakan format dokumen...'
+    ];
+}
+
+function aiShowOverlay(param) {
+    var msgs = getDynamicAiNarratives(param);
     var idx = 0;
     $('#aiOverlayMsg').text(msgs[0]);
-    $('#aiLoadingOverlay').css('display','flex');
+    $('#aiLoadingOverlay').css('display', 'flex');
+    if (_aiMsgTimer) clearInterval(_aiMsgTimer);
     _aiMsgTimer = setInterval(function(){
         idx = (idx + 1) % msgs.length;
-        $('#aiOverlayMsg').fadeOut(200, function(){ $(this).text(msgs[idx]).fadeIn(200); });
+        $('#aiOverlayMsg').fadeOut(180, function(){ $(this).text(msgs[idx]).fadeIn(180); });
     }, 2200);
 }
+
 function aiHideOverlay() {
-    clearInterval(_aiMsgTimer);
+    if (_aiMsgTimer) clearInterval(_aiMsgTimer);
     $('#aiLoadingOverlay').fadeOut(300);
 }
 </script>

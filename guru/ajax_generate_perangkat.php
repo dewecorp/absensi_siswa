@@ -136,7 +136,10 @@ if ($aksi === 'generate') {
     $tahun_ajaran = trim((string)($_POST['tahun_ajaran'] ?? ''));
     [$mapel_nama, $kelas_nama] = ai_perangkat_nama_mapel_kelas($pdo, $id_mapel, $id_kelas);
     $topik = trim((string)($_POST['topik'] ?? ''));
-    if ($topik === '') {
+    $is_makro = in_array($jenis, ['CP/TP', 'ATP', 'Program Tahunan (Prota)', 'Program Semester (Promes)'], true)
+                || preg_match('/(CP|ATP|Prota|Promes|Program Tahunan|Program Semester)/i', $jenis);
+
+    if (!$is_makro && $topik === '') {
         echo json_encode(['ok' => false, 'msg' => 'Topik / materi pokok wajib diisi.']);
         exit;
     }
@@ -189,11 +192,15 @@ if ($aksi === 'simpan') {
     $judul = trim((string)($payload['judul'] ?? $doc['judul'] ?? ''));
     if ($judul === '') {
         $topik_j = trim((string)($payload['topik'] ?? ''));
-        $judul = $jenis . ($topik_j !== '' ? ' — ' . mb_substr($topik_j, 0, 80) : '');
+        if ($topik_j !== '') {
+            $judul = $jenis . ' — ' . mb_substr($topik_j, 0, 80);
+        } else {
+            [$mapel_nama_s, $kelas_nama_s] = ai_perangkat_nama_mapel_kelas($pdo, (int)($payload['id_mapel'] ?? 0), (int)($payload['id_kelas'] ?? 0));
+            $judul = $jenis . ($mapel_nama_s !== '' ? ' — ' . $mapel_nama_s : '') . ($kelas_nama_s !== '' ? ' (' . $kelas_nama_s . ')' : '');
+        }
     }
     if ($judul === '') {
-        echo json_encode(['ok' => false, 'msg' => 'Judul dokumen wajib diisi.']);
-        exit;
+        $judul = $jenis;
     }
     $id_mapel = (int)($payload['id_mapel'] ?? 0) ?: null;
     $id_kelas = (int)($payload['id_kelas'] ?? 0) ?: null;

@@ -503,13 +503,18 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '- Kelas: ' . trim((string)($in['kelas'] ?? '-'));
         if (trim((string)($in['semester'] ?? '')) !== '') $lines[] = '- Semester: ' . trim((string)$in['semester']);
         if (trim((string)($in['tahun_ajaran'] ?? '')) !== '') $lines[] = '- Tahun ajaran: ' . trim((string)$in['tahun_ajaran']);
-        $lines[] = '- Topik / Materi pokok (WAJIB, fokus utama): ' . trim((string)($in['topik'] ?? ''));
+        $topik_clean = trim((string)($in['topik'] ?? ''));
+        if ($topik_clean !== '') {
+            $lines[] = '- Topik / Materi pokok (fokus utama): ' . $topik_clean;
+        } else {
+            $lines[] = '- Cakupan Materi: Seluruh capaian pembelajaran / ruang lingkup materi mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' untuk ' . trim((string)($in['kelas'] ?? '')) . (!empty($in['semester']) ? ' ' . trim((string)$in['semester']) : ' (1 Tahun Ajaran Penuh)') . ' sesuai regulasi kurikulum.';
+        }
         if (trim((string)($in['sub_topik'] ?? '')) !== '') $lines[] = '- Sub topik (fokus turunan): ' . trim((string)$in['sub_topik']);
         if (trim((string)($in['materi'] ?? '')) !== '') {
             $lines[] = '- Materi detail: ' . $in['materi'];
             $lines[] = 'BATASAN TOPIK: hanya susun perangkat dari topik/sub-topik dan materi di atas. JANGAN melebar ke bab lain di luar itu.';
         } else {
-            $lines[] = '- Materi detail: tidak diberikan (opsional). Susun perangkat dari topik/sub-topik di atas sesuai mapel/kelas/semester dan kurikulum.';
+            $lines[] = '- Materi detail: tidak diberikan. Susun perangkat secara terstruktur dan komprehensif sesuai mapel/kelas/semester dan kurikulum yang ditentukan.';
         }
         if (trim((string)($in['instruksi_tambahan'] ?? '')) !== '') {
             $lines[] = '- Instruksi / Perintah Tambahan Khusus: ' . trim((string)$in['instruksi_tambahan']) . ' (PENTING: Wajib dipatuhi dan diimplementasikan pada dokumen yang dibuat. Bila instruksi meminta gambar/ilustrasi, WAJIB menuliskan blok [GAMBAR: uraian detail objek gambar agar guru dapat menggambar ulang/menempelkan gambar pada naskah cetak] pada bagian yang memerlukan gambar).';
