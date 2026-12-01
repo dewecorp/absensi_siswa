@@ -31,7 +31,7 @@ $bloom_options = [
     'C6 - Mencipta' => 'Menghasilkan karya baru atau asli'
 ];
 $khusus_options = ['HOTS', 'Literacy', 'Numeracy', 'With Image'];
-$kurikulum_options = ['PERMENDIKDASMEN_046' => 'Permendikdasmen CP 046', 'KMA_1503_KBC' => 'KMA 1503 + KBC'];
+$kurikulum_options = ['PERMENDIKDASMEN_046' => 'CP BSKAP 046/2025 (Terbaru)', 'KMA_1503_KBC' => 'KMA 1503 + KBC 2025 (Madrasah)'];
 $asesmen_options = ai_asesmen_list();
 
 $page_title = 'Generate Soal';

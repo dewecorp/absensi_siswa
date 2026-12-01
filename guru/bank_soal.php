@@ -471,7 +471,7 @@ if ($is_admin_or_kepala) {
     $kelas_list = function_exists('getGuruTaughtClasses') ? getGuruTaughtClasses($pdo, $guru_id) : $pdo->query("SELECT id_kelas, nama_kelas FROM tb_kelas ORDER BY nama_kelas ASC")->fetchAll(PDO::FETCH_ASSOC);
 }
 $jenis_soal_options = ['Pilihan Ganda', 'Pilihan Ganda Kompleks', 'Menjodohkan', 'Isian Singkat', 'Uraian'];
-$kurikulum_options = ['PERMENDIKDASMEN_046' => 'Permendikdasmen CP 046', 'KMA_1503_KBC' => 'KMA 1503 + KBC'];
+$kurikulum_options = ['PERMENDIKDASMEN_046' => 'CP BSKAP 046/2025 (Terbaru)', 'KMA_1503_KBC' => 'KMA 1503 + KBC 2025 (Madrasah)'];
 $asesmen_options = ai_asesmen_list();
 $session_q = isset($_GET['session_type']) ? '?session_type=' . urlencode((string)$_GET['session_type']) : '';
 

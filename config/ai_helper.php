@@ -275,14 +275,95 @@ if (!function_exists('ai_zip_stored')) {
     }
 }
 
+if (!function_exists('ai_curriculum_knowledge')) {
+    // Pengetahuan resmi terpusat Capaian Pembelajaran (CP) BSKAP No. 046/H/KR/2025
+    // dan KMA No. 1503 Tahun 2025 (KBC Madrasah).
+    function ai_curriculum_knowledge(array $in): array {
+        $kurikulum_raw = $in['kurikulum'] ?? '';
+        $is_kma = strtoupper((string)$kurikulum_raw) === 'KMA' || $kurikulum_raw === 'KMA_1503_KBC';
+        $mapel = trim((string)($in['mapel'] ?? ''));
+        $kelas = trim((string)($in['kelas'] ?? ''));
+
+        // Deteksi Fase otomatis dari kelas
+        $fase = 'Fase C (Kelas 5 - 6 SD/MI)';
+        if (preg_match('/\b(paud|ra|tk|kelompok\s*bermain|taman\s*kanak)\b/i', $kelas)) {
+            $fase = 'Fase Fondasi (PAUD/RA)';
+        } elseif (preg_match('/\b(1|2|i|ii)\b/i', $kelas) && !preg_match('/\b(10|11|12|vii|viii|ix|x|xi|xii)\b/i', $kelas)) {
+            $fase = 'Fase A (Kelas 1 - 2 SD/MI)';
+        } elseif (preg_match('/\b(3|4|iii|iv)\b/i', $kelas)) {
+            $fase = 'Fase B (Kelas 3 - 4 SD/MI)';
+        } elseif (preg_match('/\b(5|6|v|vi)\b/i', $kelas)) {
+            $fase = 'Fase C (Kelas 5 - 6 SD/MI)';
+        } elseif (preg_match('/\b(7|8|9|vii|viii|ix)\b/i', $kelas)) {
+            $fase = 'Fase D (Kelas 7 - 9 SMP/MTs)';
+        } elseif (preg_match('/\b(10|x)\b/i', $kelas)) {
+            $fase = 'Fase E (Kelas 10 SMA/MA/SMK)';
+        } elseif (preg_match('/\b(11|12|13|xi|xii|xiii)\b/i', $kelas)) {
+            $fase = 'Fase F (Kelas 11 - 12 SMA/MA/SMK)';
+        }
+
+        $lines = [];
+        $lines[] = '=======================================================';
+        $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — BSKAP 046/2025:';
+        $lines[] = '1. RUJUKAN YURIDIS RESMI (WAJIB PATUH 100%):';
+        $lines[] = '   - Dokumen Regulasi Utama: KEPUTUSAN KEPALA BADAN STANDAR, KURIKULUM, DAN ASESMEN PENDIDIKAN (BSKAP) KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH REPUBLIK INDONESIA NOMOR 046/H/KR/2025 TENTANG CAPAIAN PEMBELAJARAN PADA PAUD, JENJANG PENDIDIKAN DASAR, DAN JENJANG PENDIDIKAN MENENGAH (Ditetapkan 16 Juli 2025).';
+        $lines[] = '   - Regulasi Payung: Permendikdasmen Nomor 10 Tahun 2025 (Standar Kompetensi Lulusan - 8 Dimensi Profil Lulusan), Permendikdasmen Nomor 12 Tahun 2025 (Standar Isi), dan Permendikdasmen Nomor 13 Tahun 2025 (Pedoman Kurikulum).';
+        if ($is_kma) {
+            $lines[] = '   - Khusus Madrasah: KMA Nomor 1503 Tahun 2025 tentang Kurikulum Berbasis Cinta (KBC) untuk Madrasah (diselaraskan dengan Kepka BSKAP 046/H/KR/2025).';
+        }
+        $lines[] = '2. LARANGAN KERAS MENGGUNAKAN MATERI & CP LAMA:';
+        $lines[] = '   - Kepka BSKAP Nomor 046/H/KR/2025 secara tegas MENCABUT DAN MENYATAKAN TIDAK BERLAKU:';
+        $lines[] = '     * Keputusan Kepala BSKAP No. 032/H/KR/2024';
+        $lines[] = '     * Keputusan Kepala BSKAP No. 033/H/KR/2022';
+        $lines[] = '     * Kompetensi Dasar (KD) Kurikulum 2013 (K13 / Permendikbud 37/2018).';
+        $lines[] = '   - DILARANG KERAS mengambil rumusan kalimat, urutan bab lama, materi usang, atau kompetensi dari kurikulum lama.';
+        $lines[] = '   - Subjek didik resmi dalam rumusan CP 046/2025 adalah "Murid" (contoh: "Murid memahami...", "Murid menganalisis...").';
+        $lines[] = '3. SASARAN FASE & KARAKTER PENDIDIKAN:';
+        $lines[] = '   - Target Pembelajaran Saat Ini: ' . $fase . '.';
+        $lines[] = '   - Terapkan 8 Dimensi Profil Lulusan (DPL): Keimanan dan Ketakwaan terhadap Tuhan YME, Kewarganegaraan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.';
+        if ($is_kma) {
+            $lines[] = '   - Terapkan Panca Cinta KBC: Cinta Allah Swt. dan Rasul-Nya, Cinta Ilmu, Cinta Diri dan Sesama, Cinta Lingkungan, Cinta Tanah Air.';
+        }
+        $lines[] = '4. ELEMEN & MATERI ESENSIAL RESMI BSKAP 046/H/KR/2025:';
+
+        $mLower = strtolower($mapel);
+        if (strpos($mLower, 'matematika') !== false) {
+            $lines[] = '   [MATEMATIKA CP 046/2025 - 5 ELEMEN: Bilangan, Aljabar, Pengukuran, Geometri, Analisis Data dan Peluang]';
+            $lines[] = '   * Fase A (Kelas 1-2): Bilangan cacah s.d. 100, nilai tempat, penjumlahan & pengurangan s.d. 20 benda konkret, pecahan 1/2 dan 1/4; makna simbol "=" kalimat matematika, pola bukan bilangan; panjang & berat satuan tidak baku, durasi waktu; bangun datar (segitiga, segiempat, segi banyak, lingkaran) & bangun ruang (balok, kubus, kerucut, bola); urutkan/sajikan data piktogram.';
+            $lines[] = '   * Fase B (Kelas 3-4): Bilangan cacah s.d. 10.000, operasi tambah-kurang s.d. 1.000, kali-bagi s.d. 100 (faktor & kelipatan), pecahan senilai, desimal, dan persen; kalimat matematika nilai tidak diketahui sifat bilangan, pola bilangan membesar-mengecil; satuan baku panjang (cm, m) & berat (g, kg), estimasi luas & volume; deskripsi & dekomposisi bangun datar; tabel, diagram gambar/piktogram, diagram batang skala satu satuan.';
+            $lines[] = '   * Fase C (Kelas 5-6): Bilangan cacah s.d. 1.000.000, operasi hitung s.d. 100.000, KPK dan FPB, operasi pecahan campuran & desimal, penalaran rasio dan proporsi satuan dalam masalah sehari-hari; bangun ruang kubus & balok serta jaring-jaring dan visualisasi spasial; keliling & luas bangun datar gabungan, durasi waktu & besar sudut; analisis data tabel frekuensi, piktogram, diagram batang, dan peluang kejadian acak sederhana.';
+            $lines[] = '   * Fase D (Kelas 7-9): Bilangan real, bilangan berpangkat bulat dan bentuk akar, notasi ilmiah, rasio/laju perubahan; aljabar linear ekuivalen, relasi dan fungsi, SPLDV; transformasi geometri; ukuran pemusatan data (mean, median, modus, jangkauan) dan peluang kejadian.';
+        } elseif (strpos($mLower, 'pancasila') !== false || strpos($mLower, 'pkn') !== false) {
+            $lines[] = '   [PENDIDIKAN PANCASILA CP 046/2025 - 4 ELEMEN: Pancasila, UUD Negara Republik Indonesia 1945, Bhinneka Tunggal Ika, NKRI]';
+            $lines[] = '   * Fokus CP 046: Mengidentifikasi makna sila Pancasila dan penerapannya di lingkungan sekitar; menerapkan aturan sekolah & tempat tinggal; menerapkan hak yang didapat dan kewajiban sebagai anggota keluarga dan warga sekolah; membedakan dan menghargai identitas serta keragaman sosial budaya di lingkungan sekitar; perilaku kerja sama dalam keberagaman suku, sosial, dan budaya terikat persatuan bangsa.';
+        } elseif (strpos($mLower, 'indonesia') !== false) {
+            $lines[] = '   [BAHASA INDONESIA CP 046/2025 - 4 ELEMEN: Menyimak, Membaca dan Memirsa, Berbicara dan Mempresentasikan, Menulis]';
+            $lines[] = '   * Fokus CP 046: Memahami teks sastra dan nonsastra multimodal (teks aural yang dibacakan/didengarkan, cetak, elektronik, dan tayangan dipirsa); membaca kata fasih, memahami ide pokok, ide pendukung, pesan, dan informasi; menyajikan pendapat dengan gestur & intonasi santun; menanggapi diskusi secara aktif; menulis berbagai tipe teks sederhana/majemuk dengan kalimat beragam serta kaidah kebahasaan baku kontekstual.';
+        } elseif (strpos($mLower, 'ipas') !== false || strpos($mLower, 'alam dan sosial') !== false) {
+            $lines[] = '   [IPAS SD/MI CP 046/2025 - 2 ELEMEN: Pemahaman IPAS dan Keterampilan Proses]';
+            $lines[] = '   * Fase B (Kelas 3-4): Bentuk & fungsi pancaindra; siklus hidup makhluk hidup & pelestariannya; solusi masalah pelestarian SDA sebagai mitigasi perubahan iklim; menyimpulkan proses perubahan wujud zat; bentuk energi dan perubahannya; membedakan gaya dan pengaruhnya; interaksi sosial di sekitar; peta kab/kota dan provinsi konvensional/digital; bentang alam & profesi; keragaman budaya lokal; literasi keuangan dasar (nilai uang dan pengelolaan bijak).';
+            $lines[] = '   * Fase C (Kelas 5-6): Sistem organ tubuh pernapasan, pencernaan, dan peredaran darah manusia serta pemeliharaannya; interaksi antarmakhluk hidup dalam rantai makanan dan ekosistem; sifat gelombang cahaya dan bunyi; kelistrikan dan kemagnetan ramah lingkungan; tata surya, rotasi-revolusi bumi, dan mitigasi bencana alam; kenampakan alam dan kondisi geografis Indonesia; sejarah pergerakan nasional dan kemerdekaan; kegiatan ekonomi masyarakat nusantara serta pengelolaan keuangan keluarga secara bijak.';
+        } elseif (strpos($mLower, 'ipa') !== false) {
+            $lines[] = '   [IPA CP 046/2025]: Pemahaman sains dan Keterampilan Proses ilmiah (pengukuran, zat materi dan wujudnya, gerak & gaya, energi & usaha, suhu & kalor, sel s.d. sistem organ, pewarisan sifat, bioteknologi, ekologi, bumi & antariksa).';
+        } elseif (strpos($mLower, 'ips') !== false) {
+            $lines[] = '   [IPS CP 046/2025]: Pemahaman konsep dan Keterampilan Proses sosial (kondisi keruangan, interaksi sosial, dinamika penduduk, perubahan sosial budaya, kelangkaan & kegiatan ekonomi, pembangunan berkelanjutan).';
+        } elseif (strpos($mLower, 'inggris') !== false) {
+            $lines[] = '   [BAHASA INGGRIS CP 046/2025 - 3 ELEMEN: Menyimak-Berbicara, Membaca-Memirsa, Menulis-Mempresentasikan teks fungsional otentik dan interaksi komunikatif].';
+        } elseif (strpos($mLower, 'informatika') !== false) {
+            $lines[] = '   [INFORMATIKA CP 046/2025 - 8 ELEMEN: Berpikir Komputasional (BK), TIK, Sistem Komputer, Jaringan Komputer/Internet, Analisis Data, Algoritma Pemrograman, Dampak Sosial Informatika, Praktik Lintas Bidang].';
+        } else {
+            $lines[] = '   [MATA PELAJARAN ' . strtoupper($mapel) . ' CP 046/2025]: Jabarkan Capaian Pembelajaran resmi BSKAP 046/2025 untuk ' . $fase . ' pada elemen esensialnya, integrasikan bernalar kritis, literasi, dan karakter murid.';
+        }
+        $lines[] = '=======================================================';
+        return $lines;
+    }
+}
+
 if (!function_exists('ai_build_soal_prompt')) {
     // Susun prompt generate 1 PAKET soal multi-bentuk + kisi-kisi.
     // $in['paket'] = ['Pilihan Ganda'=>5, 'Uraian'=>2, ...]; fallback legacy $in['bentuk']+$in['jumlah'].
     function ai_build_soal_prompt(array $in): string {
-        $is_kma = strtoupper($in['kurikulum'] ?? '') === 'KMA';
-        $kur = $is_kma
-            ? 'KMA 1503 Tahun 2025 tentang Kurikulum Berbasis Cinta (KBC) untuk Madrasah'
-            : 'Permendikdasmen Nomor 46 Tahun 2025 (Standar Kompetensi Lulusan, Standar Isi, dan Struktur Kurikulum TK/RA, SD/MI, SMP/MTs, SMA/MA)';
+        $is_kma = strtoupper($in['kurikulum'] ?? '') === 'KMA' || ($in['kurikulum'] ?? '') === 'KMA_1503_KBC';
         $allow = ['Pilihan Ganda', 'Pilihan Ganda Kompleks', 'Menjodohkan', 'Isian Singkat', 'Uraian'];
         $paket = [];
         if (!empty($in['paket']) && is_array($in['paket'])) {
@@ -318,12 +399,10 @@ if (!function_exists('ai_build_soal_prompt')) {
         $lines[] = 'Buatkan 1 PAKET soal berjumlah ' . $total . ' butir beserta kisi-kisi (' . $total . ' baris kisi-kisi), kunci jawaban, dan pembahasan singkat.';
         $lines[] = 'Komposisi paket (WAJIB dipenuhi tepat, tiap butir beri field "bentuk" sesuai jenisnya):';
         $lines = array_merge($lines, $rincian);
-        $lines[] = 'WAJIB patuh pada dasar kurikulum berikut: ' . $kur . '.';
-        if ($is_kma) {
-            $lines[] = 'Prinsip KBC: cinta kepada Allah, cinta kepada sesama, cinta kepada lingkungan; integrasikan nilai moderasi beragama dan adab bila relevan dengan topik.';
-        } else {
-            $lines[] = 'Prinsip Kurikulum Merdeka / Standar Isi: fokus pada topik dan profil pelajar Pancasila.';
-        }
+
+        // Update Pengetahuan CP BSKAP 046/2025 & Kurikulum
+        $curriculum_info = ai_curriculum_knowledge($in);
+        $lines = array_merge($lines, $curriculum_info);
         $lines[] = 'Konteks pembelajaran:';
         $lines[] = '- Mata pelajaran: ' . $in['mapel'];
         $lines[] = '- Kelas: ' . $in['kelas'];
@@ -457,7 +536,7 @@ if (!function_exists('ai_build_soal_prompt')) {
         $lines[] = '- Isian Singkat: kunci berupa jawaban singkat 1-5 kata.';
         $lines[] = '- Uraian: kunci berupa jawaban uraian 1-3 kalimat sebagai acuan penskoran.';
         $lines[] = 'Kisi-kisi WAJIB memuat kolom: no, materi, cp, tp, indikator, bentuk, level_kognitif (L1-L4), kesulitan, karakteristik, bobot.';
-        $lines[] = 'CP = turunkan dari kurikulum: Permendikdasmen CP 046 (fase/kelas terkait) atau KMA 1503+KBC (madrasah). TP = jabaran operasional topik/sub-topik di atas (1-2 kalimat, diawali kata kerja operasional).';
+        $lines[] = 'CP = rumuskan persis sesuai capaian pembelajaran resmi Kepka BSKAP No. 046/H/KR/2025 (fase/kelas terkait) atau KMA 1503+KBC (madrasah). TP = jabaran operasional topik/sub-topik di atas (1-2 kalimat, diawali kata kerja operasional).';
         $lines[] = 'Jawab HANYA dengan JSON valid (tanpa markdown, tanpa penjelasan di luar JSON) memakai skema persis ini:';
         $lines[] = '{"kisi_kisi":[{"no":1,"materi":"...","cp":"...","tp":"...","indikator":"...","bentuk":"Pilihan Ganda","level_kognitif":"L2","kesulitan":"Sedang","karakteristik":"HOTS","bobot":1}],"soal":[{"no":1,"bentuk":"Pilihan Ganda","karakteristik":"HOTS","pertanyaan":"...","gambar":"...","opsi":{"A":"...","B":"...","C":"...","D":"..."},"tabel":[],"kunci":"A","pembahasan":"...","cp":"...","tp":"...","indikator":"...","level_kognitif":"L2","kesulitan":"Sedang","bobot":1}]}';
         if (!$has_with_image) {
@@ -481,22 +560,15 @@ if (!function_exists('ai_build_perangkat_prompt')) {
     // $in: kurikulum, jenis_perangkat, mapel, kelas, semester, tahun_ajaran,
     //      topik, sub_topik, materi, instruksi_tambahan.
     function ai_build_perangkat_prompt(array $in): string {
-        $is_kma = strtoupper($in['kurikulum'] ?? '') === 'KMA';
-        $kur = $is_kma
-            ? 'KMA 1503 Tahun 2025 tentang Kurikulum Berbasis Cinta (KBC) untuk Madrasah'
-            : 'Permendikdasmen Nomor 46 Tahun 2025 (Standar Kompetensi Lulusan, Standar Isi, dan Struktur Kurikulum TK/RA, SD/MI, SMP/MTs, SMA/MA)';
         $jenis = trim((string)($in['jenis_perangkat'] ?? 'Modul Ajar'));
         $lines = [];
         $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional untuk madrasah/sekolah di Indonesia.';
         $lines[] = 'Buatkan 1 dokumen "' . $jenis . '" yang lengkap, rapi, dan siap pakai beserta kunci/penjelasan bila relevan.';
-        $lines[] = 'WAJIB patuh pada dasar kurikulum berikut: ' . $kur . '.';
-        if ($is_kma) {
-            $lines[] = 'WAJIB IMPLEMENTASI KURIKULUM BERBASIS CINTA (KBC) KMA 1503 TAHUN 2025:';
-            $lines[] = '- Insersikan 3 dimensi KBC (Cinta kepada Allah, Cinta kepada Sesama, Cinta kepada Lingkungan) secara eksplisit di seluruh bagian dokumen.';
-            $lines[] = '- Pada CP, TP, kegiatan pembelajaran (pendahuluan, inti, penutup), asesmen, dan refleksi: cantumkan dengan jelas integrasi nilai cinta kasih, adab madrasah, dan moderasi beragama.';
-        } else {
-            $lines[] = 'Prinsip Kurikulum Merdeka / Standar Isi: fokus pada topik dan profil pelajar Pancasila.';
-        }
+
+        // Update Pengetahuan CP BSKAP 046/2025 & Kurikulum
+        $curriculum_info = ai_curriculum_knowledge($in);
+        $lines = array_merge($lines, $curriculum_info);
+
         $lines[] = 'Konteks pembelajaran:';
         $lines[] = '- Jenis perangkat: ' . $jenis;
         $lines[] = '- Mata pelajaran: ' . trim((string)($in['mapel'] ?? '-'));

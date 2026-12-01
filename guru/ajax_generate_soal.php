@@ -340,7 +340,7 @@ function ai_docx_tabel_kisi(array $rows): string {
 }
 
 function ai_build_soal_docx(array $items, array $payload): string {
-    $kur = ($payload['kurikulum'] ?? '') === 'KMA_1503_KBC' ? 'KMA 1503 + KBC' : 'Permendikdasmen CP 046';
+    $kur = ($payload['kurikulum'] ?? '') === 'KMA_1503_KBC' ? 'KMA 1503 + KBC 2025' : 'CP BSKAP 046/2025';
     $judul = trim((string)($payload['jenis_asesmen'] ?? ''));
     if ($judul === '') {
         $judul = 'Hasil Generate Soal AI (Paket Soal)';
