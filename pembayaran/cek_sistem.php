@@ -15,6 +15,25 @@ if (function_exists('mysqli_report')) {
     mysqli_report(MYSQLI_REPORT_OFF);
 }
 
+// Versi file helper di hosting bisa lebih lama dari halaman. Diagnosa tetap
+// jalan dengan fallback lokal, dan status versi helper dilaporkan di output.
+$helper_ok = function_exists('pembayaran_nama_siswa_sql');
+if (!$helper_ok) {
+    function pembayaran_kolom_siswa_ada($koneksi, $kolom) {
+        static $cache = [];
+        $kolom = preg_replace('/[^a-z0-9_]/i', '', (string) $kolom);
+        if (!isset($cache[$kolom])) {
+            $q = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE '$kolom'");
+            $cache[$kolom] = ($q && mysqli_num_rows($q) > 0);
+        }
+        return $cache[$kolom];
+    }
+    function pembayaran_nama_siswa_sql($koneksi, $alias = 's') {
+        $alias = preg_replace('/[^a-z0-9_]/i', '', (string) $alias) ?: 's';
+        return $alias . '.' . (pembayaran_kolom_siswa_ada($koneksi, 'nama') ? 'nama' : 'nama_siswa');
+    }
+}
+
 $out = [];
 $line = function ($text = '') use (&$out) {
     $out[] = $text;
@@ -31,6 +50,8 @@ $line('pdo_mysql    : ' . (extension_loaded('pdo_mysql') ? 'ada' : 'TIDAK ADA'))
 $line('memory_limit : ' . ini_get('memory_limit'));
 $line('max_exec     : ' . ini_get('max_execution_time'));
 $line('Server MySQL : ' . mysqli_get_server_info($koneksi));
+$line('File helper  : ' . __DIR__ . '/include/laporan_helper.php');
+$line('Helper baru  : ' . ($helper_ok ? 'ADA' : 'TIDAK ADA - file laporan_helper.php di hosting masih versi lama'));
 $line();
 
 $line('=== TABEL WAJIB ===');
