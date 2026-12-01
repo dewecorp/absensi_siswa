@@ -682,7 +682,7 @@ include '../templates/sidebar.php';
                                         Data yang dihapus <b>TIDAK DAPAT DIKEMBALIKAN</b>. Pastikan Anda sudah melakukan backup data jika diperlukan.
                                     </div>
                                     
-                                    <form method="POST" onsubmit="return confirm('PERINGATAN KERAS: Anda akan menghapus SELURUH DATA yang dipilih. Tindakan ini TIDAK DAPAT DIBATALKAN. Apakah Anda yakin ingin melanjutkan?');">
+                                    <form method="POST" data-confirm="PERINGATAN KERAS: Anda akan menghapus SELURUH DATA yang dipilih. Tindakan ini TIDAK DAPAT DIBATALKAN. Apakah Anda yakin ingin melanjutkan?" data-confirm-title="Hapus Semua Data Terpilih" data-confirm-danger="1" data-confirm-button="Ya, Hapus!">
                                         <input type="hidden" name="reset_annual_data" value="1">
                                         
                                         <div class="form-group">
@@ -725,7 +725,7 @@ include '../templates/sidebar.php';
                                         <i class="fas fa-info-circle"></i> Fitur ini digunakan untuk menghapus data nilai lama yang sudah tidak diperlukan.
                                         Data yang dihapus <b>TIDAK DAPAT DIKEMBALIKAN</b>. Pastikan Anda memilih Tahun Ajaran dan Semester dengan benar.
                                     </div>
-                                    <form method="POST" action="" onsubmit="return confirm('PERINGATAN: Apakah Anda yakin ingin menghapus data nilai yang dipilih? Tindakan ini tidak dapat dibatalkan!');">
+                                    <form method="POST" action="" data-confirm="PERINGATAN: Apakah Anda yakin ingin menghapus data nilai yang dipilih? Tindakan ini tidak dapat dibatalkan!" data-confirm-title="Hapus Data Nilai" data-confirm-danger="1" data-confirm-button="Ya, Hapus!">
                                         <input type="hidden" name="action" value="delete_grades">
                                         
                                         <div class="row">
@@ -789,7 +789,7 @@ include '../templates/sidebar.php';
                                         <i class="fas fa-exclamation-triangle"></i> Fitur ini digunakan untuk menghapus data lama (sebelum tanggal tertentu) yang sudah tidak diperlukan. Harap berhati-hati karena data yang dihapus tidak dapat dikembalikan.
                                     </div>
                                     
-                                    <form method="POST" onsubmit="return confirm('Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan!');">
+                                    <form method="POST" data-confirm="Apakah Anda yakin ingin menghapus data ini? Tindakan ini tidak dapat dibatalkan!" data-confirm-title="Hapus Data" data-confirm-danger="1" data-confirm-button="Ya, Hapus!">
                                         <input type="hidden" name="cleanup_type" value="bulk_cleanup">
                                         
                                         <div class="form-group row">
@@ -852,7 +852,7 @@ include '../templates/sidebar.php';
                                         Transaksi pembayaran tahun ajaran lama akan diringkas ke arsip tagihan, lalu data transaksi detailnya dihapus agar database tidak penuh. Tagihan dan status bulan yang sudah dibayar tetap dipertahankan.
                                         <br><strong class="text-danger">PERINGATAN: Riwayat detail transaksi lama akan hilang dari menu transaksi setelah dihapus.</strong>
                                     </p>
-                                    <form method="POST" action="" onsubmit="return confirm('PERINGATAN: Transaksi tahun ajaran lama akan diarsipkan ringkas lalu dihapus dari data transaksi. Riwayat detail transaksi lama tidak akan tampil lagi. Pastikan Anda sudah backup/export data. Lanjutkan?');">
+                                    <form method="POST" action="" data-confirm="PERINGATAN: Transaksi tahun ajaran lama akan diarsipkan ringkas lalu dihapus dari data transaksi. Riwayat detail transaksi lama tidak akan tampil lagi. Pastikan Anda sudah backup/export data. Lanjutkan?" data-confirm-title="Arsipkan Transaksi Lama" data-confirm-danger="1" data-confirm-button="Ya, Lanjutkan">
                                         <input type="hidden" name="reset_data_pembayaran" value="1">
                                         <button type="submit" class="btn btn-danger">
                                             <i class="fas fa-archive"></i> Arsip &amp; Hapus Transaksi Lama
@@ -883,7 +883,7 @@ include '../templates/sidebar.php';
                                     <p class="text-muted">
                                         Menghapus seluruh transaksi setoran &amp; penarikan beserta riwayat auditnya. Riwayat pembayaran yang sudah tercatat di modul Pembayaran tidak ikut terhapus.
                                     </p>
-                                    <form method="POST" action="" onsubmit="return confirm('Seluruh data transaksi dan riwayat tabungan akan dihapus dan tidak dapat dikembalikan. Lanjutkan?');">
+                                    <form method="POST" action="" data-confirm="Seluruh data transaksi dan riwayat tabungan akan dihapus dan tidak dapat dikembalikan. Lanjutkan?" data-confirm-title="Reset Data Tabungan" data-confirm-danger="1" data-confirm-button="Ya, Reset!">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(appCsrfToken()) ?>">
                                         <input type="hidden" name="reset_tabungan" value="1">
                                         <div class="custom-control custom-checkbox my-2">
@@ -901,7 +901,7 @@ include '../templates/sidebar.php';
                                         Menarik data transaksi &amp; riwayat dari database e-Tabs (<code>db_tabsis</code>) ke tabel tabungan SIMAD, lalu menautkan penarikan pembayaran lama ke data Pembayaran.
                                         Proses ini idempoten &mdash; data yang sudah ada tidak diduplikasi.
                                     </p>
-                                    <form method="POST" action="" onsubmit="return confirm('Import data e-Tabs ke data tabungan SIMAD? Data yang sudah ada tidak akan diduplikasi.');">
+                                    <form method="POST" action="" data-confirm="Import data e-Tabs ke data tabungan SIMAD? Data yang sudah ada tidak akan diduplikasi." data-confirm-title="Import Data e-Tabs" data-confirm-button="Ya, Import">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(appCsrfToken()) ?>">
                                         <input type="hidden" name="migrasi_tabungan_etabs" value="1">
                                         <button type="submit" class="btn btn-info">
@@ -912,7 +912,7 @@ include '../templates/sidebar.php';
                                     <hr>
                                     <h6 class="font-weight-bold text-warning">Bersihkan Riwayat Tidak Aktif</h6>
                                     <p class="text-muted">Menghapus baris riwayat transaksi yang berstatus <em>Tidak Aktif</em> (sudah dihapus sebelumnya).</p>
-                                    <form method="POST" action="" onsubmit="return confirm('Hapus seluruh riwayat transaksi tidak aktif?');">
+                                    <form method="POST" action="" data-confirm="Hapus seluruh riwayat transaksi tidak aktif?" data-confirm-title="Hapus Riwayat Tidak Aktif" data-confirm-danger="1" data-confirm-button="Ya, Hapus!">
                                         <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(appCsrfToken()) ?>">
                                         <input type="hidden" name="hapus_riwayat_tabungan" value="1">
                                         <button type="submit" class="btn btn-warning">
@@ -928,3 +928,47 @@ include '../templates/sidebar.php';
 <?php
 include '../templates/footer.php';
 ?>
+<script>
+(function () {
+    function tampilkanKonfirmasi(form) {
+        var teks = form.getAttribute('data-confirm');
+        if (!teks) {
+            return true;
+        }
+        var judul = form.getAttribute('data-confirm-title') || 'Konfirmasi';
+        var tombol = form.getAttribute('data-confirm-button') || 'Ya, Lanjutkan';
+        var bahaya = form.getAttribute('data-confirm-danger') === '1';
+
+        if (!window.Swal) {
+            return window.confirm(judul + '\n\n' + teks);
+        }
+
+        Swal.fire({
+            icon: bahaya ? 'warning' : 'question',
+            title: judul,
+            text: teks,
+            showCancelButton: true,
+            confirmButtonText: tombol,
+            cancelButtonText: 'Batal',
+            confirmButtonColor: bahaya ? '#d33' : '#3085d6',
+            cancelButtonColor: '#6c757d',
+            reverseButtons: true
+        }).then(function (hasil) {
+            if (hasil.isConfirmed) {
+                form.submit();
+            }
+        });
+        return false;
+    }
+
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (!form || form.tagName !== 'FORM' || !form.hasAttribute('data-confirm')) {
+            return;
+        }
+        if (!tampilkanKonfirmasi(form)) {
+            event.preventDefault();
+        }
+    });
+})();
+</script>
