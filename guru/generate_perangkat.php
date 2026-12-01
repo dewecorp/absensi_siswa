@@ -55,16 +55,29 @@ function isPerangkatMakro(jenis) {
            jenis.indexOf('program semester') !== -1;
 }
 
+function isPerangkatModulRpp(jenis) {
+    jenis = (jenis || '').toLowerCase().trim();
+    return jenis.indexOf('modul') !== -1 || jenis.indexOf('rpp') !== -1;
+}
+
 function updatePerangkatFormFields() {
     var jenis = $('#ai_jenis').val() || '';
     var isMakro = isPerangkatMakro(jenis);
+    var isModulRpp = isPerangkatModulRpp(jenis);
+
     if (isMakro) {
         $('#wrapper_ai_topik, #wrapper_ai_sub_topik, #wrapper_ai_file, #wrapper_ai_materi').hide();
         $('#ai_topik').prop('required', false);
         $('#wrapper_ai_instruksi_tambahan').removeClass('col-md-6').addClass('col-md-12');
+    } else if (isModulRpp) {
+        $('#wrapper_ai_topik, #wrapper_ai_sub_topik, #wrapper_ai_file, #wrapper_ai_materi').show();
+        $('#wrapper_ai_topik label').html('Bab / Topik Tertentu <span class="text-muted">(opsional — kosongkan untuk buat semua bab)</span>');
+        $('#ai_topik').prop('required', false).attr('placeholder', 'Contoh: Bab 1 (kosongkan untuk buat SEMUA bab semester ini)');
+        $('#wrapper_ai_instruksi_tambahan').removeClass('col-md-12').addClass('col-md-6');
     } else {
         $('#wrapper_ai_topik, #wrapper_ai_sub_topik, #wrapper_ai_file, #wrapper_ai_materi').show();
-        $('#ai_topik').prop('required', true);
+        $('#wrapper_ai_topik label').html('Topik / Materi Pokok <span class="text-danger">*</span>');
+        $('#ai_topik').prop('required', true).attr('placeholder', 'Contoh: Sistem Pencernaan Manusia');
         $('#wrapper_ai_instruksi_tambahan').removeClass('col-md-12').addClass('col-md-6');
     }
 }
@@ -78,7 +91,8 @@ $('#formGeneratePerangkat').on('submit', function(e) {
     e.preventDefault();
     var jenis = $('#ai_jenis').val() || '';
     var isMakro = isPerangkatMakro(jenis);
-    if (!isMakro && ($('#ai_topik').val() || '').trim() === '') {
+    var isModulRpp = isPerangkatModulRpp(jenis);
+    if (!isMakro && !isModulRpp && ($('#ai_topik').val() || '').trim() === '') {
         Swal.fire({ icon: 'warning', title: 'Topik kosong', text: 'Topik / materi pokok wajib diisi.' });
         return;
     }
@@ -105,7 +119,7 @@ $('#formGeneratePerangkat').on('submit', function(e) {
         processData: false,
         contentType: false,
         dataType: 'json',
-        timeout: 180000
+        timeout: 0
     }).done(function(res) {
         if (!res || !res.ok) {
             Swal.fire({ icon: 'error', title: 'Gagal', text: (res && res.msg) ? res.msg : 'Gagal generate perangkat.' });
@@ -553,12 +567,13 @@ function getDynamicAiNarratives(param) {
     // 5. Modul Ajar
     if (jLower.indexOf('modul') !== -1) {
         return [
-            'Menyusun identitas Modul Ajar' + suffix + '...',
-            'Merumuskan pertanyaan pemantik dan apersepsi' + (topik ? ' materi ' + topik : '') + '...',
-            'Merancang alur kegiatan pendahuluan, inti, dan penutup...',
-            'Menyusun instrumen asesmen diagnostik, formatif, dan sumatif...',
-            'Menyusun lembar refleksi guru dan peserta didik...',
-            'Memfinalisasi Modul Ajar lengkap...',
+            'Memetakan seluruh bab pada semester terpilih' + suffix + '...',
+            'Menyusun tabel pemetaan bab dan alokasi JP...',
+            'Menulis Bab 1 secara lengkap dan rinci (A-K)...',
+            'Melanjutkan Bab 2 secara lengkap dan rinci...',
+            'Melanjutkan bab berikutnya sampai seluruh bab selesai...',
+            'Menyusun asesmen, remedial, pengayaan, dan refleksi rinci...',
+            'Memfinalisasi Modul Ajar lengkap seluruh bab...',
             'Hampir selesai, menyempurnakan format dokumen...'
         ];
     }
@@ -566,12 +581,13 @@ function getDynamicAiNarratives(param) {
     // 6. RPP
     if (jLower.indexOf('rpp') !== -1) {
         return [
-            'Menyusun identitas Rencana Pelaksanaan Pembelajaran' + suffix + '...',
-            'Merumuskan tujuan pembelajaran dan indikator ketercapaian...',
-            'Merancang sintaks model pembelajaran dan langkah interaksi kelas...',
-            'Menentukan media, sumber belajar, dan alokasi waktu...',
-            'Menyusun teknik serta rubrik penilaian pembelajaran...',
-            'Memfinalisasi dokumen RPP...',
+            'Memetakan seluruh bab pada semester terpilih' + suffix + '...',
+            'Menyusun tabel pemetaan bab dan alokasi JP...',
+            'Menulis RPP Bab 1 secara lengkap dan rinci (A-K)...',
+            'Melanjutkan RPP Bab 2 secara lengkap dan rinci...',
+            'Melanjutkan bab berikutnya sampai seluruh bab selesai...',
+            'Menyusun asesmen, remedial, pengayaan, dan refleksi rinci...',
+            'Memfinalisasi dokumen RPP lengkap seluruh bab...',
             'Hampir selesai, menyempurnakan format dokumen...'
         ];
     }

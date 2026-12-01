@@ -576,10 +576,31 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         if (trim((string)($in['semester'] ?? '')) !== '') $lines[] = '- Semester: ' . trim((string)$in['semester']);
         if (trim((string)($in['tahun_ajaran'] ?? '')) !== '') $lines[] = '- Tahun ajaran: ' . trim((string)$in['tahun_ajaran']);
         $topik_clean = trim((string)($in['topik'] ?? ''));
+        $sem_clean = trim((string)($in['semester'] ?? ''));
+        $is_modul_rpp = (stripos($jenis, 'modul') !== false || stripos($jenis, 'rpp') !== false);
+
         if ($topik_clean !== '') {
-            $lines[] = '- Topik / Materi pokok (fokus utama): ' . $topik_clean;
+            $lines[] = '- Fokus Topik / Bab Tertentu: ' . $topik_clean;
         } else {
-            $lines[] = '- Cakupan Materi: Seluruh capaian pembelajaran / ruang lingkup materi mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' untuk ' . trim((string)($in['kelas'] ?? '')) . (!empty($in['semester']) ? ' ' . trim((string)$in['semester']) : ' (1 Tahun Ajaran Penuh)') . ' sesuai regulasi kurikulum.';
+            if ($is_modul_rpp) {
+                if ($sem_clean === 'Semester 1') {
+                    $cakupan_label = 'Semester 1 (Ganjil)';
+                    $cakupan_mandat = 'AI WAJIB MENYUSUN MODUL PEMBELAJARAN UNTUK SELURUH BAB DALAM SEMESTER 1 (Bab 1, Bab 2, Bab 3, dst. sampai tuntas seluruh bab/materi Semester 1)';
+                } elseif ($sem_clean === 'Semester 2') {
+                    $cakupan_label = 'Semester 2 (Genap)';
+                    $cakupan_mandat = 'AI WAJIB MENYUSUN MODUL PEMBELAJARAN UNTUK SELURUH BAB DALAM SEMESTER 2 (seluruh bab materi semester 2 sampai tuntas)';
+                } else {
+                    $cakupan_label = 'Semua Semester (1 Tahun Ajaran Penuh: Semester 1 & Semester 2)';
+                    $cakupan_mandat = 'AI WAJIB MENYUSUN MODUL PEMBELAJARAN UNTUK SELURUH BAB DALAM 2 SEMESTER (SEMESTER 1 DAN SEMESTER 2 SECARA LENGKAP DARI BAB PERTAMA HINGGA BAB TERAKHIR 1 TAHUN PENUH)';
+                }
+                $lines[] = '- CAKUPAN BAB MATERI (MUTLAK WAJIB MENYUSUN SEMUA BAB DALAM SATU DOKUMEN UTUH):';
+                $lines[] = '  * Guru memilih: ' . $cakupan_label . '.';
+                $lines[] = '  * ' . $cakupan_mandat . ' untuk mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' kelas ' . trim((string)($in['kelas'] ?? '')) . ' berpedoman pada urutan Capaian Pembelajaran (CP) resmi BSKAP 046/2025.';
+                $lines[] = '  * DILARANG KERAS HANYA MEMBUAT 1 BAB! Guru membutuhkan dokumen modul ajar komprehensif yang memuat seluruh bab secara utuh dan tidak terpisah-pisah.';
+                $lines[] = '  * Judul dokumen ("judul"): "' . $jenis . ' ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . ' ' . $cakupan_label . ' (Lengkap Seluruh Bab)"';
+            } else {
+                $lines[] = '- Cakupan Materi: Seluruh capaian pembelajaran / ruang lingkup materi mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' untuk ' . trim((string)($in['kelas'] ?? '')) . (!empty($in['semester']) ? ' ' . trim((string)$in['semester']) : ' (1 Tahun Ajaran Penuh)') . ' sesuai regulasi kurikulum.';
+            }
         }
         if (trim((string)($in['sub_topik'] ?? '')) !== '') $lines[] = '- Sub topik (fokus turunan): ' . trim((string)$in['sub_topik']);
         if (trim((string)($in['materi'] ?? '')) !== '') {
@@ -594,8 +615,160 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = 'Struktur dokumen sesuai jenis perangkat:';
         $lines[] = '- CP/TP: tulis CP (turunan kurikulum sesuai fase/kelas) + daftar TP operasional per pertemuan (diawali kata kerja operasional), masing-masing 1-2 kalimat.';
         $lines[] = '- ATP: tulis alur tujuan pembelajaran per pertemuan/bab secara berurutan (tujuan, materi pokok, perkiraan JP).';
-        $lines[] = '- Modul Ajar: tulis identitas (mapel, kelas, semester, alokasi waktu), CP, TP, materi pokok, kegiatan inti (pendahuluan-inti-penutup), asesmen, pengayaan-remedial, refleksi, media/sumber belajar.';
-        $lines[] = '- RPP: tulis identitas, KI/KD atau CP-TP, indikator, tujuan, materi, metode/model, langkah pembelajaran per pertemuan, penilaian, media/sumber.';
+        $lines[] = '- Modul Ajar (atau RPP): WAJIB disusun dengan Pendekatan DEEP LEARNING (Versi 2 CP 046-2025). Jika guru tidak membatasi topik pada 1 bab tertentu, AI WAJIB MENYUSUN MODUL UNTUK SELURUH BAB DALAM SEMESTER TERPILIH (atau 2 semester jika dipilih Semua Semester) DALAM SATU DOKUMEN UTUH DENGAN STRUKTUR BERIKUT:';
+        $lines[] = '  BAGIAN AWAL:';
+        $lines[] = '  MODUL AJAR KURIKULUM MERDEKA (DEEP LEARNING)';
+        $lines[] = '  Nama Sekolah       : [Nama Sekolah / Madrasah]';
+        $lines[] = '  Nama Penyusun      : [Nama Guru]';
+        $lines[] = '  NIP                : ................................................';
+        $lines[] = '  Mata Pelajaran     : ' . trim((string)($in['mapel'] ?? ''));
+        $lines[] = '  Fase / Kelas       : ' . trim((string)($in['kelas'] ?? ''));
+        $lines[] = '  Semester           : ' . (!empty($in['semester']) ? trim((string)$in['semester']) : 'Semester 1 & 2 (Semua Semester)');
+        $lines[] = '  Tahun Pelajaran    : ' . trim((string)($in['tahun_ajaran'] ?? '2025/2026'));
+        $lines[] = '';
+        $lines[] = '  PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) BSKAP 046/2025:';
+        $lines[] = '  Tuliskan tabel pemetaan seluruh bab dalam cakupan semester/tahun ini: No | Bab & Topik Materi | Alokasi Waktu (JP & Pertemuan) | Elemen & Ringkasan CP BSKAP 046/2025.';
+        $lines[] = '';
+        $lines[] = '  KEMUDIAN SUSUN UNIT MODUL LENGKAP UNTUK SETIAP BAB SECARA BERURUTAN (BAB 1, BAB 2, DST.):';
+        $lines[] = '  Untuk SETIAP BAB (misal Bab 1, lalu Bab 2, dst.), sajikan struktur lengkap berikut:';
+        $lines[] = '  ====================================================================';
+        $lines[] = '  MODUL AJAR BAB [Nomor]: [JUDUL BAB / TOPIK MATERI]';
+        $lines[] = '  (PERINGATAN SANGAT KERAS: BAGIAN A, B, C, DAN D DI BAWAH INI WAJIB DITULIS RINCI, DETAIL, DAN LENGKAP BERCABANG SUB-POIN SEPERTI DI BAWAH INI. DILARANG KERAS DIBUAT HANYA 1 BARIS SINGKAT!)';
+        $lines[] = '';
+        $lines[] = '  A. IDENTITAS MODUL';
+        $lines[] = '     - Nama Sekolah: [Nama Sekolah / Madrasah]';
+        $lines[] = '     - Nama Penyusun: [Nama Guru]';
+        $lines[] = '     - Mata Pelajaran: ' . trim((string)($in['mapel'] ?? ''));
+        $lines[] = '     - Kelas / Fase / Semester: ' . trim((string)($in['kelas'] ?? '')) . ' / [Fase] / ' . (!empty($in['semester']) ? trim((string)$in['semester']) : 'Semester 1/2');
+        $lines[] = '     - Alokasi Waktu: [Total JP] JP ([Jumlah] kali pertemuan)';
+        $lines[] = '     - Tahun Pelajaran: ' . trim((string)($in['tahun_ajaran'] ?? '2025/2026'));
+        $lines[] = '';
+        $lines[] = '  B. IDENTIFIKASI KESIAPAN PESERTA DIDIK';
+        $lines[] = '     - Pengetahuan Awal: uraikan secara detail pengetahuan dan pengalaman prasyarat yang sudah dimiliki murid sebelum mempelajari bab ini.';
+        $lines[] = '     - Minat: uraikan minat belajar murid terkait topik ini dan bagaimana guru memanfaatkan minat tersebut dalam aktivitas pembelajaran.';
+        $lines[] = '     - Latar Belakang: uraikan latar belakang sosial, budaya, dan lingkungan peserta didik yang relevan.';
+        $lines[] = '     - Kebutuhan Belajar:';
+        $lines[] = '       * Visual: jelaskan bagaimana murid visual difasilitasi dengan media gambar, diagram alur, teks tayang, dan grafik.';
+        $lines[] = '       * Auditori: jelaskan bagaimana murid auditori difasilitasi lewat menyimak penjelasan guru/audio, diskusi lisan, dan tanya jawab.';
+        $lines[] = '       * Kinestetik: jelaskan bagaimana murid kinestetik difasilitasi lewat bermain peran, manipulasi alat peraga nyata, dan kegiatan aktif bergerak.';
+        $lines[] = '';
+        $lines[] = '  C. KARAKTERISTIK MATERI PELAJARAN';
+        $lines[] = '     - Jenis Pengetahuan yang Akan Dicapai:';
+        $lines[] = '       * Konseptual: uraikan konsep-konsep esensial, definisi, prinsip, dan fakta penting yang dipelajari pada bab ini.';
+        $lines[] = '       * Prosedural: uraikan langkah-langkah praktis, metode, dan prosedur keterampilan yang harus dikuasai murid.';
+        $lines[] = '     - Relevansi dengan Kehidupan Nyata Peserta Didik: jelaskan secara kontekstual manfaat langsung dan aplikasi materi ini dalam keseharian murid.';
+        $lines[] = '     - Tingkat Kesulitan: analisis tingkat kerumitan materi dan bentuk bantuan bimbingan (scaffolding) yang disiapkan guru.';
+        $lines[] = '     - Struktur Materi: uraikan alur penyajian materi secara bertahap dan logis dari pengenalan awal hingga tahap penerapan nyata.';
+        $lines[] = '     - Integrasi Nilai dan Karakter: uraikan nilai moral, adab madrasah, toleransi, dan karakter positif yang ditanamkan.';
+        $lines[] = '';
+        $lines[] = '  D. DIMENSI PROFIL LULUSAN';
+        $lines[] = '     Tuliskan secara lengkap dan jelas rincian pelaksanaan 8 DIMENSI PROFIL LULUSAN pada bab ini:';
+        $lines[] = '     - Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa, dan Berakhlak Mulia: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Kewargaan: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Penalaran Kritis: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Kreativitas: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Kolaborasi: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Kemandirian: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Kesehatan: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     - Komunikasi: [uraikan implementasi konkretnya pada bab ini]';
+        $lines[] = '     (Bila Madrasah/KMA 1503: insersikan pula nilai Panca Cinta KBC: Cinta Allah & Rasul, Cinta Ilmu, Cinta Diri & Sesama, Cinta Lingkungan, Cinta Tanah Air).';
+        $lines[] = '';
+        $lines[] = '  E. SARANA DAN PRASARANA (Materi ajar, Alat dan bahan)';
+        $lines[] = '     Materi Pokok:';
+        $lines[] = '     1. [Sub bab materi pokok 1]';
+        $lines[] = '     2. [Sub bab materi pokok 2]';
+        $lines[] = '     3. [Sub bab materi pokok 3]';
+        $lines[] = '     Alat dan bahan:';
+        $lines[] = '     1. [Peralatan ruang kelas/alat peraga/perangkat digital]';
+        $lines[] = '     2. [Alat tulis, kertas gambar, kartu konsep/LKPD]';
+        $lines[] = '     Media :';
+        $lines[] = '     Media Pembelajaran:';
+        $lines[] = '     1. Buku Siswa (edisi revisi CP BSKAP 046/2025)';
+        $lines[] = '     2. LCD Projector / tayangan multimedia visual interaktif';
+        $lines[] = '     3. Kartu kata / bagan gambar / spesimen alat peraga nyata';
+        $lines[] = '     Sumber Belajar:';
+        $lines[] = '     1. Buku Panduan Guru (edisi revisi CP BSKAP 046/2025)';
+        $lines[] = '     2. Buku teks pendamping / bacaan fiksi-nonfiksi yang relevan';
+        $lines[] = '     3. Lingkungan sekitar sekolah/madrasah dan sumber daring edukatif';
+        $lines[] = '';
+        $lines[] = '  F. DESAIN PEMBELAJARAN BAB:';
+        $lines[] = '     - Capaian Pembelajaran (CP) elemen terkait dari BSKAP 046/2025.';
+        $lines[] = '     - Lintas Disiplin Ilmu (kaitan materi dengan mapel lain).';
+        $lines[] = '     - Tujuan Pembelajaran dirinci per pertemuan: Pertemuan 1: ... (.. JP), Pertemuan 2: ... (.. JP), dst.';
+        $lines[] = '     - Indikator Ketercapaian TP & Topik Kontekstual.';
+        $lines[] = '     - Pemahaman Bermakna & Pertanyaan Pemantik (Mindful, Meaningful, Joyful).';
+        $lines[] = '';
+        $lines[] = '  G. MODEL PEMBELAJARAN:';
+        $lines[] = '     Model & Pendekatan: Pembelajaran Mendalam (Deep Learning: Mindful, Meaningful, Joyful Learning) dengan Model (Problem-Based Learning / Project-Based Learning / Pembelajaran Berbasis Teks / Kooperatif).';
+        $lines[] = '     1. Metode:';
+        $lines[] = '        a. Diskusi kelompok';
+        $lines[] = '        b. Tanya jawab interaktif';
+        $lines[] = '        c. Eksplorasi / demonstrasi langsung';
+        $lines[] = '        d. Penugasan bermakna';
+        $lines[] = '     2. Teknik:';
+        $lines[] = '        a. Pembelajaran berbasis masalah kontekstual';
+        $lines[] = '        b. Bimbingan bertingkat (scaffolding) & bermain peran';
+        $lines[] = '        c. Berpikir-berpasangan-berbagi (Think-Pair-Share)';
+        $lines[] = '     3. Strategi Pembelajaran Berdiferensiasi (Diferensiasi Konten, Proses, dan Produk).';
+        $lines[] = '';
+        $lines[] = '  H. LANGKAH-LANGKAH PEMBELAJARAN BERDIFERENSIASI (MUTLAK WAJIB LENGKAP SEMUA PERTEMUAN):';
+        $lines[] = '     Tuliskan langkah KBM lengkap untuk SETIAP PERTEMUAN bab ini (Pertemuan 1, Pertemuan 2, dst. sampai selesai):';
+        $lines[] = '     PERTEMUAN 1 (.. JP : .. MENIT) - Topik: [Topik Pertemuan 1]';
+        $lines[] = '     - Kegiatan Pendahuluan: Pembukaan salam/doa/presensi, Apersepsi (Joyful), Motivasi (Meaningful), Penyampaian Tujuan.';
+        $lines[] = '     - Kegiatan Inti: Aktivitas 1 (Mindful), Aktivitas 2 (Meaningful), Aktivitas 3 (Joyful), Diferensiasi Proses (panduan bertingkat untuk murid cepat vs yang butuh pendampingan).';
+        $lines[] = '     - Kegiatan Penutup: Refleksi (Mindful), Rangkuman, Penugasan tindak lanjut, Doa & salam.';
+        $lines[] = '     PERTEMUAN 2 (.. JP : .. MENIT) - Topik: [Topik Pertemuan 2]';
+        $lines[] = '     - Pendahuluan, Inti, Penutup (lengkap seperti pertemuan 1).';
+        $lines[] = '     (lanjutkan menulis lengkap untuk pertemuan 3, 4, dst. sampai seluruh pertemuan bab ini selesai)';
+        $lines[] = '';
+        $lines[] = '  I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS PER JENIS!):';
+        $lines[] = '     1. ASESMEN DIAGNOSTIK';
+        $lines[] = '        - Tanya Jawab: [tuliskan 3-5 pertanyaan lisan untuk mengukur pengetahuan awal murid tentang materi bab ini]';
+        $lines[] = '        - Kuis/Aktivitas Singkat: [tuliskan permainan/aktivitas pembuka untuk memetakan kesiapan dan minat awal murid]';
+        $lines[] = '        - Tindak Lanjut Diagnostik: [uraikan bagaimana hasil diagnostik dipakai untuk mengelompokkan murid dan menyiapkan diferensiasi]';
+        $lines[] = '     2. ASESMEN FORMATIF (DILAKUKAN SELAMA PROSES PEMBELAJARAN)';
+        $lines[] = '        - Tanya Jawab Lisan: [contoh pertanyaan pemahaman konsep pada bab ini]';
+        $lines[] = '        - Observasi Diskusi Kelompok: [aspek yang diamati: partisipasi aktif, kemampuan berpendapat, kerja sama, dan sikap santun]';
+        $lines[] = '        - Latihan Soal / LKPD: [tuliskan 3-5 butir latihan konkret sesuai materi bab ini beserta kunci pedoman]';
+        $lines[] = '        - Observasi Performa: [aspek yang diamati: fokus menyimak, keaktifan tanya jawab, antusiasme praktik/bermain peran]';
+        $lines[] = '        - Rubrik Penilaian Formatif: tuliskan tabel rubrik dengan kriteria Belum Berkembang (1), Mulai Berkembang (2), Berkembang Sesuai Harapan (3), Sangat Berkembang (4).';
+        $lines[] = '     3. ASESMEN SUMATIF (AKHIR BAB)';
+        $lines[] = '        - Produk / Proyek: [tuliskan nama tugas produk/karya akhir bab beserta aspek penilaiannya: isi, struktur, kerapian, kreativitas]';
+        $lines[] = '        - Praktik / Kinerja: [tuliskan bentuk unjuk kerja/performansi/presentasi beserta aspek penilaiannya]';
+        $lines[] = '        - Tes Tertulis: [tuliskan kisi-kisi tes tertulis: 5 soal pilihan ganda + 3 soal uraian beserta kunci jawaban dan skor penilaian]';
+        $lines[] = '';
+        $lines[] = '  J. KEGIATAN REMEDIAL DAN PENGAYAAN (WAJIB RINCI DAN DETAIL):';
+        $lines[] = '     1. KEGIATAN REMEDIAL (BAGI MURID YANG BELUM MENCAPAI TUJUAN PEMBELAJARAN):';
+        $lines[] = '        - Identifikasi Murid: murid yang belum mencapai KKTP pada asesmen formatif/sumatif bab ini.';
+        $lines[] = '        - Bentuk Kegiatan: (a) pengulangan materi esensial dengan pendekatan individual/kelompok kecil; (b) bimbingan bertahap (scaffolding) sesuai kesulitan murid; (c) pemberian tugas individual tambahan yang sifatnya memperbaiki pemahaman; (d) pendampingan tutor sebaya dari murid yang sudah tuntas.';
+        $lines[] = '        - Waktu Pelaksanaan: di luar jam KBM utama atau pada kegiatan pendampingan khusus.';
+        $lines[] = '        - Kriteria Keberhasilan: murid mampu menunjukkan capaian minimal sesuai indikator ketercapaian tujuan pembelajaran.';
+        $lines[] = '        - Tabel Program Remedial: No | Nama Murid | Indikator Belum Tuntas | Bentuk Kegiatan Remedial | Hasil.';
+        $lines[] = '     2. KEGIATAN PENGAYAAN (BAGI MURID YANG TELAH MENCAPAI/MELEBIHI TUJUAN PEMBELAJARAN):';
+        $lines[] = '        - Identifikasi Murid: murid dengan daya tangkap cepat dan hasil belajar di atas capaian teman sekelas.';
+        $lines[] = '        - Bentuk Kegiatan: (a) penugasan proyek tambahan yang lebih menantang; (b) eksplorasi soal-soal HOTS (Higher Order Thinking Skills); (c) kegiatan tutor sebaya untuk membantu teman; (d) pengayaan literasi terkait materi dengan sumber bacaan lebih luas.';
+        $lines[] = '        - Waktu Pelaksanaan: menyatu dalam kegiatan pembelajaran atau penugasan mandiri terstruktur.';
+        $lines[] = '        - Kriteria Keberhasilan: murid mampu menghasilkan karya/analisis mendalam melebihi capaian standar minimum.';
+        $lines[] = '        - Tabel Program Pengayaan: No | Nama Murid | Bentuk Pengayaan | Target Capaian | Hasil.';
+        $lines[] = '';
+        $lines[] = '  K. REFLEKSI PESERTA DIDIK DAN GURU (WAJIB RINCI DAN DETAIL):';
+        $lines[] = '     1. REFLEKSI PESERTA DIDIK';
+        $lines[] = '        - Tuliskan tabel refleksi murid: No | Pernyataan Refleksi Bab Ini | Sudah Dapat | Masih Perlu Belajar Lagi.';
+        $lines[] = '        - Sertakan 5-7 butir pernyataan reflektif yang relevan dengan tujuan pembelajaran bab ini (contoh: "Saya dapat menjelaskan konsep utama bab ini dengan bahasa sendiri.").';
+        $lines[] = '        - Sertakan pertanyaan refleksi terbuka: "Apa hal paling menarik yang kamu pelajari pada bab ini?", "Bagian mana yang masih sulit kamu pahami?", "Bagaimana materi ini bermanfaat dalam kehidupanmu?".';
+        $lines[] = '     2. REFLEKSI GURU';
+        $lines[] = '        - Pemetaan Kemampuan Murid: tulis TABEL No | Nama Murid | Belum Berkembang | Mulai Berkembang | Berkembang Sesuai Harapan | Sangat Berkembang untuk merencanakan pembelajaran bab berikutnya.';
+        $lines[] = '        - Refleksi Strategi Pembelajaran: tuliskan tabel No | Pendekatan/Strategi Mengajar | Sudah Saya Lakukan | Sudah Dilakukan Tetapi Belum Efektif | Masih Perlu Ditingkatkan.';
+        $lines[] = '        - Sertakan 6-8 butir pernyataan evaluasi diri guru (kesiapan media/alat peraga, keterlibatan aktif murid, kejelasan instruksi, pengelolaan diferensiasi, pengelolaan waktu, dan penilaian).';
+        $lines[] = '        - Rencana Tindak Lanjut: uraikan perbaikan konkret yang akan dilakukan guru pada pembelajaran berikutnya.';
+        $lines[] = '  ====================================================================';
+        $lines[] = '  (LALU LANGSUNG LANJUTKAN MENULIS BAB BERIKUTNYA DENGAN STRUKTUR LENGKAP YANG SAMA, SAMPAI SELURUH BAB PADA SEMESTER TERPILIH SELESAI TUNTAS!)';
+        $lines[] = '';
+        $lines[] = '  BAGIAN PENGESAHAN DOKUMEN:';
+        $lines[] = '  Mengetahui,                                 ........., ......................... 20..';
+        $lines[] = '  Kepala Sekolah                              Guru Mata Pelajaran';
+        $lines[] = '  ( .......................................... )            ( .......................................... )';
+        $lines[] = '  NIP. ................................       NIP. ................................';
         $lines[] = '- Silabus: tulis tabel identitas, KI/KD atau CP, materi pokok, kegiatan pembelajaran, indikator, penilaian, alokasi waktu, sumber belajar.';
         $lines[] = '- Program Tahunan (Prota): tulis tabel semester, bab/topik, alokasi JP per semester sesuai kalender pendidikan.';
         $lines[] = '- Program Semester (Promes): tulis tabel minggu efektif, bab/topik, JP, keterangan per bulan.';
@@ -618,7 +791,160 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '4. JANGAN MEMBUAT GAMBAR JIKA TIDAK DIBUTUHKAN: Hanya cantumkan blok [GAMBAR: ...] bila materi atau jenis perangkat (seperti LKPD, PPT, Modul Ajar) benar-benar memerlukan stimulus visual untuk pembelajaran siswa.';
         $lines[] = 'Jawab HANYA dengan JSON valid (tanpa markdown, tanpa penjelasan di luar JSON) memakai skema persis ini:';
         $lines[] = '{"judul":"...","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
-        $lines[] = 'Field "isi_dokumen": teks UTUH dan LENGKAP seluruh dokumen sesuai struktur jenis perangkat di atas (format teks biasa dengan baris baru; bagian tabel ditulis sebagai teks berkolom memakai pemisah " | "). WAJIB diisi penuh, minimal 15 baris, JANGAN dikosongkan, JANGAN diringkas, JANGAN diganti kalimat seperti "lihat lampiran" atau sejenisnya. Field "deskripsi": ringkasan 1-2 kalimat isi dokumen.';
+        $lines[] = 'Field "isi_dokumen": teks UTUH, DETAIL, dan LENGKAP dari awal Judul hingga Tanda Tangan penutup (format teks biasa dengan baris baru; bagian tabel ditulis sebagai teks berkolom memakai pemisah " | "). WAJIB diisi PENUH dan TUNTAS. Bagian H (Langkah Pembelajaran Berdiferensiasi) WAJIB menguraikan SELURUH pertemuan (Pertemuan 1, Pertemuan 2, Pertemuan 3, Pertemuan 4, dst.) tanpa ada yang dilewati satupun. Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) WAJIB diuraikan RINCI dan DETAIL, bukan hanya 1 baris ringkas. DILARANG KERAS berhenti di tengah jalan atau hanya membuat pertemuan 1! Field "deskripsi": ringkasan 1-2 kalimat isi dokumen.';
+        return implode("\n", $lines);
+    }
+}
+
+if (!function_exists('ai_chapter_scope_label')) {
+    // Label cakupan bab untuk Modul Ajar / RPP.
+    function ai_chapter_scope_label(array $in): string {
+        $sem = trim((string)($in['semester'] ?? ''));
+        if ($sem === 'Semester 1') return 'Semester 1 (Ganjil)';
+        if ($sem === 'Semester 2') return 'Semester 2 (Genap)';
+        return 'Semester 1 & Semester 2 (1 Tahun Ajaran Penuh)';
+    }
+}
+
+if (!function_exists('ai_build_chapter_list_prompt')) {
+    // Prompt tahap 1 (chunked generation): minta AI mendaftar SEMUA bab pada cakupan semester.
+    // Output JSON: {"judul":"...","chapters":[{"no":1,"judul":"...","cp":"...","jp":12,"pertemuan":4}]}
+    function ai_build_chapter_list_prompt(array $in): string {
+        $scope = ai_chapter_scope_label($in);
+        $lines = [];
+        $lines[] = 'Anda adalah penyusun kurikulum profesional madrasah/sekolah Indonesia.';
+        $lines[] = 'Tugas Anda HANYA mendata SELURUH bab/topik materi (bukan membuat dokumennya) untuk:';
+        $lines[] = '- Mata pelajaran: ' . trim((string)($in['mapel'] ?? '-'));
+        $lines[] = '- Kelas: ' . trim((string)($in['kelas'] ?? '-'));
+        $lines[] = '- Cakupan: ' . $scope;
+        $lines[] = '- Kurikulum: ' . (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA'
+            ? 'KMA 1503 Tahun 2025 (KBC Madrasah)'
+            : 'Capaian Pembelajaran (CP) resmi Kepka BSKAP No. 046/H/KR/2025');
+        $lines[] = 'ATURAN:';
+        $lines[] = '1. Daftarkan SEMUA bab secara berurutan sesuai urutan CP resmi (jangan ada yang terlewat).';
+        $lines[] = '2. Jika cakupan 1 semester: daftarkan bab semester tersebut saja (umumnya 4-6 bab).';
+        $lines[] = '3. Jika cakupan 1 tahun: daftarkan bab Semester 1 LALU Semester 2 secara berurutan (umumnya 8-12 bab).';
+        $lines[] = '4. Setiap bab memuat: nomor urut, judul bab yang konkret, ringkasan CP elemen, perkiraan JP, dan jumlah pertemuan.';
+        $lines[] = 'Jawab HANYA JSON valid tanpa markdown memakai skema persis:';
+        $lines[] = '{"judul":"Daftar Bab ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . '","chapters":[{"no":1,"judul":"Judul Bab 1","cp":"ringkasan CP elemen bab 1","jp":12,"pertemuan":4},{"no":2,"judul":"Judul Bab 2","cp":"ringkasan CP elemen bab 2","jp":10,"pertemuan":3}]}';
+        return implode("\n", $lines);
+    }
+}
+
+if (!function_exists('ai_build_single_chapter_prompt')) {
+    // Prompt tahap 2 (chunked generation): minta AI menulis 1 BAB secara LENGKAP & RINCI (A-K).
+    // Dipanggil sekali per bab sehingga detail setiap bab konsisten (tidak mengecil di bab akhir).
+    function ai_build_single_chapter_prompt(array $in, array $chapter, string $scope_label): string {
+        $mapel = trim((string)($in['mapel'] ?? ''));
+        $kelas = trim((string)($in['kelas'] ?? ''));
+        $ta = trim((string)($in['tahun_ajaran'] ?? '2025/2026'));
+        $no = (int)($chapter['no'] ?? 0);
+        $judul_bab = trim((string)($chapter['judul'] ?? ''));
+        $cp_bab = trim((string)($chapter['cp'] ?? ''));
+        $jp = (int)($chapter['jp'] ?? 12);
+        $pertemuan = (int)($chapter['pertemuan'] ?? 4);
+        if ($jp <= 0) $jp = 12;
+        if ($pertemuan <= 0) $pertemuan = 4;
+
+        $lines = [];
+        $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional madrasah/sekolah Indonesia.';
+        $lines[] = 'Tugas Anda: menulis SATU BAB modul ajar secara SANGAT LENGKAP, RINCI, dan DETAIL (setara dokumen cetak resmi).';
+        $lines[] = 'KONTEKS:';
+        $lines[] = '- Mata pelajaran: ' . $mapel;
+        $lines[] = '- Kelas / Fase: ' . $kelas;
+        $lines[] = '- Semester: ' . $scope_label;
+        $lines[] = '- Tahun Pelajaran: ' . $ta;
+        $lines[] = '- Bab: Bab ' . $no . ' — ' . $judul_bab;
+        $lines[] = '- Ringkasan CP elemen: ' . $cp_bab;
+        $lines[] = '- Alokasi: ' . $jp . ' JP (' . $pertemuan . ' kali pertemuan)';
+        $lines[] = 'DASAR KURIKULUM:';
+        $lines[] = '- CP mengacu KEPUTUSAN KEPALA BSKAP NOMOR 046/H/KR/2025 (ditetapkan 16 Juli 2025).';
+        $lines[] = '- DILARANG memakai CP lama (SK BSKAP 032/2024, 033/2022) atau KI/KD Kurikulum 2013.';
+        $lines[] = '- Gunakan istilah resmi "Murid".';
+        if (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA') {
+            $lines[] = '- Madrasah: integrasikan Kurikulum Berbasis Cinta (KMA 1503/2025) dan Panca Cinta.';
+        } else {
+            $lines[] = '- Integrasikan 8 Dimensi Profil Lulusan (Permendikdasmen 10/2025).';
+        }
+        $lines[] = '';
+        $lines[] = 'STRUKTUR WAJIB (tulis berurutan, jangan diringkas, jangan digabung):';
+        $lines[] = 'MODUL AJAR BAB ' . $no . ': ' . $judul_bab;
+        $lines[] = 'A. IDENTITAS MODUL';
+        $lines[] = '     - Nama Sekolah / Madrasah, Nama Penyusun, Mata Pelajaran, Kelas/Fase/Semester, Alokasi Waktu (' . $jp . ' JP / ' . $pertemuan . ' pertemuan), Tahun Pelajaran.';
+        $lines[] = 'B. IDENTIFIKASI KESIAPAN PESERTA DIDIK';
+        $lines[] = '     - Pengetahuan Awal, Minat, Latar Belakang, serta Kebutuhan Belajar (Visual, Auditori, Kinestetik) — uraikan masing-masing 1-2 kalimat.';
+        $lines[] = 'C. KARAKTERISTIK MATERI PELAJARAN';
+        $lines[] = '     - Jenis Pengetahuan (Konseptual & Prosedural), Relevansi Kehidupan Nyata, Tingkat Kesulitan, Struktur Materi, Integrasi Nilai & Karakter.';
+        $lines[] = 'D. DIMENSI PROFIL LULUSAN';
+        $lines[] = '     - Uraikan 8 dimensi satu per satu dengan implementasi konkret pada bab ini (Keimanan & Ketakwaan, Kewargaan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi).';
+        $lines[] = 'E. SARANA DAN PRASARANA (Materi ajar, Alat dan bahan)';
+        $lines[] = '     - Materi Pokok: 1. ... 2. ... 3. ...';
+        $lines[] = '     - Alat dan bahan: 1. ... 2. ...';
+        $lines[] = '     - Media Pembelajaran: 1. Buku Siswa 2. ... 3. ...';
+        $lines[] = '     - Sumber Belajar: 1. Buku Guru 2. ... 3. ...';
+        $lines[] = 'F. DESAIN PEMBELAJARAN BAB';
+        $lines[] = '     - Capaian Pembelajaran (CP) BSKAP 046/2025 per elemen.';
+        $lines[] = '     - Lintas Disiplin Ilmu (2-3 mapel lain).';
+        $lines[] = '     - Tujuan Pembelajaran dirinci untuk ' . $pertemuan . ' pertemuan (Pertemuan 1 .. ' . $pertemuan . ', masing-masing 1 kalimat operasional).';
+        $lines[] = '     - Indikator Ketercapaian TP & Topik Kontekstual.';
+        $lines[] = '     - Pemahaman Bermakna & Pertanyaan Pemantik (Mindful, Meaningful, Joyful).';
+        $lines[] = 'G. MODEL PEMBELAJARAN';
+        $lines[] = '     - Model & Pendekatan: Deep Learning (Mindful, Meaningful, Joyful) + model (PBL/PjBL/Kooperatif, sebutkan per pertemuan).';
+        $lines[] = '     - 1. Metode: a. ... b. ... c. ...';
+        $lines[] = '     - 2. Teknik: a. ... b. ... c. ...';
+        $lines[] = '     - 3. Strategi Pembelajaran Berdiferensiasi (Konten, Proses, Produk).';
+        $lines[] = 'H. LANGKAH-LANGKAH PEMBELAJARAN BERDIFERENSIASI';
+        $lines[] = '     WAJIB tulis LENGKAP untuk SELURUH ' . $pertemuan . ' pertemuan (Pertemuan 1 s.d. Pertemuan ' . $pertemuan . '). Setiap pertemuan memuat:';
+        $lines[] = '     - Alokasi (JP & menit) + Topik pertemuan.';
+        $lines[] = '     - Kegiatan Pendahuluan (menit): Pembukaan, Apersepsi (Joyful), Motivasi (Meaningful), Penyampaian Tujuan.';
+        $lines[] = '     - Kegiatan Inti (menit): Aktivitas 1 (Mindful), Aktivitas 2 (Meaningful), Aktivitas 3 (Joyful), Diferensiasi Proses (murid cepat / sedang / perlu bimbingan).';
+        $lines[] = '     - Kegiatan Penutup (menit): Refleksi (Mindful), Rangkuman, Tindak Lanjut, Doa & salam.';
+        $lines[] = '     DILARANG menyingkat dengan "idem", "sama seperti pertemuan sebelumnya", atau berhenti di pertemuan 1.';
+        $lines[] = 'I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
+        $lines[] = '     Tulis ketiga jenis asesmen berikut dengan uraian lengkap sesuai materi bab ini:';
+        $lines[] = '     1. ASESMEN DIAGNOSTIK';
+        $lines[] = '        - Tanya Jawab: tuliskan 3-5 pertanyaan lisan KONKRET yang benar-benar mengukur pengetahuan awal murid pada bab ini (bukan kalimat umum).';
+        $lines[] = '        - Kuis/Aktivitas Singkat: tuliskan nama dan mekanisme permainan/aktivitas pembuka untuk memetakan kesiapan serta minat murid.';
+        $lines[] = '        - Tindak Lanjut Diagnostik: uraikan bagaimana hasil diagnostik dipakai untuk mengelompokkan murid (siap / perlu bimbingan) dan menyiapkan diferensiasi.';
+        $lines[] = '     2. ASESMEN FORMATIF (SELAMA PROSES PEMBELAJARAN)';
+        $lines[] = '        - Tanya Jawab Lisan: tuliskan 2-4 contoh pertanyaan pemahaman konsep pada bab ini.';
+        $lines[] = '        - Observasi Diskusi Kelompok: sebutkan aspek yang diamati (partisipasi aktif, kemampuan berpendapat, kerja sama, sikap santun).';
+        $lines[] = '        - Latihan Soal / LKPD: tuliskan 3-5 butir latihan konkret sesuai materi bab ini beserta kunci/pedoman penskoran.';
+        $lines[] = '        - Observasi Performa: sebutkan aspek yang diamati (fokus menyimak, keaktifan tanya jawab, antusiasme praktik/bermain peran).';
+        $lines[] = '        - Rubrik Penilaian Formatif: tulis TABEL rubrik dengan kolom: No | Aspek/Kriteria | Belum Berkembang (1) | Mulai Berkembang (2) | Berkembang Sesuai Harapan (3) | Sangat Berkembang (4). Isi minimal 3 baris kriteria.';
+        $lines[] = '     3. ASESMEN SUMATIF (AKHIR BAB)';
+        $lines[] = '        - Produk / Proyek: tuliskan nama tugas produk/karya akhir bab ini beserta aspek penilaiannya (isi, struktur, kerapian, kreativitas).';
+        $lines[] = '        - Praktik / Kinerja: tuliskan bentuk unjuk kerja/presentasi beserta aspek penilaiannya.';
+        $lines[] = '        - Tes Tertulis: tuliskan kisi-kisi 5 soal pilihan ganda + 3 soal uraian KONKRET sesuai materi bab ini beserta kunci jawaban dan bobot skor.';
+        $lines[] = 'J. KEGIATAN REMEDIAL DAN PENGAYAAN (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
+        $lines[] = '     1. KEGIATAN REMEDIAL (MURID YANG BELUM MENCAPAI TUJUAN PEMBELAJARAN)';
+        $lines[] = '        - Identifikasi Murid: murid yang belum mencapai KKTP pada asesmen formatif/sumatif bab ini.';
+        $lines[] = '        - Bentuk Kegiatan: (a) pengulangan materi esensial secara individual/kelompok kecil; (b) bimbingan bertahap (scaffolding) sesuai kesulitan murid; (c) tugas individual tambahan yang bersifat memperbaiki pemahaman; (d) pendampingan tutor sebaya dari murid yang sudah tuntas.';
+        $lines[] = '        - Waktu Pelaksanaan: di luar jam KBM utama atau pada kegiatan pendampingan khusus.';
+        $lines[] = '        - Kriteria Keberhasilan: murid menunjukkan capaian minimal sesuai indikator ketercapaian tujuan pembelajaran bab ini.';
+        $lines[] = '        - Tabel Program Remedial: No | Nama Murid | Indikator Belum Tuntas | Bentuk Kegiatan Remedial | Hasil.';
+        $lines[] = '     2. KEGIATAN PENGAYAAN (MURID YANG TELAH MENCAPAI/MELEBIHI TUJUAN PEMBELAJARAN)';
+        $lines[] = '        - Identifikasi Murid: murid dengan daya tangkap cepat dan hasil belajar di atas capaian teman sekelas.';
+        $lines[] = '        - Bentuk Kegiatan: (a) proyek tambahan yang lebih menantang; (b) eksplorasi soal HOTS; (c) menjadi tutor sebaya; (d) literasi lanjutan dengan sumber bacaan lebih luas.';
+        $lines[] = '        - Waktu Pelaksanaan: menyatu dalam pembelajaran atau penugasan mandiri terstruktur.';
+        $lines[] = '        - Kriteria Keberhasilan: murid menghasilkan karya/analisis mendalam melebihi capaian standar minimum.';
+        $lines[] = '        - Tabel Program Pengayaan: No | Nama Murid | Bentuk Pengayaan | Target Capaian | Hasil.';
+        $lines[] = 'K. REFLEKSI PESERTA DIDIK DAN GURU (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
+        $lines[] = '     1. REFLEKSI PESERTA DIDIK';
+        $lines[] = '        - Tulis TABEL refleksi murid dengan kolom: No | Pernyataan Refleksi Bab Ini | Sudah Dapat | Masih Perlu Belajar Lagi.';
+        $lines[] = '        - Isi 5-7 butir pernyataan reflektif yang spesifik relevan dengan tujuan pembelajaran bab ini (contoh format: "Saya dapat menjelaskan ... dengan bahasa sendiri.").';
+        $lines[] = '        - Sertakan 3 pertanyaan refleksi terbuka: hal paling menarik yang dipelajari, bagian yang masih sulit, dan manfaat materi bagi kehidupan murid.';
+        $lines[] = '     2. REFLEKSI GURU';
+        $lines[] = '        - Pemetaan Kemampuan Murid: tulis TABEL No | Nama Murid | Belum Berkembang | Mulai Berkembang | Berkembang Sesuai Harapan | Sangat Berkembang untuk merencanakan pembelajaran berikutnya.';
+        $lines[] = '        - Refleksi Strategi Pembelajaran: tulis TABEL No | Pendekatan/Strategi Mengajar | Sudah Saya Lakukan | Sudah Dilakukan Tetapi Belum Efektif | Masih Perlu Ditingkatkan.';
+        $lines[] = '        - Sertakan 6-8 butir pernyataan evaluasi diri guru (kesiapan media/alat peraga, keterlibatan aktif murid, kejelasan instruksi, pengelolaan diferensiasi, pengelolaan waktu, dan penilaian).';
+        $lines[] = '        - Rencana Tindak Lanjut: uraikan perbaikan konkret yang akan dilakukan guru pada pembelajaran berikutnya.';
+        $lines[] = '';
+        $lines[] = 'PEDOMAN GAMBAR [GAMBAR: ...]: hanya cantumkan bila perlu; subjek murid madrasah berseragam; istilah ilmiah presisi untuk sains.';
+        $lines[] = 'PANJANG MINIMUM: dokumen bab ini WAJIB panjang dan rinci (minimal 150 baris teks). Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) masing-masing WAJIB minimal 10 baris dengan tabel lengkap — DILARANG meringkas menjadi 2-3 baris.';
+        $lines[] = 'Jawab HANYA JSON valid tanpa markdown:';
+        $lines[] = '{"judul":"Modul Ajar Bab ' . $no . ': ' . $judul_bab . '","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
+        $lines[] = 'Field "isi_dokumen": seluruh isi bab A-K versi teks utuh (tabel ditulis memakai pemisah " | "). WAJIB lengkap dari judul bab sampai refleksi guru.';
         return implode("\n", $lines);
     }
 }
@@ -1586,6 +1912,7 @@ if (!function_exists('ai_generate_perangkat')) {
                     ['role' => 'user', 'content' => $prompt],
                 ],
                 'temperature' => 0.7,
+                'max_tokens' => 16384,
                 'response_format' => ['type' => 'json_object'],
             ], ['Authorization: Bearer ' . $api_key]);
             if ($code < 200 || $code >= 300) {
@@ -1632,7 +1959,11 @@ if (!function_exists('ai_generate_perangkat')) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($try) . ':generateContent?key=' . urlencode($api_key);
             $payload = [
                 'contents' => [['parts' => [['text' => $prompt]]]],
-                'generationConfig' => ['temperature' => 0.7, 'responseMimeType' => 'application/json'],
+                'generationConfig' => [
+                    'temperature' => 0.7,
+                    'maxOutputTokens' => 16384,
+                    'responseMimeType' => 'application/json'
+                ],
             ];
             [$code, $body, $cerr] = ai_http_post_json($url, $payload);
             if ($code === 0) {

@@ -136,17 +136,17 @@ if ($aksi === 'generate') {
     $tahun_ajaran = trim((string)($_POST['tahun_ajaran'] ?? ''));
     [$mapel_nama, $kelas_nama] = ai_perangkat_nama_mapel_kelas($pdo, $id_mapel, $id_kelas);
     $topik = trim((string)($_POST['topik'] ?? ''));
-    $is_makro = in_array($jenis, ['CP/TP', 'ATP', 'Program Tahunan (Prota)', 'Program Semester (Promes)'], true)
-                || preg_match('/(CP|ATP|Prota|Promes|Program Tahunan|Program Semester)/i', $jenis);
+    $is_tanpa_topik = in_array($jenis, ['CP/TP', 'ATP', 'Modul Ajar', 'RPP', 'Program Tahunan (Prota)', 'Program Semester (Promes)'], true)
+                || preg_match('/(CP|ATP|Modul|RPP|Prota|Promes|Program Tahunan|Program Semester)/i', $jenis);
 
-    if (!$is_makro && $topik === '') {
+    if (!$is_tanpa_topik && $topik === '') {
         echo json_encode(['ok' => false, 'msg' => 'Topik / materi pokok wajib diisi.']);
         exit;
     }
     $sub_topik = trim((string)($_POST['sub_topik'] ?? ''));
     $instruksi = trim((string)($_POST['instruksi_tambahan'] ?? ''));
 
-    $prompt = ai_build_perangkat_prompt([
+    $in_base = [
         'kurikulum' => $kurikulum === 'KMA_1503_KBC' ? 'KMA' : 'MENDIKDASMEN',
         'jenis_perangkat' => $jenis,
         'mapel' => $mapel_nama,
@@ -157,13 +157,152 @@ if ($aksi === 'generate') {
         'sub_topik' => $sub_topik,
         'materi' => $materi,
         'instruksi_tambahan' => $instruksi,
-    ]);
+    ];
 
     $cfg = ai_guru_config($pdo, $guru_id);
-    if ($cfg['provider'] === 'openai') {
-        [$ok, $data] = ai_generate_perangkat('openai', $cfg['openai_key'], $cfg['openai_model'], $prompt, $cfg['openai_email'] ?? '');
-    } else {
-        [$ok, $data] = ai_generate_perangkat('gemini', $cfg['gemini_key'], $cfg['gemini_model'], $prompt, $cfg['gemini_email'] ?? '');
+    $call_ai = function (string $p) use ($cfg): array {
+        if ($cfg['provider'] === 'openai') {
+            return ai_generate_perangkat('openai', $cfg['openai_key'], $cfg['openai_model'], $p, $cfg['openai_email'] ?? '');
+        }
+        return ai_generate_perangkat('gemini', $cfg['gemini_key'], $cfg['gemini_model'], $p, $cfg['gemini_email'] ?? '');
+    };
+
+    $is_modul_rpp = ($jenis === 'Modul Ajar' || $jenis === 'RPP')
+        || (bool)preg_match('/Modul|RPP/i', $jenis);
+    // Mode chunked: Modul Ajar / RPP tanpa 1 topik spesifik -> 1 panggilan AI PER BAB.
+    // Tujuan: detail setiap bab konsisten penuh (bab akhir tidak mengecil/terpotong).
+    $use_chunked = $is_modul_rpp && $topik === '';
+
+    if ($use_chunked) {
+        @set_time_limit(0);
+        $scope_label = ai_chapter_scope_label($in_base);
+
+        // Tahap 1: daftar seluruh bab pada cakupan semester.
+        [$ok_l, $data_l] = $call_ai(ai_build_chapter_list_prompt($in_base));
+        if (!$ok_l || !is_array($data_l)) {
+            echo json_encode(['ok' => false, 'msg' => is_string($data_l) ? $data_l : 'Gagal mendata bab materi.']);
+            exit;
+        }
+        $chapters = is_array($data_l['chapters'] ?? null) ? $data_l['chapters'] : [];
+        $chapters = array_values(array_filter($chapters, function ($c) {
+            return is_array($c) && trim((string)($c['judul'] ?? '')) !== '';
+        }));
+        if (count($chapters) === 0) {
+            echo json_encode(['ok' => false, 'msg' => 'AI tidak mengembalikan daftar bab. Coba lagi.']);
+            exit;
+        }
+        if (count($chapters) > 16) {
+            $chapters = array_slice($chapters, 0, 16);
+        }
+        foreach ($chapters as $i => $c) {
+            if ((int)($c['no'] ?? 0) <= 0) $chapters[$i]['no'] = $i + 1;
+            if ((int)($c['jp'] ?? 0) <= 0) $chapters[$i]['jp'] = 12;
+            if ((int)($c['pertemuan'] ?? 0) <= 0) $chapters[$i]['pertemuan'] = 4;
+        }
+
+        // Header dokumen + tabel pemetaan bab.
+        $judul_full = $jenis . ' ' . $mapel_nama . ' ' . $kelas_nama . ' ' . $scope_label . ' (Lengkap Seluruh Bab)';
+        $header  = "MODUL AJAR KURIKULUM MERDEKA (DEEP LEARNING)\n";
+        $header .= "Nama Sekolah       : [Nama Sekolah / Madrasah]\n";
+        $header .= "Nama Penyusun      : [Nama Guru]\n";
+        $header .= "NIP                : ................................................\n";
+        $header .= 'Mata Pelajaran     : ' . $mapel_nama . "\n";
+        $header .= 'Fase / Kelas       : ' . $kelas_nama . "\n";
+        $header .= 'Semester           : ' . $scope_label . "\n";
+        $header .= 'Tahun Pelajaran    : ' . ($tahun_ajaran !== '' ? $tahun_ajaran : '2025/2026') . "\n\n";
+        $header .= "PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) BSKAP 046/2025:\n";
+        $header .= "No | Bab & Topik Materi | Alokasi Waktu | Elemen & Ringkasan CP\n";
+        $materi_list = [];
+        $cp_list = [];
+        foreach ($chapters as $c) {
+            $header .= (int)$c['no'] . ' | ' . trim((string)$c['judul']) . ' | '
+                . (int)$c['jp'] . ' JP (' . (int)$c['pertemuan'] . ' pertemuan) | '
+                . trim((string)($c['cp'] ?? '-')) . "\n";
+            $materi_list[] = 'Bab ' . (int)$c['no'] . ': ' . trim((string)$c['judul']);
+            if (trim((string)($c['cp'] ?? '')) !== '') $cp_list[] = 'Bab ' . (int)$c['no'] . ': ' . trim((string)$c['cp']);
+        }
+
+        // Tahap 2: tulis setiap bab secara lengkap (1 panggilan per bab, retry bila gagal/kurang rinci).
+        $chapter_docs = [];
+        $tp_list = [];
+        $doc_is_detailed = function (string $t): bool {
+            if (mb_strlen($t) < 5000) return false;
+            $has_rubrik = stripos($t, 'rubrik') !== false;
+            $has_remedial = stripos($t, 'remedial') !== false;
+            $has_refleksi_guru = stripos($t, 'refleksi guru') !== false;
+            $has_asesmen = stripos($t, 'asesmen') !== false;
+            return $has_rubrik && $has_remedial && $has_refleksi_guru && $has_asesmen;
+        };
+        $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi). Tulis ULANG bagian-bagian itu secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Jangan meringkas.";
+        foreach ($chapters as $c) {
+            $base_prompt = ai_build_single_chapter_prompt($in_base, $c, $scope_label);
+            $attempt = 0;
+            $ok_c = false;
+            $data_c = null;
+            while ($attempt < 3) {
+                $attempt++;
+                $p_ch = ($attempt === 1) ? $base_prompt : ($base_prompt . $reinforce);
+                [$ok_c, $data_c] = $call_ai($p_ch);
+                if ($ok_c && is_array($data_c) && $doc_is_detailed(trim((string)($data_c['isi_dokumen'] ?? '')))) {
+                    break;
+                }
+                if ($attempt < 3) sleep(2);
+            }
+            $no_c = (int)$c['no'];
+            if ($ok_c && is_array($data_c) && trim((string)($data_c['isi_dokumen'] ?? '')) !== '') {
+                $chapter_docs[] = trim((string)$data_c['isi_dokumen']);
+                if (trim((string)($data_c['tp'] ?? '')) !== '') $tp_list[] = 'Bab ' . $no_c . ': ' . trim((string)$data_c['tp']);
+            } else {
+                $chapter_docs[] = 'MODUL AJAR BAB ' . $no_c . ': ' . trim((string)$c['judul']) . "\n"
+                    . "(Bagian bab ini gagal dibuat otomatis. Silakan generate ulang khusus bab ini.)";
+            }
+        }
+
+        $signature = "\n====================================================================\n"
+            . "Mengetahui,                                 ........., ......................... 20..\n"
+            . "Kepala Sekolah                              Guru Mata Pelajaran\n"
+            . "( .......................................... )            ( .......................................... )\n"
+            . "NIP. ................................       NIP. ................................";
+
+        $isi = $header . "\n\n" . implode("\n\n", $chapter_docs) . "\n" . $signature;
+        $data = [
+            'judul' => $judul_full,
+            'cp' => implode("\n", $cp_list),
+            'tp' => implode("\n", $tp_list),
+            'materi' => implode("\n", $materi_list),
+            'tujuan_pembelajaran' => 'Tujuan pembelajaran dirinci per bab dan per pertemuan (lihat isi dokumen).',
+            'indikator' => 'Indikator ketercapaian dirinci per bab (lihat isi dokumen).',
+            'deskripsi' => $jenis . ' ' . $mapel_nama . ' ' . $kelas_nama . ' ' . $scope_label . ' memuat seluruh ' . count($chapters) . ' bab secara lengkap.',
+            'isi_dokumen' => $isi,
+        ];
+        echo json_encode([
+            'ok' => true,
+            'provider' => $cfg['provider'],
+            'jenis_perangkat' => $jenis,
+            'dokumen' => $data,
+        ]);
+        exit;
+    }
+
+    $prompt = ai_build_perangkat_prompt($in_base);
+    [$ok, $data] = $call_ai($prompt);
+    // Validasi khusus Modul/RPP: pastikan bagian Asesmen, Remedial, dan Refleksi benar-benar rinci.
+    if ($ok && is_array($data) && ($jenis === 'Modul Ajar' || $jenis === 'RPP' || preg_match('/Modul|RPP/i', $jenis))) {
+        $doc_check = function (string $t): bool {
+            return mb_strlen($t) >= 5000
+                && stripos($t, 'rubrik') !== false
+                && stripos($t, 'remedial') !== false
+                && stripos($t, 'refleksi guru') !== false
+                && stripos($t, 'asesmen') !== false;
+        };
+        if (!$doc_check(trim((string)($data['isi_dokumen'] ?? '')))) {
+            $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian asesmen, remedial/pengayaan, dan refleksi. Tulis ULANG secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Jangan meringkas.";
+            [$ok2, $data2] = $call_ai($prompt . $reinforce);
+            if ($ok2 && is_array($data2) && trim((string)($data2['isi_dokumen'] ?? '')) !== '') {
+                $ok = true;
+                $data = $data2;
+            }
+        }
     }
     if (!$ok) {
         echo json_encode(['ok' => false, 'msg' => is_string($data) ? $data : 'Gagal generate perangkat.']);
