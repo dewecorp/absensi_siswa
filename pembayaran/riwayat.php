@@ -28,7 +28,7 @@ include __DIR__ . '/../templates/pembayaran_header.php';
                     <tbody>
                         <?php
                         $no = 1;
-                        $query = mysqli_query($koneksi, "SELECT pembayaran.*, tb_siswa.nama, tb_kelas.nama_kelas, jenis_bayar.nama_pembayaran, pengguna.nama_lengkap FROM pembayaran 
+                        $query = mysqli_query($koneksi, "SELECT pembayaran.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama, tb_kelas.nama_kelas, jenis_bayar.nama_pembayaran, pengguna.nama_lengkap FROM pembayaran 
                             JOIN tb_siswa ON pembayaran.nisn = tb_siswa.nisn 
                             JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas
                             JOIN jenis_bayar ON pembayaran.id_jenis_bayar = jenis_bayar.id_jenis_bayar 

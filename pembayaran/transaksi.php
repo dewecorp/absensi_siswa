@@ -276,7 +276,7 @@ include __DIR__ . '/../templates/pembayaran_header.php';
 
 <?php
 // Fetch Data Siswa & Jenis Bayar for Modal
-$q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas ORDER BY tb_siswa.nama ASC");
+$q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas ORDER BY " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " ASC");
 $siswa_list = [];
 while ($s = mysqli_fetch_assoc($q_siswa)) {
     $siswa_list[] = $s;
@@ -805,7 +805,7 @@ if (isset($_GET['hapus_transaksi'])) {
                                                                 p.no_transaksi,
                                                                 MAX(p.id_pembayaran) as id_pembayaran,
                                                                 MAX(p.tgl_bayar) as tgl_bayar,
-                                                                MAX(s.nama) as nama_siswa,
+                                                                MAX(" . pembayaran_nama_siswa_sql($koneksi, 's') . ") as nama_siswa,
                                                                 MAX(k.nama_kelas) as nama_kelas,
                                                                 GROUP_CONCAT(DISTINCT jb.nama_pembayaran SEPARATOR '<br>') as nama_pembayaran,
                                                                 GROUP_CONCAT(DISTINCT p.bulan_bayar SEPARATOR '<br>') as bulan_bayar,

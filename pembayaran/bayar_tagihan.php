@@ -100,7 +100,7 @@ $tagihan = null;
 $id_kelas = isset($_GET['id_kelas']) ? trim((string)$_GET['id_kelas']) : '';
 
 if ($selected_nisn) {
-    $q_siswa = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$selected_nisn'");
+    $q_siswa = mysqli_query($koneksi, "SELECT s.*, " . pembayaran_nama_siswa_sql($koneksi, 's') . " AS nama, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$selected_nisn'");
     $selected_siswa = mysqli_fetch_assoc($q_siswa);
     if ($id_kelas === '' && $selected_siswa) {
         $id_kelas = (string)$selected_siswa['id_kelas'];
@@ -112,7 +112,7 @@ if ($selected_nisn) {
 $has_id_kelas = $id_kelas !== '';
 $q_siswa_list = null;
 if ($has_id_kelas) {
-    $q_siswa_list = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.id_kelas = '$id_kelas' ORDER BY s.nama ASC");
+    $q_siswa_list = mysqli_query($koneksi, "SELECT s.*, " . pembayaran_nama_siswa_sql($koneksi, 's') . " AS nama, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.id_kelas = '$id_kelas' ORDER BY " . pembayaran_nama_siswa_sql($koneksi, 's') . " ASC");
 }
 
 // Dapatkan daftar kelas untuk dropdown

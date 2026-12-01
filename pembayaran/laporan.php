@@ -91,7 +91,7 @@ if ($id_kelas !== '') {
             <?php
             $siswa_rows = [];
             $no = 1;
-            $q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE tb_siswa.id_kelas = '$id_kelas' ORDER BY nama ASC");
+            $q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE tb_siswa.id_kelas = '$id_kelas' ORDER BY " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " ASC");
             while ($d_siswa = mysqli_fetch_assoc($q_siswa)) {
                 $siswa_rows[] = [
                     'no' => $no++,

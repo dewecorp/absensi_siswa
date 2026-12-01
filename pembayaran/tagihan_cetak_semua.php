@@ -20,7 +20,7 @@ $nama_kelas = $d_kelas['nama_kelas'];
 $is_kelas_alumni = kelas_adalah_alumni($nama_kelas);
 
 // Get Data Siswa
-$q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
+$q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " ASC");
 
 // Get School Settings
 $q_setting = mysqli_query($koneksi, "SELECT * FROM pengaturan WHERE id_pengaturan = 1");

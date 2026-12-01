@@ -15,7 +15,7 @@ $nisn = $_GET['nisn'];
 $id_kelas = $_GET['id_kelas'];
 
 // Get Data Siswa
-$q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE tb_siswa.nisn = '$nisn'");
+$q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama, tb_kelas.nama_kelas FROM tb_siswa JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas WHERE tb_siswa.nisn = '$nisn'");
 $d_siswa = mysqli_fetch_assoc($q_siswa);
 $nama_kelas = $d_siswa['nama_kelas'];
 

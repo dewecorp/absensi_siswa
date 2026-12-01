@@ -6,7 +6,7 @@ if (!isset($_SESSION['login'])) {
     exit;
 }
 
-$query = mysqli_query($koneksi, "SELECT pembayaran.*, siswa.nama AS nama_siswa, kelas.nama_kelas, jenis_bayar.nama_pembayaran, jenis_bayar.tipe_bayar 
+$query = mysqli_query($koneksi, "SELECT pembayaran.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama_siswa, tb_kelas.nama_kelas, jenis_bayar.nama_pembayaran, jenis_bayar.tipe_bayar 
                                  FROM pembayaran 
                                  JOIN tb_siswa ON pembayaran.nisn = tb_siswa.nisn 
                                  JOIN tb_kelas ON tb_siswa.id_kelas = tb_kelas.id_kelas 

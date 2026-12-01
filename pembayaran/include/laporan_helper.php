@@ -20,6 +20,227 @@ function kelas_adalah_alumni($nama_kelas) {
 }
 
 /**
+ * Deteksi kolom tb_siswa dengan aman lintas instalasi.
+ *
+ * Skema asli SIMAD hanya punya `nama_siswa`. Kolom virtual `nama`, `nama_wali`,
+ * `tahun_masuk`, dan `tgl_lahir` dibuat oleh pembayaran/migrasi_db.php. Di hosting
+ * yang migrasinya belum dijalankan, query yang memakai `s.nama` gagal total
+ * sehingga seluruh daftar (ringkasan, tagihan, riwayat, transaksi, laporan)
+ * tampil kosong. Helper ini memilih kolom yang tersedia tanpa perlu ALTER TABLE.
+ */
+if (!function_exists('pembayaran_kolom_siswa_ada')) {
+    function pembayaran_kolom_siswa_ada($koneksi, $kolom) {
+        static $cache = [];
+        $key = is_object($koneksi)
+            ? (function_exists('spl_object_id') ? (string) spl_object_id($koneksi) : spl_object_hash($koneksi))
+            : (string) $koneksi;
+        $kolom = preg_replace('/[^a-z0-9_]/i', '', (string) $kolom);
+        if ($kolom === '') {
+            return false;
+        }
+        if (!isset($cache[$key])) {
+            $cache[$key] = [];
+        }
+        if (!array_key_exists($kolom, $cache[$key])) {
+            $ada = false;
+            $q = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE '$kolom'");
+            if ($q && mysqli_num_rows($q) > 0) {
+                $ada = true;
+            }
+            $cache[$key][$kolom] = $ada;
+        }
+        return $cache[$key][$kolom];
+    }
+}
+
+/**
+ * Ekspresi SQL nama siswa. Selalu menghasilkan kolom bernama `nama`.
+ * Contoh: pembayaran_nama_siswa_sql($koneksi, 's') => "s.nama" atau "s.nama_siswa".
+ */
+if (!function_exists('pembayaran_nama_siswa_sql')) {
+    function pembayaran_nama_siswa_sql($koneksi, $alias = 's') {
+        $alias = preg_replace('/[^a-z0-9_]/i', '', (string) $alias);
+        if ($alias === '') {
+            $alias = 's';
+        }
+        return $alias . '.' . (pembayaran_kolom_siswa_ada($koneksi, 'nama') ? 'nama' : 'nama_siswa');
+    }
+}
+
+/**
+ * Ambil nama siswa dari baris hasil query, mendukung `nama` maupun `nama_siswa`.
+ */
+if (!function_exists('pembayaran_nama_siswa_dari_baris')) {
+    function pembayaran_nama_siswa_dari_baris($row) {
+        if (!is_array($row)) {
+            return '';
+        }
+        return (string) ($row['nama'] ?? $row['nama_siswa'] ?? '');
+    }
+}
+
+/**
+ * Cache data pembayaran per koneksi.
+ *
+ * Halaman ringkasan/dashboard memanggil cek_tagihan_tunggakan() untuk setiap siswa.
+ * Tanpa cache, satu siswa menghasilkan puluhan query (jenis bayar, pembayaran,
+ * arsip, pengaturan) sehingga di hosting dengan batas waktu ketat halaman
+ * molor/freeze. Cache ini memuat semua data sekali per request.
+ */
+if (!function_exists('pembayaran_cache_ref')) {
+    function &pembayaran_cache_ref($koneksi) {
+        static $caches = [];
+        $key = is_object($koneksi)
+            ? (function_exists('spl_object_id') ? (string) spl_object_id($koneksi) : spl_object_hash($koneksi))
+            : (string) $koneksi;
+        if (!isset($caches[$key])) {
+            $caches[$key] = [
+                'loaded' => false,
+                'tahun_aktif' => '',
+                'tanggal_mulai' => '',
+                'jenis' => [],
+                'siswa' => [],
+                'bayar' => [],
+                'tahun_siswa' => [],
+            ];
+        }
+        return $caches[$key];
+    }
+}
+
+if (!function_exists('pembayaran_cache_load')) {
+    function pembayaran_cache_load($koneksi) {
+        $c = &pembayaran_cache_ref($koneksi);
+        if (!empty($c['loaded'])) {
+            return $c;
+        }
+        $c['loaded'] = true;
+
+        // Pastikan skema tambahan sudah ada sebelum query cache.
+        ensure_pengaturan_tanggal_mulai_column($koneksi);
+        ensure_pembayaran_tahun_ajaran_column($koneksi);
+        ensure_pembayaran_arsip_table($koneksi);
+        ensure_siswa_tanggal_masuk_column($koneksi);
+
+        // Pengaturan tahun ajaran aktif.
+        $q = mysqli_query($koneksi, "SELECT tahun_ajaran, tanggal_mulai_tahun_ajaran FROM pengaturan WHERE id_pengaturan = 1 LIMIT 1");
+        $row = $q ? mysqli_fetch_assoc($q) : null;
+        if ($row) {
+            $c['tahun_aktif'] = trim((string) ($row['tahun_ajaran'] ?? ''));
+            $c['tanggal_mulai'] = trim((string) ($row['tanggal_mulai_tahun_ajaran'] ?? ''));
+        }
+        if ($c['tahun_aktif'] === '') {
+            $year = (int) date('Y');
+            $month = (int) date('n');
+            $c['tahun_aktif'] = $month >= 7 ? $year . '/' . ($year + 1) : ($year - 1) . '/' . $year;
+        }
+        if ($c['tanggal_mulai'] === '') {
+            $c['tanggal_mulai'] = default_tanggal_mulai_tahun_ajaran($c['tahun_aktif']);
+        }
+
+        // Seluruh jenis bayar aktif.
+        $q = mysqli_query($koneksi, "SELECT * FROM jenis_bayar WHERE status = 'Aktif' ORDER BY tipe_bayar ASC");
+        if ($q) {
+            while ($jb = mysqli_fetch_assoc($q)) {
+                $c['jenis'][] = $jb;
+            }
+        }
+
+        // Seluruh siswa beserta kelasnya (kolom tanggal opsional agar tetap jalan
+        // di hosting yang tidak mengizinkan ALTER TABLE).
+        $has_tanggal = false;
+        $has_tahun_masuk = false;
+        $q_col = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE 'tanggal_masuk'");
+        if ($q_col && mysqli_num_rows($q_col) > 0) {
+            $has_tanggal = true;
+        }
+        $q_col = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE 'tahun_masuk'");
+        if ($q_col && mysqli_num_rows($q_col) > 0) {
+            $has_tahun_masuk = true;
+        }
+        $sel_tanggal = $has_tanggal ? 's.tanggal_masuk' : "'' AS tanggal_masuk";
+        $sel_tahun_masuk = $has_tahun_masuk ? 's.tahun_masuk' : "'' AS tahun_masuk";
+        $sel_nama = pembayaran_nama_siswa_sql($koneksi, 's');
+        $q = mysqli_query($koneksi, "
+            SELECT s.nisn, $sel_nama AS nama, s.id_kelas, k.nama_kelas, $sel_tanggal, $sel_tahun_masuk
+            FROM tb_siswa s
+            JOIN tb_kelas k ON s.id_kelas = k.id_kelas
+        ");
+        if ($q) {
+            while ($s = mysqli_fetch_assoc($q)) {
+                $c['siswa'][(string) $s['nisn']] = $s;
+            }
+        }
+
+        // Rekap pembayaran + arsip per (nisn, jenis, tahun) dalam SATU query.
+        $add_rekap = static function (array &$cache, array $r): void {
+            $nisn = (string) ($r['nisn'] ?? '');
+            $id_jenis = (string) ($r['id_jenis_bayar'] ?? '');
+            $tahun = trim((string) ($r['tahun_ajaran'] ?? ''));
+            if ($nisn === '' || $tahun === '') {
+                return;
+            }
+            $months_baru = normalisasi_bulan_bayar_list($r['bulan_bayar'] ?? '');
+            $total_baru = (int) ($r['total'] ?? 0);
+            if (isset($cache['bayar'][$nisn][$id_jenis][$tahun])) {
+                $lama = $cache['bayar'][$nisn][$id_jenis][$tahun];
+                $months_baru = array_values(array_unique(array_merge($lama['months'], $months_baru)));
+                $total_baru += (int) ($lama['total'] ?? 0);
+            }
+            $cache['bayar'][$nisn][$id_jenis][$tahun] = [
+                'months' => $months_baru,
+                'total' => $total_baru,
+            ];
+            $cache['tahun_siswa'][$nisn][$tahun] = true;
+        };
+
+        $sql_rekap = "
+            SELECT nisn, id_jenis_bayar, tahun_ajaran,
+                   GROUP_CONCAT(bulan_bayar SEPARATOR ',') AS bulan_bayar,
+                   COALESCE(SUM(jumlah_bayar), 0) AS total
+            FROM (
+                SELECT nisn, id_jenis_bayar, tahun_ajaran, bulan_bayar, jumlah_bayar FROM pembayaran
+                UNION ALL
+                SELECT nisn, id_jenis_bayar, tahun_ajaran, bulan_bayar, jumlah_bayar FROM pembayaran_arsip
+            ) t
+            WHERE tahun_ajaran IS NOT NULL AND tahun_ajaran <> ''
+            GROUP BY nisn, id_jenis_bayar, tahun_ajaran
+        ";
+        $q = mysqli_query($koneksi, $sql_rekap);
+        if ($q) {
+            while ($r = mysqli_fetch_assoc($q)) {
+                $add_rekap($c, $r);
+            }
+        } else {
+            // Fallback: query per tabel bila UNION/GROUP_CONCAT tidak didukung
+            // atau salah satu tabel punya skema berbeda.
+            foreach (['pembayaran', 'pembayaran_arsip'] as $tabel) {
+                $qt = mysqli_query($koneksi, "
+                    SELECT nisn, id_jenis_bayar, tahun_ajaran,
+                           GROUP_CONCAT(bulan_bayar SEPARATOR ',') AS bulan_bayar,
+                           COALESCE(SUM(jumlah_bayar), 0) AS total
+                    FROM $tabel
+                    WHERE tahun_ajaran IS NOT NULL AND tahun_ajaran <> ''
+                    GROUP BY nisn, id_jenis_bayar, tahun_ajaran
+                ");
+                if (!$qt) {
+                    continue;
+                }
+                while ($r = mysqli_fetch_assoc($qt)) {
+                    $add_rekap($c, $r);
+                }
+            }
+        }
+        foreach ($c['tahun_siswa'] as $nisn => $tahun_map) {
+            $c['tahun_siswa'][$nisn] = array_keys($tahun_map);
+        }
+
+        return $c;
+    }
+}
+
+
+/**
  * Cek apakah alumni masih memiliki tagihan/tunggakan yang belum dibayar.
  * Alumni tetap ditampilkan (dan tidak dihapus) sampai tagihannya dibayarkan.
  */
@@ -59,13 +280,14 @@ function hapus_siswa_alumni_jika_lunas($koneksi, $nisn, $tahun_ajaran_aktif = nu
 function daftar_siswa_alumni_lunas($koneksi, $tahun_ajaran_aktif = null, $limit = 200) {
     $tahun_ajaran_aktif = trim((string) ($tahun_ajaran_aktif ?? get_tahun_ajaran_aktif($koneksi)));
     $limit = max(1, (int) $limit);
+    $sel_nama = pembayaran_nama_siswa_sql($koneksi, 's');
     $q_alumni = mysqli_query(
         $koneksi,
-        "SELECT s.nisn, s.nama
+        "SELECT s.nisn, $sel_nama AS nama
          FROM tb_siswa s
          JOIN tb_kelas k ON s.id_kelas = k.id_kelas
          WHERE LOWER(k.nama_kelas) LIKE '%alumni%'
-         ORDER BY s.nama ASC
+         ORDER BY $sel_nama ASC
          LIMIT $limit"
     );
     if (!$q_alumni) {
@@ -144,12 +366,12 @@ function bulanan_map_pembayaran_per_bulan($koneksi, $nisn, $id_jenis_bayar, $tah
 }
 
 function get_tahun_ajaran_aktif($koneksi) {
-    $q = mysqli_query($koneksi, "SELECT tahun_ajaran FROM pengaturan WHERE id_pengaturan = 1 LIMIT 1");
-    if ($q && $row = mysqli_fetch_assoc($q)) {
-        $tahun_ajaran = trim((string) ($row['tahun_ajaran'] ?? ''));
-        if ($tahun_ajaran !== '') {
-            return $tahun_ajaran;
-        }
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
+    }
+    if (!empty($c['tahun_aktif'])) {
+        return $c['tahun_aktif'];
     }
 
     $year = (int) date('Y');
@@ -192,16 +414,13 @@ function ensure_pengaturan_tanggal_mulai_column($koneksi) {
 }
 
 function get_tanggal_mulai_tahun_ajaran_aktif($koneksi) {
-    ensure_pengaturan_tanggal_mulai_column($koneksi);
-    $q = mysqli_query($koneksi, "SELECT tahun_ajaran, tanggal_mulai_tahun_ajaran FROM pengaturan WHERE id_pengaturan = 1 LIMIT 1");
-    if ($q && $row = mysqli_fetch_assoc($q)) {
-        $tanggal = trim((string)($row['tanggal_mulai_tahun_ajaran'] ?? ''));
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
-            return $tanggal;
-        }
-        return default_tanggal_mulai_tahun_ajaran($row['tahun_ajaran'] ?? get_tahun_ajaran_aktif($koneksi));
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
     }
-
+    if (!empty($c['tanggal_mulai']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $c['tanggal_mulai'])) {
+        return $c['tanggal_mulai'];
+    }
     return default_tanggal_mulai_tahun_ajaran(get_tahun_ajaran_aktif($koneksi));
 }
 
@@ -340,79 +559,37 @@ function ensure_pembayaran_arsip_table($koneksi) {
 }
 
 function daftar_tahun_ajaran_pembayaran_tersimpan($koneksi, $nisn) {
-    ensure_pembayaran_tahun_ajaran_column($koneksi);
-    ensure_pembayaran_arsip_table($koneksi);
-
-    $nisn_esc = mysqli_real_escape_string($koneksi, (string) $nisn);
-    $tahun_list = [];
-    $queries = [
-        "SELECT DISTINCT tahun_ajaran FROM pembayaran WHERE nisn = '$nisn_esc' AND tahun_ajaran IS NOT NULL AND tahun_ajaran <> ''",
-        "SELECT DISTINCT tahun_ajaran FROM pembayaran_arsip WHERE nisn = '$nisn_esc' AND tahun_ajaran IS NOT NULL AND tahun_ajaran <> ''",
-    ];
-
-    foreach ($queries as $sql) {
-        $q = mysqli_query($koneksi, $sql);
-        if (!$q) {
-            continue;
-        }
-        while ($row = mysqli_fetch_assoc($q)) {
-            $tahun = trim((string) ($row['tahun_ajaran'] ?? ''));
-            if ($tahun !== '') {
-                $tahun_list[] = $tahun;
-            }
-        }
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
     }
 
-    return array_values(array_unique($tahun_list));
+    $nisn = (string) $nisn;
+    return isset($c['tahun_siswa'][$nisn]) ? array_values($c['tahun_siswa'][$nisn]) : [];
 }
 
 function ambil_bulan_bayar_tersimpan($koneksi, $nisn, $id_jenis_bayar, $tahun_ajaran) {
-    ensure_pembayaran_tahun_ajaran_column($koneksi);
-    ensure_pembayaran_arsip_table($koneksi);
-
-    $nisn_esc = mysqli_real_escape_string($koneksi, (string) $nisn);
-    $id_esc = mysqli_real_escape_string($koneksi, (string) $id_jenis_bayar);
-    $tahun_esc = mysqli_real_escape_string($koneksi, (string) $tahun_ajaran);
-    $paid_months = [];
-    $queries = [
-        "SELECT bulan_bayar FROM pembayaran WHERE nisn='$nisn_esc' AND id_jenis_bayar='$id_esc' AND tahun_ajaran='$tahun_esc'",
-        "SELECT bulan_bayar FROM pembayaran_arsip WHERE nisn='$nisn_esc' AND id_jenis_bayar='$id_esc' AND tahun_ajaran='$tahun_esc'",
-    ];
-
-    foreach ($queries as $sql) {
-        $q = mysqli_query($koneksi, $sql);
-        if (!$q) {
-            continue;
-        }
-        while ($row = mysqli_fetch_assoc($q)) {
-            $paid_months = array_merge($paid_months, normalisasi_bulan_bayar_list($row['bulan_bayar'] ?? ''));
-        }
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
     }
 
-    return array_values(array_unique($paid_months));
+    $nisn = (string) $nisn;
+    $id_jenis = (string) $id_jenis_bayar;
+    $tahun = trim((string) $tahun_ajaran);
+    return $c['bayar'][$nisn][$id_jenis][$tahun]['months'] ?? [];
 }
 
 function ambil_total_bayar_tersimpan($koneksi, $nisn, $id_jenis_bayar, $tahun_ajaran) {
-    ensure_pembayaran_tahun_ajaran_column($koneksi);
-    ensure_pembayaran_arsip_table($koneksi);
-
-    $nisn_esc = mysqli_real_escape_string($koneksi, (string) $nisn);
-    $id_esc = mysqli_real_escape_string($koneksi, (string) $id_jenis_bayar);
-    $tahun_esc = mysqli_real_escape_string($koneksi, (string) $tahun_ajaran);
-    $total = 0;
-    $queries = [
-        "SELECT COALESCE(SUM(jumlah_bayar), 0) AS total FROM pembayaran WHERE nisn='$nisn_esc' AND id_jenis_bayar='$id_esc' AND tahun_ajaran='$tahun_esc'",
-        "SELECT COALESCE(SUM(jumlah_bayar), 0) AS total FROM pembayaran_arsip WHERE nisn='$nisn_esc' AND id_jenis_bayar='$id_esc' AND tahun_ajaran='$tahun_esc'",
-    ];
-
-    foreach ($queries as $sql) {
-        $q = mysqli_query($koneksi, $sql);
-        if ($q && $row = mysqli_fetch_assoc($q)) {
-            $total += (int) ($row['total'] ?? 0);
-        }
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
     }
 
-    return $total;
+    $nisn = (string) $nisn;
+    $id_jenis = (string) $id_jenis_bayar;
+    $tahun = trim((string) $tahun_ajaran);
+    return (int) ($c['bayar'][$nisn][$id_jenis][$tahun]['total'] ?? 0);
 }
 
 function arsipkan_dan_hapus_transaksi_tahun_ajaran_lama($koneksi, $tahun_ajaran_aktif) {
@@ -546,9 +723,13 @@ function cek_tunggakan_tahun_ajaran_lama($koneksi, $nisn, $tahun_ajaran_aktif = 
     $hasil = [];
 
     // Siswa kelas 1 tidak punya tunggakan tahun lampau
-    $q_k = mysqli_query($koneksi, "SELECT k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '" . mysqli_real_escape_string($koneksi, $nisn) . "' LIMIT 1");
-    if ($q_k && ($r_k = mysqli_fetch_assoc($q_k))) {
-        $nm = trim($r_k['nama_kelas']);
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
+    }
+    $r_k = $c['siswa'][(string) $nisn] ?? null;
+    if ($r_k) {
+        $nm = trim((string) ($r_k['nama_kelas'] ?? ''));
         if ($nm === '1' || $nm === 'I') return false;
     }
 
@@ -615,7 +796,7 @@ function ensure_siswa_tanggal_masuk_column($koneksi) {
     $checked = true;
     $col = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE 'tanggal_masuk'");
     if (!$col || mysqli_num_rows($col) == 0) {
-        mysqli_query($koneksi, "ALTER TABLE tb_siswa ADD tanggal_masuk DATE NULL AFTER nama_wali");
+        mysqli_query($koneksi, "ALTER TABLE tb_siswa ADD tanggal_masuk DATE NULL AFTER nama_siswa");
     }
 
     $col_tm = mysqli_query($koneksi, "SHOW COLUMNS FROM tb_siswa LIKE 'tahun_masuk'");
@@ -625,14 +806,17 @@ function ensure_siswa_tanggal_masuk_column($koneksi) {
 }
 
 function get_bulan_masuk_siswa($koneksi, $nisn, $tahun_ajaran) {
-    $nisn_esc = mysqli_real_escape_string($koneksi, $nisn);
-    $q = mysqli_query($koneksi, "SELECT tahun_masuk, tanggal_masuk FROM tb_siswa WHERE nisn = '$nisn_esc' LIMIT 1");
-    if (!$q || !($row = mysqli_fetch_assoc($q))) return 0;
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
+    }
+    $row = $c['siswa'][(string) $nisn] ?? null;
+    if (!$row) return 0;
     if (!preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', $tahun_ajaran, $m)) return 0;
     $tahun_mulai = (int)$m[1];
 
     // Prioritaskan tanggal_masuk (data SIMAD) agar hitungan bulan tepat.
-    $tanggal_masuk = trim($row['tanggal_masuk'] ?? '');
+    $tanggal_masuk = trim((string) ($row['tanggal_masuk'] ?? ''));
     if ($tanggal_masuk !== '') {
         $masuk = DateTime::createFromFormat('Y-m-d', $tanggal_masuk);
         if ($masuk) {
@@ -645,7 +829,7 @@ function get_bulan_masuk_siswa($koneksi, $nisn, $tahun_ajaran) {
     }
 
     // Fallback: tahun_masuk (hanya tahun, tanpa bulan).
-    $tahun_masuk = trim($row['tahun_masuk'] ?? '');
+    $tahun_masuk = trim((string) ($row['tahun_masuk'] ?? ''));
     if ($tahun_masuk !== '' && ctype_digit($tahun_masuk)) {
         $tahun_masuk_int = (int)$tahun_masuk;
         $diff = ($tahun_masuk_int - $tahun_mulai) * 12;
@@ -673,8 +857,12 @@ function cek_tagihan_tunggakan($koneksi, $nisn, $tahun_ajaran = null) {
         return false;
     }
 
-    $q_siswa = mysqli_query($koneksi, "SELECT s.*, k.nama_kelas FROM tb_siswa s JOIN tb_kelas k ON s.id_kelas = k.id_kelas WHERE s.nisn = '$nisn'");
-    $d_siswa = mysqli_fetch_assoc($q_siswa);
+    $c = &pembayaran_cache_ref($koneksi);
+    if (empty($c['loaded'])) {
+        pembayaran_cache_load($koneksi);
+    }
+    $nisn = (string) $nisn;
+    $d_siswa = $c['siswa'][$nisn] ?? null;
     if (!$d_siswa) {
         return false;
     }
@@ -688,9 +876,7 @@ function cek_tagihan_tunggakan($koneksi, $nisn, $tahun_ajaran = null) {
     
     $tagihan_tunggakan = [];
     
-    $q_jenis = mysqli_query($koneksi, "SELECT * FROM jenis_bayar WHERE status = 'Aktif' ORDER BY tipe_bayar ASC");
-    
-    while ($jb = mysqli_fetch_assoc($q_jenis)) {
+    foreach ($c['jenis'] as $jb) {
         if (jenis_bayar_berlaku_untuk_kelas($jb['tagihan_kelas'] ?? '', $id_kelas_siswa, $nama_kelas_siswa)) {
             $is_fully_paid = false;
             $unpaid_details = [];

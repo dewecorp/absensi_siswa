@@ -73,7 +73,7 @@ if (isset($_GET['id_kelas'])) {
     }
     $tahun_ajaran_opsi = array_values(array_unique($tahun_ajaran_opsi));
 
-    $q_siswa = mysqli_query($koneksi, "SELECT * FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
+    $q_siswa = mysqli_query($koneksi, "SELECT tb_siswa.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " ASC");
 ?>
 
 <div class="card">

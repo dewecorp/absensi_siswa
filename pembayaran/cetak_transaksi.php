@@ -11,7 +11,7 @@ $no_transaksi = mysqli_real_escape_string($koneksi, $_GET['no_transaksi']);
 // Fetch Transaction Data
 $query = mysqli_query($koneksi, "SELECT 
                                     p.*,
-                                    s.nama as nama_siswa,
+                                    " . pembayaran_nama_siswa_sql($koneksi, 's') . " as nama_siswa,
                                     k.nama_kelas,
                                     jb.nama_pembayaran,
                                     jb.tipe_bayar

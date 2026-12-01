@@ -25,7 +25,7 @@ $nama_sekolah = $d_info['nama_sekolah'] ?? '';
 $tahun_ajaran_laporan = trim((string)($d_info['tahun_ajaran'] ?? get_tahun_ajaran_aktif($koneksi)));
 
 // Ambil semua siswa di kelas ini
-$q_siswa_all = mysqli_query($koneksi, "SELECT * FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY nama ASC");
+$q_siswa_all = mysqli_query($koneksi, "SELECT tb_siswa.*, " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " AS nama FROM tb_siswa WHERE id_kelas = '$id_kelas' ORDER BY " . pembayaran_nama_siswa_sql($koneksi, 'tb_siswa') . " ASC");
 
 // Data Tanggal
 $bulan_indo = [

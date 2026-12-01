@@ -76,7 +76,7 @@ if ($db_ok) {
 
         $stmt = $spp->prepare("
             SELECT p.no_transaksi, p.tgl_bayar, p.jumlah_bayar, p.tahun_ajaran,
-                   s.nama, k.nama_kelas, jb.nama_pembayaran
+                   s.nama_siswa AS nama, k.nama_kelas, jb.nama_pembayaran
             FROM pembayaran p
             LEFT JOIN tb_siswa s ON s.nisn = p.nisn
             LEFT JOIN tb_kelas k ON s.id_kelas = k.id_kelas

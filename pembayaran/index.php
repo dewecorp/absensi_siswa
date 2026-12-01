@@ -30,29 +30,40 @@ function dashboard_kelas_sort_key($nama_kelas) {
 }
 
 $tahun_ini = date('Y');
+@set_time_limit(0);
+@ini_set('max_execution_time', '0');
 $tahun_ajaran_aktif_dashboard = get_tahun_ajaran_aktif($koneksi);
 $tahun_ajaran_sebelumnya_dashboard = tahun_ajaran_sebelumnya($tahun_ajaran_aktif_dashboard);
 $tahun_ajaran_aktif_dashboard_esc = mysqli_real_escape_string($koneksi, $tahun_ajaran_aktif_dashboard);
 
 // 1. Hitung Jumlah Siswa aktif. Kelas Alumni hanya alat bantu tagihan, bukan siswa aktif.
+$jml_siswa = 0;
 $q_siswa = mysqli_query($koneksi, "
     SELECT COUNT(*) as total
     FROM tb_siswa s
     JOIN tb_kelas k ON s.id_kelas = k.id_kelas
     WHERE LOWER(k.nama_kelas) NOT LIKE '%alumni%'
 ");
-$d_siswa = mysqli_fetch_assoc($q_siswa);
-$jml_siswa = $d_siswa['total'];
+if ($q_siswa) {
+    $d_siswa = mysqli_fetch_assoc($q_siswa);
+    $jml_siswa = (int) ($d_siswa['total'] ?? 0);
+}
 
 // 2. Hitung Jumlah Jenis Bayar (Aktif)
+$jml_jenis = 0;
 $q_jenis = mysqli_query($koneksi, "SELECT COUNT(*) as total FROM jenis_bayar WHERE status = 'Aktif'");
-$d_jenis = mysqli_fetch_assoc($q_jenis);
-$jml_jenis = $d_jenis['total'];
+if ($q_jenis) {
+    $d_jenis = mysqli_fetch_assoc($q_jenis);
+    $jml_jenis = (int) ($d_jenis['total'] ?? 0);
+}
 
 // 3. Hitung Total Pembayaran tahun ajaran aktif
+$total_bayar = 0;
 $q_bayar = mysqli_query($koneksi, "SELECT SUM(jumlah_bayar) as total FROM pembayaran WHERE tahun_ajaran = '$tahun_ajaran_aktif_dashboard_esc'");
-$d_bayar = mysqli_fetch_assoc($q_bayar);
-$total_bayar = $d_bayar['total'] ?? 0;
+if ($q_bayar) {
+    $d_bayar = mysqli_fetch_assoc($q_bayar);
+    $total_bayar = (int) ($d_bayar['total'] ?? 0);
+}
 
 // 3b. Total bayar per jenis tahun ajaran aktif (dinamis, mengikuti jenis bayar aktif)
 $jenis_totals = [];
@@ -75,34 +86,39 @@ $q_jenis_total = mysqli_query($koneksi, "
         END,
         jb.nama_pembayaran ASC
 ");
-while ($row = mysqli_fetch_assoc($q_jenis_total)) {
-    $jenis_totals[] = $row;
+if ($q_jenis_total) {
+    while ($row = mysqli_fetch_assoc($q_jenis_total)) {
+        $jenis_totals[] = $row;
+    }
 }
 
 $total_tagihan_aktif = 0;
 $total_tunggakan = 0;
 $kelas_tunggakan = [];
 $q_kelas_dashboard = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM tb_kelas ORDER BY nama_kelas ASC");
-while ($kelas_dashboard = mysqli_fetch_assoc($q_kelas_dashboard)) {
-    $id_kelas_dashboard = (int) $kelas_dashboard['id_kelas'];
-    $kelas_tunggakan[$id_kelas_dashboard] = [
-        'id_kelas' => $id_kelas_dashboard,
-        'nama_kelas' => $kelas_dashboard['nama_kelas'],
-        'total_siswa' => 0,
-        'siswa_tunggakan' => 0,
-        'total_tagihan' => 0,
-        'total_tagihan_aktif' => 0,
-        'siswa' => [],
-    ];
+if ($q_kelas_dashboard) {
+    while ($kelas_dashboard = mysqli_fetch_assoc($q_kelas_dashboard)) {
+        $id_kelas_dashboard = (int) $kelas_dashboard['id_kelas'];
+        $kelas_tunggakan[$id_kelas_dashboard] = [
+            'id_kelas' => $id_kelas_dashboard,
+            'nama_kelas' => $kelas_dashboard['nama_kelas'],
+            'total_siswa' => 0,
+            'siswa_tunggakan' => 0,
+            'total_tagihan' => 0,
+            'total_tagihan_aktif' => 0,
+            'siswa' => [],
+        ];
+    }
 }
 
+$sel_nama_siswa_index = pembayaran_nama_siswa_sql($koneksi, 's');
 $q_siswa_tagihan = mysqli_query($koneksi, "
-    SELECT s.nisn, s.nama, k.id_kelas, k.nama_kelas
+    SELECT s.nisn, $sel_nama_siswa_index AS nama, k.id_kelas, k.nama_kelas
     FROM tb_siswa s
     JOIN tb_kelas k ON s.id_kelas = k.id_kelas
-    ORDER BY k.nama_kelas ASC, s.nama ASC
+    ORDER BY k.nama_kelas ASC, $sel_nama_siswa_index ASC
 ");
-while ($siswa_tagihan = mysqli_fetch_assoc($q_siswa_tagihan)) {
+while ($q_siswa_tagihan && ($siswa_tagihan = mysqli_fetch_assoc($q_siswa_tagihan))) {
     $id_kelas_dashboard = (int) $siswa_tagihan['id_kelas'];
     if (!isset($kelas_tunggakan[$id_kelas_dashboard])) {
         $kelas_tunggakan[$id_kelas_dashboard] = [
@@ -177,7 +193,7 @@ $chart_data = array_fill(0, 12, 0);
 $start_year = $tahun_ini . '-01-01';
 $next_year = ((int)$tahun_ini + 1) . '-01-01';
 $q_chart = mysqli_query($koneksi, "SELECT MONTH(tgl_bayar) AS bulan, COALESCE(SUM(jumlah_bayar), 0) AS total FROM pembayaran WHERE tgl_bayar >= '$start_year' AND tgl_bayar < '$next_year' GROUP BY MONTH(tgl_bayar)");
-while ($r = mysqli_fetch_assoc($q_chart)) {
+while ($q_chart && ($r = mysqli_fetch_assoc($q_chart))) {
     $idx = ((int)($r['bulan'] ?? 0)) - 1;
     if ($idx >= 0 && $idx < 12) {
         $chart_data[$idx] = $r['total'] ?? 0;

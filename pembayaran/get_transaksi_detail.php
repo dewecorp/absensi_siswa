@@ -7,7 +7,7 @@ if (isset($_POST['no_transaksi'])) {
     // Fetch Transaction Items
     $query = mysqli_query($koneksi, "SELECT 
                                         p.*,
-                                        s.nama as nama_siswa,
+                                        " . pembayaran_nama_siswa_sql($koneksi, 's') . " as nama_siswa,
                                         s.nisn,
                                         k.nama_kelas,
                                         jb.nama_pembayaran,
