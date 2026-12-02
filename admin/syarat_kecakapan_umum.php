@@ -2519,7 +2519,7 @@ require_once '../templates/sidebar.php';
 
 /* View Switch Button Group */
 .sku-view-switch .btn {
-    border-radius: 8px !important;
+    border-radius: 12px !important;
     padding: 6px 14px;
     font-weight: 700;
     letter-spacing: .2px;

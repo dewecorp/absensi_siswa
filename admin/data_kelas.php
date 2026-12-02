@@ -422,7 +422,7 @@ include '../templates/sidebar.php';
     align-items: center;
     gap: 6px;
     padding: 6px 14px;
-    border-radius: 999px;
+    border-radius: 12px;
     font-size: 12px;
     font-weight: 700;
     border: 0;

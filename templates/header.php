@@ -405,10 +405,10 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
         }
 
         /* Enforce white text across all solid/colored buttons in Stisla/SIMAD */
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link),
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link) *,
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link) i,
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link) span,
+        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light),
+        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light) *,
+        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light) i,
+        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light) span,
         .btn-primary,
         .btn-primary *,
         .btn-success,
@@ -426,8 +426,8 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
             color: #ffffff !important;
         }
 
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):hover,
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):hover *,
+        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light):hover,
+        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light):hover *,
         .btn-primary:hover,
         .btn-primary:hover *,
         .btn-success:hover,
@@ -1005,6 +1005,13 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
     ?>
     <script defer src="<?php echo htmlspecialchars(app_base_path() . '/assets/js/tabungan-app.js?v=' . $_tb_js_v, ENT_QUOTES, 'UTF-8'); ?>"></script>
     <?php endif; ?>
+
+    <!-- Gaya tombol global: satu sumber untuk semua halaman (dimuat paling akhir) -->
+    <?php
+    $_btn_css_path = __DIR__ . '/../assets/css/buttons-global.css';
+    $_btn_css_v = is_readable($_btn_css_path) ? (string) filemtime($_btn_css_path) : '1';
+    ?>
+    <link rel="stylesheet" href="../assets/css/buttons-global.css?v=<?php echo htmlspecialchars($_btn_css_v, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
 
         <body class="<?php echo (in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) || !empty($pembayaran_dashboard_home)) ? 'mobile-no-app-header' : 'mobile-has-app-header'; ?><?php echo !empty($gaji_module_page) ? ' gaji-app' : ''; ?><?php echo !empty($tabungan_module_page) ? ' tabungan-app' : ''; ?>">

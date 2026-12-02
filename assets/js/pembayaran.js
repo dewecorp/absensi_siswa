@@ -9,7 +9,14 @@
     // behind the backdrop. Move modals to <body> before Bootstrap opens them.
     jQuery(function ($) {
         var detachModal = function (modal) {
-            if (modal && modal.parentElement !== document.body) {
+            if (!modal) return;
+            // Modal dipindah keluar dari .main-content.pembayaran-app agar tidak
+            // terjebak stacking context. Tempel ulang class modul supaya style
+            // .pembayaran-app (tombol, form, label) tetap berlaku di <body>.
+            if (modal.classList && !modal.classList.contains('pembayaran-app')) {
+                modal.classList.add('pembayaran-app');
+            }
+            if (modal.parentElement !== document.body) {
                 document.body.appendChild(modal);
             }
         };

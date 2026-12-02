@@ -881,7 +881,7 @@ body,
     align-items: center;
     justify-content: center;
     gap: 7px;
-    border-radius: 999px;
+    border-radius: 12px;
     font-weight: 700;
     font-size: 13px;
     line-height: 1.2;

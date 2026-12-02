@@ -192,10 +192,10 @@ include '../templates/sidebar.php';
 
 /* Modern Rounded Styling */
 .btn:not(.opt-choice-btn) {
-    border-radius: 8px !important;
+    border-radius: 12px !important;
 }
 .btn-round, .btn-pill {
-    border-radius: 30px !important;
+    border-radius: 12px !important;
 }
 .card {
     border-radius: 12px !important;
@@ -212,7 +212,7 @@ include '../templates/sidebar.php';
 
 /* Device Mode Button Tabs */
 .device-mode-btn {
-    border-radius: 30px !important;
+    border-radius: 12px !important;
     font-weight: 700 !important;
     font-size: 0.88rem !important;
     padding: 7px 18px !important;
@@ -250,7 +250,7 @@ include '../templates/sidebar.php';
     gap: 8px;
 }
 .top-action-btns .btn {
-    border-radius: 30px !important;
+    border-radius: 12px !important;
     margin-right: 8px !important;
     margin-bottom: 6px !important;
     box-shadow: 0 2px 5px rgba(0,0,0,0.06);

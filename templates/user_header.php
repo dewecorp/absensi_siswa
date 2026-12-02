@@ -711,6 +711,13 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
             color: #fff !important;
         }
     </style>
+
+    <!-- Gaya tombol global: satu sumber untuk semua halaman (dimuat paling akhir) -->
+    <?php
+    $_btn_css_path_u = __DIR__ . '/../assets/css/buttons-global.css';
+    $_btn_css_v_u = is_readable($_btn_css_path_u) ? (string) filemtime($_btn_css_path_u) : '1';
+    ?>
+    <link rel="stylesheet" href="../assets/css/buttons-global.css?v=<?php echo htmlspecialchars($_btn_css_v_u, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
 
 <body class="<?php echo in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) ? 'mobile-no-app-header' : 'mobile-has-app-header'; ?><?php echo !empty($gaji_module_page) ? ' gaji-app' : ''; ?>">

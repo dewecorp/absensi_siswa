@@ -251,7 +251,7 @@ html.js .card-body:has(> .table-responsive > table#studentTable) > .table-respon
     }
     .att-student-actions .btn-group .btn,
     .att-student-actions.btn-group .btn {
-        border-radius: 10px !important;
+        border-radius: 12px !important;
         margin: 0 !important;
         font-size: 13px;
         font-weight: 600;
@@ -418,7 +418,7 @@ html.js .card-body:has(> .table-responsive > table#studentTable) > .table-respon
     }
 
     .att-export-row .btn-group .btn {
-        border-radius: 10px !important;
+        border-radius: 12px !important;
         margin: 0 !important;
         width: 100%;
         font-size: 13px;

@@ -96,22 +96,11 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    color: #fff !important;
-}
-
-.gaji-app .btn i {
-    color: #fff !important;
-}
-
-.gaji-app .btn:hover,
-.gaji-app .btn:focus,
-.gaji-app .btn:active {
-    color: #fff !important;
 }
 
 .gaji-app .card-header-action .btn,
 .gaji-app .btn-round {
-    border-radius: 30px !important;
+    border-radius: 12px !important;
 }
 
 .gaji-app .btn-sm {
@@ -240,7 +229,7 @@ body.modal-open .modal .modal-footer {
 
     .gaji-app .dataTables_wrapper .dt-buttons .dt-button {
         flex: 1 1 auto;
-        border-radius: 4px !important;
+        border-radius: 12px !important;
         margin: 0 !important;
         min-height: 34px;
         font-weight: 600;

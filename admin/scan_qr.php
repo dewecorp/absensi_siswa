@@ -81,7 +81,7 @@ include '../templates/sidebar.php';
                                 }
                                 .scan-app #start-scan,
                                 .scan-app #stop-scan {
-                                    border-radius: 14px !important;
+                                    border-radius: 12px !important;
                                     height: 52px;
                                     font-weight: 800;
                                 }

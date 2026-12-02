@@ -164,18 +164,18 @@ include __DIR__ . '/../templates/sidebar.php';
 <style>
 /* Modern Rounded Styling untuk Seluruh Modul Koreksi Soal */
 .btn {
-    border-radius: 8px !important;
+    border-radius: 12px !important;
 }
 .btn-round, .btn-pill {
-    border-radius: 30px !important;
+    border-radius: 12px !important;
 }
 .btn-group .btn:first-child {
-    border-top-left-radius: 8px !important;
-    border-bottom-left-radius: 8px !important;
+    border-top-left-radius: 999px !important;
+    border-bottom-left-radius: 999px !important;
 }
 .btn-group .btn:last-child {
-    border-top-right-radius: 8px !important;
-    border-bottom-right-radius: 8px !important;
+    border-top-right-radius: 999px !important;
+    border-bottom-right-radius: 999px !important;
 }
 .card {
     border-radius: 12px !important;

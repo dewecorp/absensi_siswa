@@ -595,14 +595,14 @@
   body.mobile-no-app-header .mapp-absen-card .mapp-att-hero-sub { font-size: 12px !important; }
   body.mobile-no-app-header .mapp-absen-card .mapp-att-hero.is-holiday .mapp-att-hero-title { font-size: 16px !important; }
   body.mobile-no-app-header .mapp-absen-card .mapp-att-hero.is-holiday .mapp-att-hero-sub { font-size: 13.5px !important; color: #7f1d1d !important; }
-  body.mobile-no-app-header .mapp-absen-card .mapp-att-btn { min-height: 66px !important; border-radius: 14px !important; }
+  body.mobile-no-app-header .mapp-absen-card .mapp-att-btn { min-height: 66px !important; border-radius: 12px !important; }
   body.mobile-no-app-header .mapp-absen-card .mapp-att-btn i { font-size: 21px !important; }
   body.mobile-no-app-header .mapp-absen-card .mapp-att-btn span { font-size: 11.5px !important; }
   body.mobile-no-app-header .mapp-absen-card label { font-size: 13px !important; }
   body.mobile-no-app-header .mapp-absen-card textarea { border-radius: 12px !important; font-size: 13px !important; }
   body.mobile-no-app-header .mapp-absen-card button[type="submit"].btn-block,
   body.mobile-no-app-header .mapp-absen-card .btn-lg.btn-block {
-    min-height: 46px !important; border-radius: 14px !important; font-size: 14px !important;
+    min-height: 46px !important; border-radius: 12px !important; font-size: 14px !important;
   }
   /* Jadwal: agenda list khas mobile */
   body.mobile-no-app-header .mapp-jadwal-card .mapp-day-banner { border-radius: 14px !important; }

@@ -817,7 +817,7 @@ select.form-control:not([size]):not([multiple]) {
 .card .card-header h4 + .card-header-action .btn,
 .card .card-header h4 + .card-header-form .btn {
   font-size: 12px;
-  border-radius: 30px !important;
+  border-radius: 12px !important;
   padding-left: 13px !important;
   padding-right: 13px !important;
 }
