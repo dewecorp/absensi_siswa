@@ -268,6 +268,27 @@ td[data-label="aksi"] .btn,
     border-radius: 12px !important;
 }
 
+/* ---------- Kontrol filter (search & dropdown) ----------
+   .app-search dan .app-select-btn berbentuk tombol/kotak filter. Disamakan
+   dengan tombol aplikasi: rounded 12px, tidak kotak. */
+.app-search,
+.app-select-btn {
+    border-radius: 12px !important;
+}
+
+.form-control,
+.custom-select {
+    border-radius: 12px !important;
+}
+
+/* Tombol toolbar halaman (mis. Surat Keterangan: Cetak Semua / Cetak PDF) */
+.suket-toolbar-actions .btn,
+.suket-toolbar .btn {
+    border-radius: 12px !important;
+    min-height: 38px !important;
+    padding: 8px 16px !important;
+}
+
 /* ---------- SweetAlert2 ----------
    Tombol Swal tidak memakai class .btn, jadi diatur terpisah agar
    bentuknya sama dengan tombol aplikasi (rounded 12px, tinggi normal). */

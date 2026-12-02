@@ -928,7 +928,7 @@ $suket_total = count($participants);
                     <button class="btn btn-info" onclick="printAllLetters()" id="btnPrintAll" <?= empty($participants) ? 'disabled' : '' ?>>
                         <i class="fas fa-print"></i><span>Cetak Semua</span>
                     </button>
-                    <button class="btn btn-primary" onclick="exportPDF()">
+                    <button class="btn btn-danger" onclick="exportPDF()">
                         <i class="fas fa-file-pdf"></i><span>Cetak PDF</span>
                     </button>
                 </div>

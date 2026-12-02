@@ -405,10 +405,6 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
         }
 
         /* Enforce white text across all solid/colored buttons in Stisla/SIMAD */
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light),
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light) *,
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light) i,
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light) span,
         .btn-primary,
         .btn-primary *,
         .btn-success,
@@ -421,13 +417,13 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
         .btn-info *,
         .btn-dark,
         .btn-dark *,
+        .btn-secondary,
+        .btn-secondary *,
         .dt-button,
         .dt-button * {
             color: #ffffff !important;
         }
 
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light):hover,
-        .btn:not(.btn-outline-primary):not(.btn-outline-secondary):not(.btn-outline-success):not(.btn-outline-danger):not(.btn-outline-warning):not(.btn-outline-info):not(.btn-outline-dark):not(.btn-outline-light):not(.btn-link):not(.btn-light):hover *,
         .btn-primary:hover,
         .btn-primary:hover *,
         .btn-success:hover,
@@ -440,6 +436,8 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
         .btn-info:hover *,
         .btn-dark:hover,
         .btn-dark:hover *,
+        .btn-secondary:hover,
+        .btn-secondary:hover *,
         .dt-button:hover,
         .dt-button:hover * {
             color: #ffffff !important;
