@@ -5,34 +5,75 @@ if(window.Dropzone) {
   Dropzone.autoDiscover = false;
 }
 
-// Basic confirm box
-$('[data-confirm]').each(function() {
-  var me = $(this),
-      me_data = me.data('confirm');
+// Confirm box (SweetAlert2, konsisten dengan alert konfirmasi lain)
+(function() {
+  function tampilkanKonfirmasi(el) {
+    var teks = el.getAttribute('data-confirm');
+    if (!teks) {
+      return true;
+    }
 
-  me_data = me_data.split("|");
-  me.fireModal({
-    title: me_data[0],
-    body: me_data[1],
-    buttons: [
-      {
-        text: me.data('confirm-text-yes') || 'Yes',
-        class: 'btn btn-danger btn-shadow',
-        handler: function() {
-          eval(me.data('confirm-yes'));
-        }
-      },
-      {
-        text: me.data('confirm-text-cancel') || 'Cancel',
-        class: 'btn btn-secondary',
-        handler: function(modal) {
-          $.destroyModal(modal);
-          eval(me.data('confirm-no'));
-        }
+    // Format lama: "Judul|Isi". Format baru: data-confirm-title terpisah.
+    var judul = el.getAttribute('data-confirm-title');
+    var isi = teks;
+    if (!judul && teks.indexOf('|') !== -1) {
+      var bagian = teks.split('|');
+      judul = bagian[0];
+      isi = bagian.slice(1).join('|');
+    }
+    judul = judul || 'Konfirmasi';
+
+    var tombol = el.getAttribute('data-confirm-button') || 'Ya, Lanjutkan';
+    var bahaya = el.getAttribute('data-confirm-danger') === '1';
+
+    if (!window.Swal) {
+      return window.confirm(judul + '\n\n' + isi);
+    }
+
+    Swal.fire({
+      icon: bahaya ? 'warning' : 'question',
+      title: judul,
+      text: isi,
+      showCancelButton: true,
+      confirmButtonText: tombol,
+      cancelButtonText: 'Batal',
+      confirmButtonColor: bahaya ? '#d33' : '#3085d6',
+      cancelButtonColor: '#6c757d',
+      reverseButtons: true
+    }).then(function(hasil) {
+      if (!hasil.isConfirmed) {
+        return;
       }
-    ]
-  })
-});
+      if (el.tagName === 'FORM') {
+        el.submit();
+      } else {
+        el.dataset.confirmed = '1';
+        el.click();
+      }
+    });
+    return false;
+  }
+
+  $(document).on('submit', 'form[data-confirm]', function(e) {
+    if (this.dataset.confirmed === '1') {
+      delete this.dataset.confirmed;
+      return;
+    }
+    if (!tampilkanKonfirmasi(this)) {
+      e.preventDefault();
+    }
+  });
+
+  $(document).on('click', 'a[data-confirm], button[data-confirm]', function(e) {
+    if (this.dataset.confirmed === '1') {
+      delete this.dataset.confirmed;
+      return;
+    }
+    if (!tampilkanKonfirmasi(this)) {
+      e.preventDefault();
+    }
+  });
+})();
 
 // Global
 $(function() {
