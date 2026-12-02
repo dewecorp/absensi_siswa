@@ -263,7 +263,7 @@ include __DIR__ . '/../templates/pembayaran_header.php';
         display: inline-flex !important;
         align-items: center !important;
         justify-content: center !important;
-        border-radius: 6px !important;
+        border-radius: 4px !important;
         line-height: 1 !important;
         flex-shrink: 0 !important;
     }

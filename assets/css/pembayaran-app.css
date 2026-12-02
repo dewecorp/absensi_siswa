@@ -112,47 +112,129 @@
     font-weight: 700;
 }
 
-/* ---------- Buttons ---------- */
+/* ---------- Tombol (gaya app: pil gradient, konsisten halaman admin baru) ---------- */
 .pembayaran-app .btn {
-    border-radius: 4px;
-    font-weight: 600;
-    padding: .5rem .9rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 7px;
+    border-radius: 999px;
+    border: 0;
+    font-weight: 700;
+    font-size: 13px;
+    line-height: 1.2;
+    padding: 8px 16px;
     color: #fff !important;
-}
-
-.pembayaran-app .btn * {
-    color: #fff !important;
+    text-decoration: none;
+    transition: transform .12s ease, box-shadow .15s ease, background .15s ease;
 }
 
 .pembayaran-app .btn i {
-    font-size: .85em;
-    color: #fff !important;
-}
-
-.pembayaran-app .btn span {
-    color: #fff !important;
-}
-
-.pembayaran-app .btn:hover,
-.pembayaran-app .btn:hover *,
-.pembayaran-app .btn:focus,
-.pembayaran-app .btn:focus *,
-.pembayaran-app .btn:active,
-.pembayaran-app .btn:active * {
-    color: #fff !important;
-}
-
-.pembayaran-app .btn-sm {
-    border-radius: 3px;
-    padding: .35rem .7rem;
+    font-size: .9em;
+    color: inherit !important;
 }
 
 .pembayaran-app .btn:active {
-    transform: scale(.98);
+    transform: scale(.96);
+}
+
+.pembayaran-app .btn-sm {
+    padding: 6px 14px;
+    font-size: 12px;
+    gap: 5px;
+}
+
+.pembayaran-app .btn-primary {
+    background: linear-gradient(135deg, #6777ef 0%, #3abaf4 100%);
+    box-shadow: 0 4px 12px rgba(103, 119, 239, .28);
+}
+
+.pembayaran-app .btn-primary:hover,
+.pembayaran-app .btn-primary:focus {
+    background: linear-gradient(135deg, #5566e8 0%, #2fa9e6 100%);
+    box-shadow: 0 6px 16px rgba(103, 119, 239, .38);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+.pembayaran-app .btn-success {
+    background: linear-gradient(135deg, #47c363 0%, #2ecc71 100%);
+    box-shadow: 0 4px 12px rgba(71, 195, 99, .28);
+}
+
+.pembayaran-app .btn-success:hover,
+.pembayaran-app .btn-success:focus {
+    background: linear-gradient(135deg, #3cb85a 0%, #27bd68 100%);
+    box-shadow: 0 6px 16px rgba(71, 195, 99, .38);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+.pembayaran-app .btn-danger {
+    background: linear-gradient(135deg, #fc544b 0%, #e53935 100%);
+    box-shadow: 0 4px 12px rgba(252, 84, 75, .28);
+}
+
+.pembayaran-app .btn-danger:hover,
+.pembayaran-app .btn-danger:focus {
+    background: linear-gradient(135deg, #ef4b42 0%, #d32f2f 100%);
+    box-shadow: 0 6px 16px rgba(252, 84, 75, .38);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+.pembayaran-app .btn-warning {
+    background: linear-gradient(135deg, #ffa426 0%, #f39c12 100%);
+    box-shadow: 0 4px 12px rgba(255, 164, 38, .28);
+}
+
+.pembayaran-app .btn-warning:hover,
+.pembayaran-app .btn-warning:focus {
+    background: linear-gradient(135deg, #f79c1a 0%, #e08e0b 100%);
+    box-shadow: 0 6px 16px rgba(255, 164, 38, .38);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+.pembayaran-app .btn-info {
+    background: linear-gradient(135deg, #3abaf4 0%, #0ea5e9 100%);
+    box-shadow: 0 4px 12px rgba(58, 186, 244, .28);
+}
+
+.pembayaran-app .btn-info:hover,
+.pembayaran-app .btn-info:focus {
+    background: linear-gradient(135deg, #2fafe9 0%, #0b95d6 100%);
+    box-shadow: 0 6px 16px rgba(58, 186, 244, .38);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+.pembayaran-app .btn-secondary {
+    background: linear-gradient(135deg, #94a3b8 0%, #64748b 100%);
+    box-shadow: 0 4px 12px rgba(100, 116, 139, .24);
+}
+
+.pembayaran-app .btn-secondary:hover,
+.pembayaran-app .btn-secondary:focus {
+    background: linear-gradient(135deg, #8292a8 0%, #55657a 100%);
+    box-shadow: 0 6px 16px rgba(100, 116, 139, .34);
+    transform: translateY(-1px);
+    color: #fff !important;
+}
+
+.pembayaran-app .btn-outline-primary {
+    background: #ffffff;
+    color: #6777ef !important;
+    border: 1.5px solid #dbe4f0;
+    box-shadow: 0 2px 6px rgba(20, 30, 70, .04);
+}
+
+.pembayaran-app .btn-outline-primary:hover,
+.pembayaran-app .btn-outline-primary:focus {
+    background: #f4f6f9;
+    border-color: #6777ef;
+    color: #6777ef !important;
+    transform: translateY(-1px);
 }
 
 /* ---------- Action chips (mobile app style) ---------- */

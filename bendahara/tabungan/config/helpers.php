@@ -658,21 +658,37 @@ if (!function_exists('tabungan_reset_semua')) {
      */
     function tabungan_reset_semua(PDO $pdo): array
     {
+        // Hapus data di dalam transaksi. ALTER TABLE sengaja di luar transaksi
+        // karena DDL memicu implicit commit di MySQL sehingga commit()/rollBack()
+        // berikutnya melempar "There is no active transaction" padahal data
+        // sudah terhapus.
         try {
             $pdo->beginTransaction();
             $pdo->exec("DELETE FROM tb_tabungan_riwayat");
             $pdo->exec("DELETE FROM tb_tabungan");
-            $pdo->exec("ALTER TABLE tb_tabungan AUTO_INCREMENT = 1");
-            $pdo->exec("ALTER TABLE tb_tabungan_riwayat AUTO_INCREMENT = 1");
             $pdo->commit();
-            return ['ok' => true, 'message' => 'Seluruh data tabungan siswa berhasil dihapus.'];
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
-                $pdo->rollBack();
+                try {
+                    $pdo->rollBack();
+                } catch (Throwable $eRollback) {
+                    // Abaikan: transaksi mungkin sudah berakhir karena implicit commit.
+                }
             }
             error_log('Tabungan: gagal reset data - ' . $e->getMessage());
             return ['ok' => false, 'message' => 'Gagal menghapus data tabungan: ' . $e->getMessage()];
         }
+
+        // Reset AUTO_INCREMENT bersifat opsional; kalau gagal, data tetap sudah
+        // terhapus sehingga operasi utama dianggap berhasil.
+        try {
+            $pdo->exec("ALTER TABLE tb_tabungan AUTO_INCREMENT = 1");
+            $pdo->exec("ALTER TABLE tb_tabungan_riwayat AUTO_INCREMENT = 1");
+        } catch (Throwable $e) {
+            error_log('Tabungan: gagal reset AUTO_INCREMENT - ' . $e->getMessage());
+        }
+
+        return ['ok' => true, 'message' => 'Seluruh data tabungan siswa berhasil dihapus.'];
     }
 }
 
