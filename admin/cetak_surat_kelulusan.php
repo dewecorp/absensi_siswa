@@ -39,7 +39,7 @@ function renderCetakSuratNotice(string $title, string $text, string $icon, strin
             .swal2-popup { border-radius: 18px !important; box-shadow: 0 18px 45px rgba(20, 30, 70, .16) !important; }
             .swal2-title { font-size: 20px !important; }
             .swal2-html-container { font-size: 14px !important; line-height: 1.6 !important; color: #475569 !important; }
-            .swal2-confirm, .swal2-cancel { border-radius: 10px !important; }
+            .swal2-confirm, .swal2-cancel { border-radius: 12px !important; }
         </style>
     </head>
     <body>

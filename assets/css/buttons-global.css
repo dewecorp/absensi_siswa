@@ -267,3 +267,28 @@ td[data-label="aksi"] .btn,
 .btn-group-toggle .btn {
     border-radius: 12px !important;
 }
+
+/* ---------- SweetAlert2 ----------
+   Tombol Swal tidak memakai class .btn, jadi diatur terpisah agar
+   bentuknya sama dengan tombol aplikasi (rounded 12px, tinggi normal). */
+.swal2-popup .swal2-styled,
+.swal2-styled {
+    border-radius: 12px !important;
+    min-height: 38px !important;
+    padding: 8px 20px !important;
+    font-weight: 700 !important;
+    font-size: 13px !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, .16) !important;
+    transition: transform .12s ease, box-shadow .15s ease, background .15s ease;
+}
+
+.swal2-popup .swal2-styled:hover,
+.swal2-styled:hover {
+    transform: translateY(-1px);
+}
+
+.swal2-popup .swal2-styled:focus,
+.swal2-styled:focus {
+    box-shadow: 0 0 0 3px rgba(103, 119, 239, .25) !important;
+}
+
