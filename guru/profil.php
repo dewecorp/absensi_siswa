@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/ai_helper.php';
@@ -189,6 +189,36 @@ include '../templates/user_header.php';
 .profile-card .card-body {
     font-size: 12pt;
 }
+/* Konektor modern */
+.connector-card { border: 0; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 32px rgba(15,23,42,.08); }
+.connector-card-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; background: linear-gradient(135deg,#eef6ff 0%,#f5f3ff 100%); border-bottom: 1px solid #e6edf8; }
+.connector-head-left { display: flex; align-items: center; gap: 12px; }
+.connector-icon { width: 46px; height: 46px; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg,#3b82f6,#6366f1); color: #fff; font-size: 18px; box-shadow: 0 8px 18px rgba(59,130,246,.32); }
+.connector-title { margin: 0; font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: -.01em; }
+.connector-subtitle { font-size: 12px; color: #64748b; }
+.connector-badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; background: #e0f2fe; color: #0369a1; }
+.connector-body-note { font-size: 13px; color: #64748b; margin-bottom: 16px; }
+.connector-provider-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+.connector-provider-row .custom-control { padding: 10px 16px 10px 2.25rem; margin: 0; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; transition: all .18s ease; }
+.connector-provider-row .custom-control:hover { border-color: #93c5fd; box-shadow: 0 6px 16px rgba(59,130,246,.12); }
+.connector-provider-row .custom-control.active { border-color: #3b82f6; background: #eff6ff; box-shadow: 0 8px 18px rgba(59,130,246,.16); }
+.connector-provider-row .custom-control-label { cursor: pointer; }
+.connector-panel { border-radius: 16px; border: 1px solid #e2e8f0; padding: 18px; }
+.connector-panel.is-gemini { border-color: #bbf7d0; background: linear-gradient(180deg,#f0fdf4 0%,#f7fefb 100%); }
+.connector-panel.is-openai { border-color: #bfdbfe; background: linear-gradient(180deg,#eff6ff 0%,#f8fbff 100%); }
+.connector-panel-title { font-size: 13px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+.connector-key-wrap { position: relative; }
+.connector-key-wrap .form-control { border-radius: 10px; padding-right: 42px; height: auto; padding-top: 10px; padding-bottom: 10px; }
+.connector-key-wrap .key-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #64748b; padding: 4px 6px; line-height: 1; cursor: pointer; z-index: 4; transition: .18s; }
+.connector-key-wrap .key-toggle:hover { color: #2563eb; }
+.connector-key-wrap .key-toggle:focus { outline: none; color: #2563eb; }
+.connector-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.connector-actions .btn { border-radius: 11px; font-weight: 700; padding: 10px 18px; }
+.connector-actions .btn-primary { background: linear-gradient(135deg,#3b82f6,#4f46e5); border: 0; box-shadow: 0 8px 18px rgba(59,130,246,.28); }
+.connector-actions .btn-outline-info { border-color: #38bdf8; color: #0284c7; }
+.connector-actions .btn-outline-info:hover { background: #38bdf8; color: #fff; }
+.connector-mobile .profile-section-header { background: linear-gradient(135deg,#eef6ff,#f5f3ff); border-radius: 16px 16px 0 0; }
+.key-toggle i { pointer-events: none; }
 </style>
 
 <div class="main-content">
@@ -297,37 +327,43 @@ include '../templates/user_header.php';
             <div class="row">
                 <div class="col-12">
                     <?php $ai_cfg = ai_guru_config($pdo, (int)$teacher['id_guru']); ?>
-                    <div class="card shadow-sm">
-                        <div class="card-header">
-                            <h4><i class="fas fa-robot mr-2"></i>Konektor (Akun Guru)</h4>
-                            <div class="card-header-action">
-                                <span class="badge badge-info"><?= htmlspecialchars($ai_cfg['provider'] === 'openai' ? 'ChatGPT' : 'Gemini') ?></span>
+                    <div class="card connector-card">
+                        <div class="connector-card-header">
+                            <div class="connector-head-left">
+                                <span class="connector-icon"><i class="fas fa-plug"></i></span>
+                                <div>
+                                    <h4 class="connector-title">Konektor</h4>
+                                    <div class="connector-subtitle">Akun Guru &middot; penyedia pembuatan soal otomatis</div>
+                                </div>
                             </div>
+                            <span class="connector-badge"><i class="fas fa-circle" style="font-size:7px;"></i> <?= htmlspecialchars($ai_cfg['provider'] === 'openai' ? 'ChatGPT' : 'Gemini') ?></span>
                         </div>
-                        <div class="card-body">
-                            <p class="text-muted small">Setiap guru cukup <strong>memilih salah satu penyedia</strong> (tidak wajib mengisi keduanya).</p>
+                        <div class="card-body" style="padding:22px;">
+                            <p class="connector-body-note">Pilih <strong>salah satu penyedia</strong> yang ingin dipakai. Tidak wajib mengisi keduanya.</p>
                             <form method="POST" action="">
                                 <div class="row">
                                     <div class="col-md-12 mb-3">
                                         <label class="font-weight-bold d-block">Pilih Penyedia yang Ingin Digunakan:</label>
-                                        <div class="custom-control custom-radio custom-control-inline mr-4">
-                                            <input type="radio" id="prov_gemini" name="ai_provider" value="gemini" class="custom-control-input" <?= $ai_cfg['provider'] === 'gemini' ? 'checked' : '' ?>>
-                                            <label class="custom-control-label font-weight-bold text-success" for="prov_gemini">
-                                                <i class="fas fa-check-circle mr-1"></i> Google Gemini <span class="badge badge-success ml-1">Rekomendasi</span>
-                                            </label>
-                                        </div>
-                                        <div class="custom-control custom-radio custom-control-inline">
-                                            <input type="radio" id="prov_openai" name="ai_provider" value="openai" class="custom-control-input" <?= $ai_cfg['provider'] === 'openai' ? 'checked' : '' ?>>
-                                            <label class="custom-control-label font-weight-bold text-primary" for="prov_openai">
-                                                <i class="fas fa-robot mr-1"></i> ChatGPT (OpenAI)
-                                            </label>
+                                        <div class="connector-provider-row">
+                                            <div class="custom-control custom-radio custom-control-inline mr-4">
+                                                <input type="radio" id="prov_gemini" name="ai_provider" value="gemini" class="custom-control-input" <?= $ai_cfg['provider'] === 'gemini' ? 'checked' : '' ?>>
+                                                <label class="custom-control-label font-weight-bold text-success" for="prov_gemini">
+                                                    <i class="fas fa-check-circle mr-1"></i> Google Gemini <span class="badge badge-success ml-1">Rekomendasi</span>
+                                                </label>
+                                            </div>
+                                            <div class="custom-control custom-radio custom-control-inline">
+                                                <input type="radio" id="prov_openai" name="ai_provider" value="openai" class="custom-control-input" <?= $ai_cfg['provider'] === 'openai' ? 'checked' : '' ?>>
+                                                <label class="custom-control-label font-weight-bold text-primary" for="prov_openai">
+                                                    <i class="fas fa-robot mr-1"></i> ChatGPT (OpenAI)
+                                                </label>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Form Gemini -->
-                                <div class="p-3 mb-3 rounded border border-success bg-light" id="wrap_gemini" style="<?= $ai_cfg['provider'] === 'openai' ? 'display:none;' : '' ?>">
-                                    <h6 class="font-weight-bold text-success mb-2"><i class="fas fa-check-circle mr-1"></i> Pengaturan Google Gemini</h6>
+                                <div class="connector-panel is-gemini mb-3" id="wrap_gemini" style="<?= $ai_cfg['provider'] === 'openai' ? 'display:none;' : '' ?>">
+                                    <h6 class="connector-panel-title text-success"><i class="fas fa-check-circle"></i> Pengaturan Google Gemini</h6>
 
                                     <?php if (!empty($ai_cfg['is_system_key'])): ?>
                                         <div class="alert alert-success small mb-3">
@@ -339,15 +375,18 @@ include '../templates/user_header.php';
                                     <div class="row">
                                         <div class="col-md-12 form-group">
                                             <label class="small font-weight-bold mb-1">Gemini API Key: <span class="text-danger">*</span></label>
-                                            <input type="password" name="ai_gemini_key" class="form-control" value="<?= htmlspecialchars($ai_cfg['gemini_key_pribadi'] ?? '') ?>" placeholder="AIzaSy..." autocomplete="new-password">
+                                            <div class="connector-key-wrap">
+    <input type="password" name="ai_gemini_key" class="form-control" value="<?= htmlspecialchars($ai_cfg['gemini_key_pribadi'] ?? '') ?>" placeholder="AIzaSy..." autocomplete="new-password">
+    <button type="button" class="key-toggle" aria-label="Tampilkan API key" title="Tampilkan / sembunyikan"><i class="fas fa-eye"></i></button>
+</div>
                                             <small class="text-muted d-block mt-1">Belum punya API key? Buat gratis di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><i class="fas fa-external-link-alt fa-xs mr-1"></i>Buat API Key &raquo;</a></small>
                                         </div>
                                     </div>
                                 </div>
 
                                 <!-- Form ChatGPT OpenAI -->
-                                <div class="p-3 mb-3 rounded border border-primary bg-light" id="wrap_openai" style="<?= $ai_cfg['provider'] === 'gemini' ? 'display:none;' : '' ?>">
-                                    <h6 class="font-weight-bold text-primary mb-2"><i class="fas fa-robot mr-1"></i> Pengaturan ChatGPT (OpenAI)</h6>
+                                <div class="connector-panel is-openai mb-3" id="wrap_openai" style="<?= $ai_cfg['provider'] === 'gemini' ? 'display:none;' : '' ?>">
+                                    <h6 class="connector-panel-title text-primary"><i class="fas fa-robot"></i> Pengaturan ChatGPT (OpenAI)</h6>
                                     <div class="row">
                                         <div class="col-md-6 form-group">
                                             <label class="small font-weight-bold mb-1">Email Akun ChatGPT:</label>
@@ -356,13 +395,16 @@ include '../templates/user_header.php';
                                         </div>
                                         <div class="col-md-6 form-group">
                                             <label class="small font-weight-bold mb-1">OpenAI API Key: <span class="text-danger">*</span></label>
-                                            <input type="password" name="ai_openai_key" class="form-control" value="<?= htmlspecialchars($ai_cfg['openai_key']) ?>" placeholder="sk-...">
+                                            <div class="connector-key-wrap">
+    <input type="password" name="ai_openai_key" class="form-control" value="<?= htmlspecialchars($ai_cfg['openai_key']) ?>" placeholder="sk-..." autocomplete="new-password">
+    <button type="button" class="key-toggle" aria-label="Tampilkan API key" title="Tampilkan / sembunyikan"><i class="fas fa-eye"></i></button>
+</div>
                                             <small class="text-muted d-block mt-1">Lihat di <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com &raquo;</a></small>
                                         </div>
                                     </div>
                                 </div>
 
-                                <div class="d-flex" style="gap:8px;">
+                                <div class="connector-actions">
                                     <button type="submit" name="simpan_konektor_ai" class="btn btn-primary"><i class="fas fa-save mr-1"></i>Simpan Konektor</button>
                                     <button type="submit" name="tes_konektor_ai" class="btn btn-outline-info"><i class="fas fa-plug mr-1"></i>Tes Koneksi</button>
                                 </div>
@@ -496,18 +538,18 @@ include '../templates/user_header.php';
                     </div>
 
                     <!-- Konektor Collapsible Card -->
-                    <div class="profile-section-card">
+                    <div class="profile-section-card connector-mobile">
                         <div class="profile-section-header" style="cursor:pointer;" onclick="$('#collapseAiMobile').slideToggle(200);">
                             <span class="profile-section-title">
-                                <i class="fas fa-robot text-info"></i> Konektor
+                                <i class="fas fa-plug text-info"></i> Konektor
                             </span>
                             <span class="badge badge-info"><?= htmlspecialchars($ai_cfg['provider'] === 'openai' ? 'ChatGPT' : 'Gemini') ?> <i class="fas fa-chevron-down ml-1"></i></span>
                         </div>
                         <div id="collapseAiMobile" style="display:none; padding:16px;">
                             <form method="POST" action="">
                                 <div class="form-group mb-2">
-                                    <label class="small font-weight-bold">penyedia:</label>
-                                    <div class="d-flex" style="gap:10px;">
+                                    <label class="small font-weight-bold">Penyedia:</label>
+                                    <div class="connector-provider-row">
                                         <div class="custom-control custom-radio">
                                             <input type="radio" id="prov_gemini_m" name="ai_provider" value="gemini" class="custom-control-input" <?= $ai_cfg['provider'] === 'gemini' ? 'checked' : '' ?> onchange="$('input[name=ai_provider][value=gemini]').prop('checked', true).trigger('change');">
                                             <label class="custom-control-label small font-weight-bold text-success" for="prov_gemini_m">Gemini</label>
@@ -518,9 +560,21 @@ include '../templates/user_header.php';
                                         </div>
                                     </div>
                                 </div>
-                                <div class="form-group mb-3">
-                                    <label class="small font-weight-bold">API Key:</label>
-                                    <input type="password" name="ai_gemini_key" class="form-control form-control-sm" value="<?= htmlspecialchars($ai_cfg['gemini_key_pribadi'] ?? '') ?>" placeholder="Kunci API...">
+                                <div class="form-group mb-3" id="wrap_gemini_m" style="<?= $ai_cfg['provider'] === 'openai' ? 'display:none;' : '' ?>">
+                                    <label class="small font-weight-bold">Gemini API Key:</label>
+                                    <div class="connector-key-wrap">
+    <input type="password" name="ai_gemini_key" class="form-control form-control-sm" value="<?= htmlspecialchars($ai_cfg['gemini_key_pribadi'] ?? '') ?>" placeholder="Kunci API..." autocomplete="new-password">
+    <button type="button" class="key-toggle" aria-label="Tampilkan API key" title="Tampilkan / sembunyikan"><i class="fas fa-eye"></i></button>
+</div>
+                                </div>
+                                <div class="form-group mb-3" id="wrap_openai_m" style="<?= $ai_cfg['provider'] === 'gemini' ? 'display:none;' : '' ?>">
+                                    <label class="small font-weight-bold">Email Akun ChatGPT:</label>
+                                    <input type="email" name="ai_openai_email" class="form-control form-control-sm mb-2" value="<?= htmlspecialchars($ai_cfg['openai_email']) ?>" placeholder="nama@email.com">
+                                    <label class="small font-weight-bold">OpenAI API Key:</label>
+                                    <div class="connector-key-wrap">
+    <input type="password" name="ai_openai_key" class="form-control form-control-sm" value="<?= htmlspecialchars($ai_cfg['openai_key']) ?>" placeholder="sk-..." autocomplete="new-password">
+    <button type="button" class="key-toggle" aria-label="Tampilkan API key" title="Tampilkan / sembunyikan"><i class="fas fa-eye"></i></button>
+</div>
                                 </div>
                                 <div class="d-flex" style="gap:6px;">
                                     <button type="submit" name="simpan_konektor_ai" class="btn btn-primary btn-sm flex-fill font-weight-bold">
@@ -666,15 +720,21 @@ $(document).ready(function() {
 
     function toggleAiProvider() {
         var p = $('input[name=\"ai_provider\"]:checked').val() || 'gemini';
-        if (p === 'openai') {
-            $('#wrap_openai').slideDown(200);
-            $('#wrap_gemini').slideUp(200);
-        } else {
-            $('#wrap_gemini').slideDown(200);
-            $('#wrap_openai').slideUp(200);
-        }
+        $('#wrap_openai, #wrap_openai_m').toggle(p === 'openai');
+        $('#wrap_gemini, #wrap_gemini_m').toggle(p !== 'openai');
+        $('.connector-provider-row .custom-control').removeClass('active');
+        $('.connector-provider-row input[name=\"ai_provider\"]:checked').closest('.custom-control').addClass('active');
     }
     $(document).on('change', 'input[name=\"ai_provider\"]', toggleAiProvider);
+    toggleAiProvider();
+    $(document).on('click', '.key-toggle', function() {
+        var btn = $(this);
+        var input = btn.closest('.connector-key-wrap, .input-group, .connector-key-group').find('input').first();
+        var show = input.attr('type') === 'password';
+        input.attr('type', show ? 'text' : 'password');
+        btn.find('i').toggleClass('fa-eye', !show).toggleClass('fa-eye-slash', show);
+        btn.attr('aria-label', show ? 'Sembunyikan API key' : 'Tampilkan API key');
+    });
     $('#foto_profil_input').on('change', function() {
         if (this.files && this.files[0]) {
             var formData = new FormData();
