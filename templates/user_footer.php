@@ -595,14 +595,8 @@ if (!isset($school_profile)) {
     </script>
 
     <!-- Page Navigation Preloader: hanya login & pindah laman, bukan reload -->
-    <?php $preloader_logo = !empty($favicon_logo) ? $favicon_logo : 'logo.png'; ?>
-    <div id="pagePreloader" hidden style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(255,255,255,.88);backdrop-filter:blur(2px);">
-        <div class="page-loader">
-            <img src="../assets/img/<?php echo htmlspecialchars($preloader_logo, ENT_QUOTES, 'UTF-8'); ?>?v=<?php echo htmlspecialchars($favicon_version ?? '1', ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="page-loader-logo">
-            <span class="page-loader-ring"></span>
-        </div>
-        <div class="page-loader-text">Memuat halaman...</div>
-    </div>
+    <!-- CSS loader ditaruh sebelum markup agar logo tidak sempat tampil besar
+         di kiri-atas sebelum stylesheet ter-parse (anti-FOUC). -->
     <style>
     .page-loader {
         position: absolute;
@@ -647,6 +641,14 @@ if (!isset($school_profile)) {
         .page-loader-text { font-size: .88rem; }
     }
     </style>
+    <?php $preloader_logo = !empty($favicon_logo) ? $favicon_logo : 'logo.png'; ?>
+    <div id="pagePreloader" hidden style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(255,255,255,.88);backdrop-filter:blur(2px);">
+        <div class="page-loader">
+            <img src="../assets/img/<?php echo htmlspecialchars($preloader_logo, ENT_QUOTES, 'UTF-8'); ?>?v=<?php echo htmlspecialchars($favicon_version ?? '1', ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="page-loader-logo" width="86" height="86">
+            <span class="page-loader-ring"></span>
+        </div>
+        <div class="page-loader-text">Memuat halaman...</div>
+    </div>
     <script>
     (function() {
         var overlay = document.getElementById('pagePreloader');

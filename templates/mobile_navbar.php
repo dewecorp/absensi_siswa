@@ -84,7 +84,7 @@ $__nav_label = $__nav_count > 99 ? '99+' : (string)$__nav_count;
     <div class="mapp-brand">
         <div class="mapp-logo">
             <?php if ($__nav_logo !== ''): ?>
-                <img src="../assets/img/<?php echo htmlspecialchars($__nav_logo, ENT_QUOTES, 'UTF-8'); ?>" alt="Logo">
+                <img src="../assets/img/<?php echo htmlspecialchars($__nav_logo, ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" width="42" height="42">
             <?php else: ?>
                 S
             <?php endif; ?>

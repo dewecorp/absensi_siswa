@@ -765,6 +765,23 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
 </head>
 
 <body class="login-body">
+    <!-- CSS loader dipindah ke atas markup agar logo preloader tidak sempat
+         tampil besar di kiri-atas sebelum stylesheet ter-parse (anti-FOUC). -->
+    <style>
+    .page-loader{position:absolute;top:50%;left:50%;transform:translate(-50%,-58%);animation:loaderPop .55s ease;}
+    .page-loader-logo{display:block;width:86px;height:86px;object-fit:contain;}
+    .page-loader-ring{position:absolute;top:-10px;left:-10px;width:calc(100% + 20px);height:calc(100% + 20px);border-radius:50%;border:5px solid rgba(47,110,240,.15);border-top-color:#2f6ef0;animation:pageRingSpin .8s linear infinite;}
+    .page-loader-text{position:absolute;top:calc(100% + 26px);left:50%;transform:translateX(-50%);text-align:center;font-size:.95rem;font-weight:600;color:#475569;white-space:nowrap;}
+    .page-loader-brand{position:absolute;top:calc(100% + 48px);left:50%;transform:translateX(-50%);font-size:.75rem;font-weight:700;letter-spacing:.3px;color:#2f6ef0;white-space:nowrap;}
+    .page-loader-bar{position:absolute;top:calc(100% + 70px);left:50%;transform:translateX(-50%);width:160px;height:4px;border-radius:999px;background:rgba(47,110,240,.15);overflow:hidden;}
+    .page-loader-bar span{display:block;height:100%;width:0;border-radius:999px;background:#2f6ef0;animation:loadFill .8s ease forwards;}
+    @keyframes loadFill{0%{width:0}100%{width:100%;}}
+    @keyframes loaderPop{from{opacity:0;transform:translate(-50%,-54%) scale(.94);}to{opacity:1;transform:translate(-50%,-58%) scale(1);}}
+    @keyframes pageRingSpin{to{transform:rotate(360deg);}}
+    @media (max-width:575.98px){.page-loader-logo{width:68px;height:68px;}.page-loader-ring{top:-8px;left:-8px;width:calc(100% + 16px);height:calc(100% + 16px);border-width:4px;}.page-loader-text{font-size:.88rem;}.page-loader-bar{width:130px;}}
+    #pagePreloader{transition:opacity .6s ease,visibility .6s;}
+    #pagePreloader.hide{opacity:0;visibility:hidden;pointer-events:none;}
+    </style>
     <!-- Flash Screen khusus Mobile saat aplikasi pertama dibuka -->
     <?php if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST'): ?>
     <div id="mobileSplashScreen" class="mobile-splash-screen">
@@ -814,7 +831,7 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
     <?php if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST'): ?>
     <div id="pagePreloader" hidden style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:100000;background:#fff;">
         <div class="page-loader">
-            <img src="assets/img/<?php echo htmlspecialchars($school_profile['logo'] ?: 'logo.png', ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="page-loader-logo">
+            <img src="assets/img/<?php echo htmlspecialchars($school_profile['logo'] ?: 'logo.png', ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="page-loader-logo" width="86" height="86">
             <span class="page-loader-ring"></span>
         </div>
         <div class="page-loader-text">Memuat aplikasi...</div>
@@ -870,21 +887,6 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
     })();
     </script>
     <?php endif; ?>
-    <style>
-    .page-loader{position:absolute;top:50%;left:50%;transform:translate(-50%,-58%);animation:loaderPop .55s ease;}
-    .page-loader-logo{display:block;width:86px;height:86px;object-fit:contain;}
-    .page-loader-ring{position:absolute;top:-10px;left:-10px;width:calc(100% + 20px);height:calc(100% + 20px);border-radius:50%;border:5px solid rgba(47,110,240,.15);border-top-color:#2f6ef0;animation:pageRingSpin .8s linear infinite;}
-    .page-loader-text{position:absolute;top:calc(100% + 26px);left:50%;transform:translateX(-50%);text-align:center;font-size:.95rem;font-weight:600;color:#475569;white-space:nowrap;}
-    .page-loader-brand{position:absolute;top:calc(100% + 48px);left:50%;transform:translateX(-50%);font-size:.75rem;font-weight:700;letter-spacing:.3px;color:#2f6ef0;white-space:nowrap;}
-    .page-loader-bar{position:absolute;top:calc(100% + 70px);left:50%;transform:translateX(-50%);width:160px;height:4px;border-radius:999px;background:rgba(47,110,240,.15);overflow:hidden;}
-    .page-loader-bar span{display:block;height:100%;width:0;border-radius:999px;background:#2f6ef0;animation:loadFill .8s ease forwards;}
-    @keyframes loadFill{0%{width:0}100%{width:100%;}}
-    @keyframes loaderPop{from{opacity:0;transform:translate(-50%,-54%) scale(.94);}to{opacity:1;transform:translate(-50%,-58%) scale(1);}}
-    @keyframes pageRingSpin{to{transform:rotate(360deg);}}
-    @media (max-width:575.98px){.page-loader-logo{width:68px;height:68px;}.page-loader-ring{top:-8px;left:-8px;width:calc(100% + 16px);height:calc(100% + 16px);border-width:4px;}.page-loader-text{font-size:.88rem;}.page-loader-bar{width:130px;}}
-    #pagePreloader{transition:opacity .6s ease,visibility .6s;}
-    #pagePreloader.hide{opacity:0;visibility:hidden;pointer-events:none;}
-    </style>
     <div id="app">
         <section class="section d-flex align-items-center justify-content-center">
                 <div class="col-12 col-sm-8 col-md-6 col-lg-4">
@@ -942,7 +944,7 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
     <!-- Overlay loading saat memproses login: gaya sama dengan pagePreloader -->
     <div id="loginLoading" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;z-index:99999;background:rgba(255,255,255,.88);backdrop-filter:blur(2px);">
         <div class="page-loader">
-            <img src="assets/img/<?php echo htmlspecialchars($school_profile['logo'] ?: 'logo.png', ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="page-loader-logo">
+            <img src="assets/img/<?php echo htmlspecialchars($school_profile['logo'] ?: 'logo.png', ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="page-loader-logo" width="86" height="86">
             <span class="page-loader-ring"></span>
         </div>
         <div class="page-loader-text">Memproses login...</div>
