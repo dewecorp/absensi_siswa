@@ -146,6 +146,59 @@ if ($aksi === 'generate') {
     $sub_topik = trim((string)($_POST['sub_topik'] ?? ''));
     $instruksi = trim((string)($_POST['instruksi_tambahan'] ?? ''));
 
+    // Identitas resmi: nama guru yang login + profil madrasah (bukan data dummy).
+    $guru_nama = '';
+    $guru_nip = '';
+    try {
+        $st_guru = $pdo->prepare("SELECT nama_guru, nuptk FROM tb_guru WHERE id_guru = ? LIMIT 1");
+        $st_guru->execute([$guru_id]);
+        $row_guru = $st_guru->fetch(PDO::FETCH_ASSOC) ?: [];
+        $guru_nama = trim((string)($row_guru['nama_guru'] ?? ''));
+        $guru_nip = trim((string)($row_guru['nuptk'] ?? ''));
+    } catch (Throwable $e) {
+        $guru_nama = '';
+    }
+    if ($guru_nama === '') {
+        $guru_nama = trim((string)($_SESSION['nama_guru'] ?? $_SESSION['nama'] ?? $_SESSION['username'] ?? ''));
+    }
+    if ($guru_nama === '') {
+        $guru_nama = 'Guru Mata Pelajaran';
+    }
+
+    $profil_sekolah = getSchoolProfile($pdo);
+    $madrasah_nama = trim((string)($profil_sekolah['nama_madrasah'] ?? ''));
+    if ($madrasah_nama === '') {
+        $madrasah_nama = 'Madrasah';
+    }
+    $madrasah_alamat = trim((string)($profil_sekolah['alamat'] ?? ''));
+    $kepala_nama = trim((string)($profil_sekolah['nama_kepala'] ?? ''));
+    if ($kepala_nama === '') {
+        $kepala_nama = trim((string)($profil_sekolah['kepala_madrasah'] ?? ''));
+    }
+    $nip_kepala = trim((string)($profil_sekolah['nip_kepala'] ?? ''));
+    if ($nip_kepala === '-') {
+        $nip_kepala = '';
+    }
+    $tempat_pengesahan = trim((string)($profil_sekolah['tempat_jadwal'] ?? ''));
+    if ($tempat_pengesahan === '') {
+        $tempat_pengesahan = $madrasah_nama;
+    }
+
+    $identitas_resmi = [
+        'guru' => $guru_nama,
+        'nip_guru' => $guru_nip,
+        'kepala_madrasah' => $kepala_nama,
+        'nip_kepala' => $nip_kepala,
+        'madrasah' => $madrasah_nama,
+        'tempat' => $tempat_pengesahan,
+        'tanggal' => ai_tanggal_indonesia(),
+        'mapel' => $mapel_nama,
+        'kelas' => $kelas_nama,
+        'fase' => ai_fase_from_kelas($kelas_nama),
+        'semester' => $semester,
+        'tahun_ajaran' => $tahun_ajaran,
+    ];
+
     $in_base = [
         'kurikulum' => $kurikulum === 'KMA_1503_KBC' ? 'KMA' : 'MENDIKDASMEN',
         'jenis_perangkat' => $jenis,
@@ -157,7 +210,26 @@ if ($aksi === 'generate') {
         'sub_topik' => $sub_topik,
         'materi' => $materi,
         'instruksi_tambahan' => $instruksi,
+        'guru' => $guru_nama,
+        'nip_guru' => $guru_nip,
+        'madrasah' => $madrasah_nama,
+        'alamat_madrasah' => $madrasah_alamat,
+        'kepala_madrasah' => $kepala_nama,
+        'nip_kepala' => $nip_kepala,
+        'tempat_pengesahan' => $tempat_pengesahan,
+        'tanggal_pengesahan' => ai_tanggal_indonesia(),
     ];
+
+    // Jaring pengaman bila AI tetap menulis placeholder identitas.
+    $fix_identity = function (string $t) use ($guru_nama, $guru_nip, $madrasah_nama, $kepala_nama): string {
+        $nip = $guru_nip !== '' ? $guru_nip : '................................................';
+        $kep = $kepala_nama !== '' ? $kepala_nama : '..........................................';
+        return str_replace(
+            ['[Nama Sekolah / Madrasah]', '[Nama Sekolah]', '[Nama Madrasah]', '[Nama Guru]', '[Nama Penyusun]', '[Nama Kepala Madrasah]', '[Nama Kepala Sekolah]'],
+            [$madrasah_nama, $madrasah_nama, $madrasah_nama, $guru_nama, $guru_nama, $kep, $kep],
+            $t
+        );
+    };
 
     $cfg = ai_guru_config($pdo, $guru_id);
     $call_ai = function (string $p) use ($cfg): array {
@@ -204,9 +276,9 @@ if ($aksi === 'generate') {
         $judul_full = $jenis . ' ' . $mapel_nama . ' ' . $kelas_nama . ' ' . $scope_label . ' (Lengkap Seluruh Bab)';
         $label_jenis = (stripos($jenis, 'rpp') !== false) ? 'RPP (RENCANA PELAKSANAAN PEMBELAJARAN)' : 'MODUL AJAR';
         $header  = $label_jenis . " KURIKULUM MERDEKA (DEEP LEARNING)\n";
-        $header .= "Nama Sekolah       : [Nama Sekolah / Madrasah]\n";
-        $header .= "Nama Penyusun      : [Nama Guru]\n";
-        $header .= "NIP                : ................................................\n";
+        $header .= 'Nama Sekolah       : ' . $madrasah_nama . "\n";
+        $header .= 'Nama Penyusun      : ' . $guru_nama . "\n";
+        $header .= 'NIP/NUPTK          : ' . ($guru_nip !== '' ? $guru_nip : '................................................') . "\n";
         $header .= 'Mata Pelajaran     : ' . $mapel_nama . "\n";
         $header .= 'Fase / Kelas       : ' . $kelas_nama . "\n";
         $header .= 'Semester           : ' . $scope_label . "\n";
@@ -251,7 +323,7 @@ if ($aksi === 'generate') {
             }
             $no_c = (int)$c['no'];
             if ($ok_c && is_array($data_c) && trim((string)($data_c['isi_dokumen'] ?? '')) !== '') {
-                $chapter_docs[] = trim((string)$data_c['isi_dokumen']);
+                $chapter_docs[] = trim($fix_identity(ai_remove_signature_block(ai_normalize_escaped_text((string)$data_c['isi_dokumen']))));
                 if (trim((string)($data_c['tp'] ?? '')) !== '') $tp_list[] = 'Bab ' . $no_c . ': ' . trim((string)$data_c['tp']);
             } else {
                 $chapter_docs[] = $label_jenis . ' BAB ' . $no_c . ': ' . trim((string)$c['judul']) . "\n"
@@ -259,13 +331,9 @@ if ($aksi === 'generate') {
             }
         }
 
-        $signature = "\n====================================================================\n"
-            . "Mengetahui,                                 ........., ......................... 20..\n"
-            . "Kepala Sekolah                              Guru Mata Pelajaran\n"
-            . "( .......................................... )            ( .......................................... )\n"
-            . "NIP. ................................       NIP. ................................";
+        $signature = ai_signature_canonical_text($identitas_resmi);
 
-        $isi = $header . "\n\n" . implode("\n\n", $chapter_docs) . "\n" . $signature;
+        $isi = $fix_identity($header . "\n\n" . implode("\n\n", $chapter_docs) . "\n\n" . $signature);
         $data = [
             'judul' => $judul_full,
             'cp' => implode("\n", $cp_list),
@@ -308,6 +376,20 @@ if ($aksi === 'generate') {
     if (!$ok) {
         echo json_encode(['ok' => false, 'msg' => is_string($data) ? $data : 'Gagal generate perangkat.']);
         exit;
+    }
+    if (is_array($data)) {
+        foreach (['judul', 'cp', 'tp', 'materi', 'tujuan_pembelajaran', 'indikator', 'deskripsi', 'isi_dokumen'] as $f) {
+            if (isset($data[$f]) && is_string($data[$f])) {
+                $data[$f] = $fix_identity($data[$f]);
+            }
+        }
+        if (isset($data['isi_dokumen']) && is_string($data['isi_dokumen']) && $data['isi_dokumen'] !== '') {
+            $data['isi_dokumen'] = ai_rewrite_signature_block($data['isi_dokumen'], $identitas_resmi);
+            if (($jenis === 'Modul Ajar' || $jenis === 'RPP' || preg_match('/Modul|RPP/i', $jenis))
+                && stripos($data['isi_dokumen'], 'Mengetahui') === false) {
+                $data['isi_dokumen'] = rtrim($data['isi_dokumen']) . "\n\n" . ai_signature_canonical_text($identitas_resmi);
+            }
+        }
     }
     echo json_encode([
         'ok' => true,
@@ -464,6 +546,38 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
             'tahun_ajaran' => trim((string)($payload['tahun_ajaran'] ?? '')),
             'topik' => trim((string)($payload['topik'] ?? '')),
         ];
+
+        $profil_paket = getSchoolProfile($pdo);
+        $guru_paket = trim((string)($_SESSION['nama_guru'] ?? $_SESSION['nama'] ?? $_SESSION['username'] ?? ''));
+        $nip_guru_paket = '';
+        try {
+            $st_gp = $pdo->prepare("SELECT nama_guru, nuptk FROM tb_guru WHERE id_guru = ? LIMIT 1");
+            $st_gp->execute([$guru_id]);
+            $row_gp = $st_gp->fetch(PDO::FETCH_ASSOC) ?: [];
+            if (trim((string)($row_gp['nama_guru'] ?? '')) !== '') {
+                $guru_paket = trim((string)$row_gp['nama_guru']);
+            }
+            $nip_guru_paket = trim((string)($row_gp['nuptk'] ?? ''));
+        } catch (Throwable $e) {
+        }
+        $kepala_paket = trim((string)($profil_paket['nama_kepala'] ?? ''));
+        if ($kepala_paket === '') {
+            $kepala_paket = trim((string)($profil_paket['kepala_madrasah'] ?? ''));
+        }
+        $identity_paket = [
+            'guru' => $guru_paket,
+            'nip_guru' => $nip_guru_paket,
+            'kepala_madrasah' => $kepala_paket,
+            'nip_kepala' => trim((string)($profil_paket['nip_kepala'] ?? '')),
+            'madrasah' => trim((string)($profil_paket['nama_madrasah'] ?? '')),
+            'tempat' => trim((string)($profil_paket['tempat_jadwal'] ?? '')),
+            'tanggal' => ai_tanggal_indonesia(),
+            'mapel' => $dok['mapel'],
+            'kelas' => $dok['kelas'],
+            'fase' => ai_fase_from_kelas($dok['kelas']),
+            'semester' => $dok['semester'],
+            'tahun_ajaran' => $dok['tahun_ajaran'],
+        ];
     } else {
         if ($format === 'xls') $format = 'xlsx';
         if ($format === 'doc') $format = 'docx';
@@ -480,19 +594,21 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
         $user_level = getUserLevel();
         if (in_array($user_level, ['admin', 'tata_usaha', 'kepala_madrasah'], true)) {
             $st = $pdo->prepare("
-                SELECT p.*, m.nama_mapel, k.nama_kelas
+                SELECT p.*, m.nama_mapel, k.nama_kelas, g.nama_guru, g.nuptk
                 FROM tb_perangkat_pembelajaran p
                 LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = p.id_mapel
                 LEFT JOIN tb_kelas k ON k.id_kelas = p.id_kelas
+                LEFT JOIN tb_guru g ON g.id_guru = p.id_guru
                 WHERE p.id = ?
             ");
             $st->execute([$id]);
         } else {
             $st = $pdo->prepare("
-                SELECT p.*, m.nama_mapel, k.nama_kelas
+                SELECT p.*, m.nama_mapel, k.nama_kelas, g.nama_guru, g.nuptk
                 FROM tb_perangkat_pembelajaran p
                 LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = p.id_mapel
                 LEFT JOIN tb_kelas k ON k.id_kelas = p.id_kelas
+                LEFT JOIN tb_guru g ON g.id_guru = p.id_guru
                 WHERE p.id = ? AND (p.id_guru = ? OR p.id_guru = 0 OR p.id_guru IS NULL)
             ");
             $st->execute([$id, $guru_id]);
@@ -505,6 +621,7 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
             echo json_encode(['ok' => false, 'msg' => 'Dokumen tidak ditemukan.']);
             exit;
         }
+        $identity_paket = ai_perangkat_identity_from_row($pdo, $row);
         $dok = [
             'jenis_perangkat' => $row['jenis_perangkat'] ?? 'Dokumen',
             'judul' => $row['judul'] ?? 'Dokumen',
@@ -548,7 +665,7 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
     $fname_base = substr($fname_base, 0, 80);
 
     if ($format === 'xlsx') {
-        $xlsx_out = ai_build_perangkat_xlsx($dok);
+        $xlsx_out = ai_build_perangkat_xlsx($dok, $identity_paket);
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment; filename="' . $fname_base . '.xlsx"');
         header('Access-Control-Expose-Headers: Content-Disposition');
@@ -560,7 +677,7 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
     }
 
     if ($format === 'docx' || $format === 'doc') {
-        $doc_out = ai_build_perangkat_docx($dok);
+        $doc_out = ai_build_perangkat_docx($dok, $identity_paket);
         $ext_out = $format === 'doc' ? 'doc' : 'docx';
         $mime_out = $format === 'doc' ? 'application/msword' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -599,7 +716,7 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
         . ($dok['tahun_ajaran'] !== '' ? ' | ' . htmlspecialchars($dok['tahun_ajaran']) : '')
         . '</p>';
     $isi_raw = trim((string)$dok['isi_dokumen']);
-    $isi_html = ai_format_perangkat_html($isi_raw, true);
+    $isi_html = ai_format_perangkat_html($isi_raw, true, $identity_paket);
     $has_identitas_pdf = (bool)preg_match('/A\.\s+IDENTITAS/i', $isi_raw);
     if (!$has_identitas_pdf) {
         $html .= '<h3>Identitas &amp; Capaian</h3><table>';

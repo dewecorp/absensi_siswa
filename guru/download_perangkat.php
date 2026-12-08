@@ -21,7 +21,7 @@ ensure_learning_schema($pdo);
 ai_helper_schema($pdo);
 
 $stmt = $pdo->prepare("
-    SELECT p.*, m.nama_mapel, k.nama_kelas, g.nama_guru
+    SELECT p.*, m.nama_mapel, k.nama_kelas, g.nama_guru, g.nuptk
     FROM tb_perangkat_pembelajaran p
     LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = p.id_mapel
     LEFT JOIN tb_kelas k ON k.id_kelas = p.id_kelas
@@ -35,6 +35,8 @@ if (!$row) {
     http_response_code(404);
     exit('Dokumen perangkat tidak ditemukan.');
 }
+
+$identity_perangkat = ai_perangkat_identity_from_row($pdo, $row);
 
 // Case 1: Berkas fisik upload manual
 if (!empty($row['file_path'])) {
@@ -123,7 +125,7 @@ while (ob_get_level()) { ob_end_clean(); }
 
 // 2a. Ekspor XLSX (Sheet Identitas + Sheet Matriks Tabel Utuh Landscape F4)
 if ($format === 'xlsx') {
-    $xlsx_out = ai_build_perangkat_xlsx($dok);
+    $xlsx_out = ai_build_perangkat_xlsx($dok, $identity_perangkat);
     header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     header('Content-Disposition: attachment; filename="' . $clean_title . '.xlsx"');
     header('Access-Control-Expose-Headers: Content-Disposition');
@@ -136,7 +138,7 @@ if ($format === 'xlsx') {
 
 // 2b. Ekspor DOCX (Paket OpenXML Utuh Landscape F4 dengan Tabel Asli)
 if ($format === 'docx' || $format === 'doc') {
-    $doc_out = ai_build_perangkat_docx($dok);
+    $doc_out = ai_build_perangkat_docx($dok, $identity_perangkat);
     $ext_out = $format === 'doc' ? 'doc' : 'docx';
     $mime_out = $format === 'doc' ? 'application/msword' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -190,7 +192,7 @@ foreach ([
 }
 $html .= '</table><h3>Isi Dokumen Lengkap</h3>';
 $isi_raw = trim((string)$dok['isi_dokumen']);
-$isi_html = ai_format_perangkat_html($isi_raw, true);
+$isi_html = ai_format_perangkat_html($isi_raw, true, $identity_perangkat);
 $html .= '<div style="margin-top: 10px;">' . $isi_html . '</div></body></html>';
 
 $dompdf = new Dompdf\Dompdf(['isHtml5ParserEnabled' => true, 'isRemoteEnabled' => true, 'defaultFont' => 'sans-serif']);

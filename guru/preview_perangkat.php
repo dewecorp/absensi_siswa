@@ -16,7 +16,7 @@ if ($id <= 0) {
 }
 
 $stmt = $pdo->prepare("
-    SELECT p.*, m.nama_mapel, k.nama_kelas, g.nama_guru
+    SELECT p.*, m.nama_mapel, k.nama_kelas, g.nama_guru, g.nuptk
     FROM tb_perangkat_pembelajaran p
     LEFT JOIN tb_mata_pelajaran m ON m.id_mapel = p.id_mapel
     LEFT JOIN tb_kelas k ON k.id_kelas = p.id_kelas
@@ -32,6 +32,8 @@ if (!$perangkat) {
 
 require_once '../config/learning_schema.php';
 ensure_learning_schema($pdo);
+
+$identity_perangkat = ai_perangkat_identity_from_row($pdo, $perangkat);
 
 // Perangkat hasil Generate AI tidak punya file upload: render dari kolom teks DB.
 $is_teks_ai = empty($perangkat['file_path']);
@@ -336,7 +338,7 @@ $page_title = 'Baca: ' . htmlspecialchars($perangkat['judul']);
                         <span style="font-size:11px;color:#94a3b8;font-weight:600;">Hasil Generate</span>
                     </div>
                     <div style="padding:18px 20px;font-size:14px;line-height:1.7;color:#0f172a;background:#ffffff;">
-                        <?= ai_format_perangkat_html($isi_raw, false) ?>
+                        <?= ai_format_perangkat_html($isi_raw, false, $identity_perangkat) ?>
                     </div>
                 </div>
             </div>

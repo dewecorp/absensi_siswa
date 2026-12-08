@@ -563,6 +563,21 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $jenis = trim((string)($in['jenis_perangkat'] ?? 'Modul Ajar'));
         $is_rpp = (stripos($jenis, 'rpp') !== false);
         $judul_jenis = $is_rpp ? 'RPP (RENCANA PELAKSANAAN PEMBELAJARAN)' : 'MODUL AJAR';
+
+        // Identitas resmi dari data login guru + profil madrasah (bukan dummy).
+        $ident_madrasah = trim((string)($in['madrasah'] ?? ''));
+        if ($ident_madrasah === '') $ident_madrasah = '[Nama Sekolah / Madrasah]';
+        $ident_guru = trim((string)($in['guru'] ?? ''));
+        if ($ident_guru === '') $ident_guru = '[Nama Guru]';
+        $ident_nip = trim((string)($in['nip_guru'] ?? ''));
+        if ($ident_nip === '') $ident_nip = '................................................';
+        $ident_nip_kepala = trim((string)($in['nip_kepala'] ?? ''));
+        if ($ident_nip_kepala === '') $ident_nip_kepala = '...........................................';
+        $ident_kepala = trim((string)($in['kepala_madrasah'] ?? ''));
+        if ($ident_kepala === '') $ident_kepala = '..........................................';
+        $ident_tempat = trim((string)($in['tempat_pengesahan'] ?? ''));
+        $ident_tanggal = trim((string)($in['tanggal_pengesahan'] ?? ''));
+        if ($ident_tanggal === '') $ident_tanggal = ai_tanggal_indonesia();
         $lines = [];
         $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional untuk madrasah/sekolah di Indonesia.';
         $lines[] = 'Buatkan 1 dokumen "' . $jenis . '" yang lengkap, rapi, dan siap pakai beserta kunci/penjelasan bila relevan.';
@@ -577,6 +592,13 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '- Kelas: ' . trim((string)($in['kelas'] ?? '-'));
         if (trim((string)($in['semester'] ?? '')) !== '') $lines[] = '- Semester: ' . trim((string)$in['semester']);
         if (trim((string)($in['tahun_ajaran'] ?? '')) !== '') $lines[] = '- Tahun ajaran: ' . trim((string)$in['tahun_ajaran']);
+        $lines[] = 'IDENTITAS RESMI (WAJIB DIPAKAI PERSIS, DILARANG MENGGANTI ATAU MEMBUAT DATA DUMMY):';
+        $lines[] = '- Nama madrasah/sekolah: ' . $ident_madrasah;
+        $lines[] = '- Nama penyusun (guru): ' . $ident_guru;
+        $lines[] = '- NIP/NUPTK penyusun: ' . $ident_nip;
+        $lines[] = '- Nama kepala madrasah (untuk lembar pengesahan): ' . $ident_kepala;
+        $lines[] = '- Tempat & tanggal pengesahan: ' . trim(($ident_tempat !== '' ? $ident_tempat . ', ' : '') . $ident_tanggal);
+        $lines[] = '- Tulis identitas tersebut pada bagian identitas dokumen, setiap bab, dan lembar pengesahan. JANGAN menulis nama madrasah/guru lain, JANGAN memakai placeholder.';
         $topik_clean = trim((string)($in['topik'] ?? ''));
         $sem_clean = trim((string)($in['semester'] ?? ''));
         $is_modul_rpp = (stripos($jenis, 'modul') !== false || stripos($jenis, 'rpp') !== false);
@@ -620,9 +642,9 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '- Modul Ajar / RPP: WAJIB disusun dengan Pendekatan DEEP LEARNING (Versi 2 CP 046-2025) dan memakai struktur A-K yang SAMA untuk keduanya (Modul Ajar dan RPP hanya beda nama dokumen). Jika guru tidak membatasi topik pada 1 bab tertentu, AI WAJIB MENYUSUN DOKUMEN UNTUK SELURUH BAB DALAM SEMESTER TERPILIH (atau 2 semester jika dipilih Semua Semester) DALAM SATU DOKUMEN UTUH DENGAN STRUKTUR BERIKUT:';
         $lines[] = '  BAGIAN AWAL:';
         $lines[] = '  ' . $judul_jenis . ' KURIKULUM MERDEKA (DEEP LEARNING)';
-        $lines[] = '  Nama Sekolah       : [Nama Sekolah / Madrasah]';
-        $lines[] = '  Nama Penyusun      : [Nama Guru]';
-        $lines[] = '  NIP                : ................................................';
+        $lines[] = '  Nama Sekolah       : ' . $ident_madrasah;
+        $lines[] = '  Nama Penyusun      : ' . $ident_guru;
+        $lines[] = '  NIP/NUPTK          : ' . $ident_nip;
         $lines[] = '  Mata Pelajaran     : ' . trim((string)($in['mapel'] ?? ''));
         $lines[] = '  Fase / Kelas       : ' . trim((string)($in['kelas'] ?? ''));
         $lines[] = '  Semester           : ' . (!empty($in['semester']) ? trim((string)$in['semester']) : 'Semester 1 & 2 (Semua Semester)');
@@ -638,8 +660,9 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '  (PERINGATAN SANGAT KERAS: BAGIAN A, B, C, DAN D DI BAWAH INI WAJIB DITULIS RINCI, DETAIL, DAN LENGKAP BERCABANG SUB-POIN SEPERTI DI BAWAH INI. DILARANG KERAS DIBUAT HANYA 1 BARIS SINGKAT!)';
         $lines[] = '';
         $lines[] = '  A. IDENTITAS MODUL';
-        $lines[] = '     - Nama Sekolah: [Nama Sekolah / Madrasah]';
-        $lines[] = '     - Nama Penyusun: [Nama Guru]';
+        $lines[] = '     - Nama Sekolah: ' . $ident_madrasah;
+        $lines[] = '     - Nama Penyusun: ' . $ident_guru;
+        $lines[] = '     - NIP/NUPTK: ' . $ident_nip;
         $lines[] = '     - Mata Pelajaran: ' . trim((string)($in['mapel'] ?? ''));
         $lines[] = '     - Kelas / Fase / Semester: ' . trim((string)($in['kelas'] ?? '')) . ' / [Fase] / ' . (!empty($in['semester']) ? trim((string)$in['semester']) : 'Semester 1/2');
         $lines[] = '     - Alokasi Waktu: [Total JP] JP ([Jumlah] kali pertemuan)';
@@ -770,10 +793,10 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '  (LALU LANGSUNG LANJUTKAN MENULIS BAB BERIKUTNYA DENGAN STRUKTUR LENGKAP YANG SAMA, SAMPAI SELURUH BAB PADA SEMESTER TERPILIH SELESAI TUNTAS!)';
         $lines[] = '';
         $lines[] = '  BAGIAN PENGESAHAN DOKUMEN:';
-        $lines[] = '  Mengetahui,                                 ........., ......................... 20..';
+        $lines[] = '  Mengetahui,                                 ' . trim(($ident_tempat !== '' ? $ident_tempat . ', ' : '') . $ident_tanggal);
         $lines[] = '  Kepala Sekolah                              Guru Mata Pelajaran';
-        $lines[] = '  ( .......................................... )            ( .......................................... )';
-        $lines[] = '  NIP. ................................       NIP. ................................';
+        $lines[] = '  ( ' . $ident_kepala . ' )            ( ' . $ident_guru . ' )';
+        $lines[] = '  NIP. ' . $ident_nip_kepala . '       NIP/NUPTK. ' . $ident_nip;
         $lines[] = '- Silabus: tulis tabel identitas, KI/KD atau CP, materi pokok, kegiatan pembelajaran, indikator, penilaian, alokasi waktu, sumber belajar.';
         $lines[] = '- Program Tahunan (Prota): tulis tabel semester, bab/topik, alokasi JP per semester sesuai kalender pendidikan.';
         $lines[] = '- Program Semester (Promes): tulis tabel minggu efektif, bab/topik, JP, keterangan per bulan.';
@@ -854,10 +877,22 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $jenis_p = trim((string)($in['jenis_perangkat'] ?? 'Modul Ajar'));
         $label_p = (stripos($jenis_p, 'rpp') !== false) ? 'RPP' : 'MODUL AJAR';
 
+        // Identitas resmi dari data login guru + profil madrasah (bukan dummy).
+        $id_madrasah = trim((string)($in['madrasah'] ?? ''));
+        if ($id_madrasah === '') $id_madrasah = '[Nama Sekolah / Madrasah]';
+        $id_guru = trim((string)($in['guru'] ?? ''));
+        if ($id_guru === '') $id_guru = '[Nama Guru]';
+        $id_nip = trim((string)($in['nip_guru'] ?? ''));
+        if ($id_nip === '') $id_nip = '................................................';
+
         $lines = [];
         $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional madrasah/sekolah Indonesia.';
         $lines[] = 'Tugas Anda: menulis SATU BAB ' . $jenis_p . ' secara SANGAT LENGKAP, RINCI, dan DETAIL (setara dokumen cetak resmi).';
         $lines[] = 'CATATAN KONSEP: Modul Ajar dan RPP memakai struktur serta kedalaman isi yang SAMA (bagian A-K). Perbedaan hanya pada nama dokumen, sehingga seluruh bagian di bawah ini wajib diikuti untuk keduanya.';
+        $lines[] = 'IDENTITAS RESMI (WAJIB DIPAKAI PERSIS, DILARANG DIGANTI ATAU DIBUAT DUMMY):';
+        $lines[] = '- Nama madrasah/sekolah: ' . $id_madrasah;
+        $lines[] = '- Nama penyusun (guru): ' . $id_guru;
+        $lines[] = '- NIP/NUPTK penyusun: ' . $id_nip;
         $lines[] = 'KONTEKS:';
         $lines[] = '- Mata pelajaran: ' . $mapel;
         $lines[] = '- Kelas / Fase: ' . $kelas;
@@ -879,7 +914,10 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = 'STRUKTUR WAJIB (tulis berurutan, jangan diringkas, jangan digabung):';
         $lines[] = $label_p . ' BAB ' . $no . ': ' . $judul_bab;
         $lines[] = 'A. IDENTITAS MODUL';
-        $lines[] = '     - Nama Sekolah / Madrasah, Nama Penyusun, Mata Pelajaran, Kelas/Fase/Semester, Alokasi Waktu (' . $jp . ' JP / ' . $pertemuan . ' pertemuan), Tahun Pelajaran.';
+        $lines[] = '     - Nama Sekolah / Madrasah: ' . $id_madrasah;
+        $lines[] = '     - Nama Penyusun: ' . $id_guru;
+        $lines[] = '     - NIP/NUPTK: ' . $id_nip;
+        $lines[] = '     - Mata Pelajaran, Kelas/Fase/Semester, Alokasi Waktu (' . $jp . ' JP / ' . $pertemuan . ' pertemuan), Tahun Pelajaran. Tulis persis sesuai konteks di atas.';
         $lines[] = 'B. IDENTIFIKASI KESIAPAN PESERTA DIDIK';
         $lines[] = '     - Pengetahuan Awal, Minat, Latar Belakang, serta Kebutuhan Belajar (Visual, Auditori, Kinestetik) — uraikan masing-masing 1-2 kalimat.';
         $lines[] = 'C. KARAKTERISTIK MATERI PELAJARAN';
@@ -1031,6 +1069,50 @@ if (!function_exists('ai_parse_soal_json')) {
     }
 }
 
+if (!function_exists('ai_normalize_escaped_text')) {
+    // Perbaiki teks dari AI yang menulis baris baru sebagai escape literal ("\n"/"\\n").
+    // Bisa terjadi hanya pada sebagian bab (campuran baris normal + escape literal),
+    // sehingga diperiksa per baris. Tanpa ini satu bab menumpuk jadi satu baris dan tabel rusak.
+    function ai_normalize_escaped_text(string $s): string
+    {
+        if ($s === '' || strpos($s, '\\') === false) {
+            return $s;
+        }
+        $lines = preg_split('/\r\n|\r|\n/', $s);
+        $changed = false;
+        foreach ($lines as $i => $line) {
+            if (strpos($line, '\\') === false) {
+                continue;
+            }
+            $literal = substr_count($line, '\\n') + substr_count($line, '\\r') + substr_count($line, '\\t');
+            if ($literal < 2) {
+                continue;
+            }
+            // Lindungi contoh kode/escape pendek (mis. materi Informatika) agar tidak ikut diubah.
+            if (strlen($line) < 200 && preg_match('/`|<\/?code|printf|echo|escape|\\\\n.*\\\\t|\'\\\\n\'|"\\\\n"/i', $line)) {
+                continue;
+            }
+            $new = $line;
+            for ($k = 0; $k < 4; $k++) {
+                $before = $new;
+                $new = str_replace(
+                    ['\\\\r\\\\n', '\\\\n', '\\\\r', '\\\\t', '\\r\\n', '\\n', '\\r', '\\t'],
+                    ["\n", "\n", "\n", "\t", "\n", "\n", "\n", "\t"],
+                    $new
+                );
+                if ($new === $before) {
+                    break;
+                }
+            }
+            if ($new !== $line) {
+                $lines[$i] = $new;
+                $changed = true;
+            }
+        }
+        return $changed ? implode("\n", $lines) : $s;
+    }
+}
+
 if (!function_exists('ai_parse_perangkat_json')) {
     // Ambil blok JSON dokumen perangkat dari teks AI lalu validasi struktur minimal.
     function ai_parse_perangkat_json(string $text): array {
@@ -1044,10 +1126,11 @@ if (!function_exists('ai_parse_perangkat_json')) {
         if (!is_array($data) || trim((string)($data['judul'] ?? '')) === '') {
             return [false, null, 'Respons AI bukan JSON perangkat yang valid (judul kosong).'];
         }
-        foreach (['cp', 'tp', 'materi', 'tujuan_pembelajaran', 'indikator', 'deskripsi', 'isi_dokumen'] as $f) {
+        foreach (['judul', 'cp', 'tp', 'materi', 'tujuan_pembelajaran', 'indikator', 'deskripsi', 'isi_dokumen'] as $f) {
             if (!isset($data[$f]) || !is_string($data[$f])) {
                 $data[$f] = trim((string)($data[$f] ?? ''));
             }
+            $data[$f] = ai_normalize_escaped_text($data[$f]);
         }
         return [true, $data, ''];
     }
@@ -1534,10 +1617,604 @@ if (!function_exists('ai_normalize_langkah_tables')) {
     }
 }
 
+if (!function_exists('ai_tanggal_indonesia')) {
+    // Tanggal pengesahan format Indonesia: "8 Desember 2026".
+    function ai_tanggal_indonesia(?int $ts = null): string {
+        $ts = $ts ?? time();
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        return (int)date('j', $ts) . ' ' . $bulan[(int)date('n', $ts)] . ' ' . date('Y', $ts);
+    }
+}
+
+if (!function_exists('ai_qr_signature_text')) {
+    // Teks di dalam QR tanda tangan (pola sama dengan halaman cetak lain).
+    function ai_qr_signature_text(string $name, string $role, string $date_line, string $madrasah = ''): string {
+        $text = "Ditandatangani secara elektronik oleh:\n" . trim($name) . "\n" . trim($role);
+        if ($madrasah !== '') {
+            $text .= "\n" . trim($madrasah);
+        }
+        $text .= "\nTanggal: " . trim($date_line);
+        return $text;
+    }
+}
+
+if (!function_exists('ai_qr_signature_url')) {
+    function ai_qr_signature_url(string $name, string $role, string $date_line, string $madrasah = '', int $size = 100): string {
+        return 'https://api.qrserver.com/v1/create-qr-code/?size=' . $size . 'x' . $size
+            . '&data=' . rawurlencode(ai_qr_signature_text($name, $role, $date_line, $madrasah));
+    }
+}
+
+if (!function_exists('ai_apply_identity_placeholders')) {
+    // Ganti placeholder identitas pada dokumen lama dengan data resmi.
+    function ai_apply_identity_placeholders(string $text, array $identity = []): string {
+        if ($text === '' || empty($identity)) {
+            return $text;
+        }
+        $kepala = trim((string)($identity['kepala_madrasah'] ?? $identity['kepala'] ?? ''));
+        $map = [];
+        $madrasah = trim((string)($identity['madrasah'] ?? ''));
+        $guru = trim((string)($identity['guru'] ?? ''));
+        if ($madrasah !== '') {
+            $map['[Nama Sekolah / Madrasah]'] = $madrasah;
+            $map['[Nama Sekolah]'] = $madrasah;
+            $map['[Nama Madrasah]'] = $madrasah;
+        }
+        if ($guru !== '') {
+            $map['[Nama Guru]'] = $guru;
+            $map['[Nama Penyusun]'] = $guru;
+        }
+        if ($kepala !== '') {
+            $map['[Nama Kepala Madrasah]'] = $kepala;
+            $map['[Nama Kepala Sekolah]'] = $kepala;
+        }
+        return $map ? str_replace(array_keys($map), array_values($map), $text) : $text;
+    }
+}
+
+if (!function_exists('ai_fase_from_kelas')) {
+    // Fase Kurikulum Merdeka dari nama/nomor kelas.
+    function ai_fase_from_kelas(string $kelas): string {
+        $k = strtoupper(trim($kelas));
+        if ($k === '') {
+            return '';
+        }
+        $k = preg_replace('/^KELAS\s+/u', '', $k);
+        $peta = [
+            'I' => 'A', '1' => 'A',
+            'II' => 'A', '2' => 'A',
+            'III' => 'B', '3' => 'B',
+            'IV' => 'B', '4' => 'B',
+            'V' => 'C', '5' => 'C',
+            'VI' => 'C', '6' => 'C',
+            'VII' => 'D', '7' => 'D',
+            'VIII' => 'D', '8' => 'D',
+            'IX' => 'D', '9' => 'D',
+            'X' => 'E', '10' => 'E',
+            'XI' => 'F', '11' => 'F',
+            'XII' => 'F', '12' => 'F',
+        ];
+        if (isset($peta[$k])) {
+            return 'Fase ' . $peta[$k];
+        }
+        if (preg_match('/\b(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/u', $k, $m) && isset($peta[$m[1]])) {
+            return 'Fase ' . $peta[$m[1]];
+        }
+        if (preg_match('/\b(1[0-2]|[1-9])\b/u', $k, $m) && isset($peta[$m[1]])) {
+            return 'Fase ' . $peta[$m[1]];
+        }
+        return '';
+    }
+}
+
+if (!function_exists('ai_identity_colon_pair')) {
+    // Deteksi baris identitas "Label : Nilai" agar bisa dibuat tabel rapi.
+    function ai_identity_colon_pair(string $line, array $identity = []): ?array {
+        $t = trim($line);
+        $t = preg_replace('/^[-*•]\s*/u', '', $t);
+        if ($t === '' || strpos($t, ':') === false) {
+            return null;
+        }
+        if (!preg_match('/^([A-Za-z][A-Za-z0-9 .\/()\-]{1,45}?)\s*:\s*(.*)$/u', $t, $m)) {
+            return null;
+        }
+        $label = trim((string)$m[1]);
+        $value = trim((string)$m[2]);
+        if ($label === '') {
+            return null;
+        }
+        $key = strtolower(preg_replace('/\s+/u', ' ', $label));
+        $known = [
+            'nama sekolah', 'nama madrasah', 'nama sekolah / madrasah', 'nama madrasah / sekolah',
+            'nama penyusun', 'nama guru', 'nip', 'nip/nuptk', 'nuptk',
+            'mata pelajaran', 'fase / kelas', 'fase/kelas', 'kelas / fase', 'kelas/fase',
+            'semester', 'tahun pelajaran', 'tahun ajaran', 'alokasi waktu',
+            'materi pokok', 'topik', 'guru mata pelajaran',
+            'kelas / fase / semester', 'kelas/fase/semester', 'fase / kelas / semester', 'fase/kelas/semester',
+            'kelas', 'fase',
+        ];
+        if (!in_array($key, $known, true)) {
+            return null;
+        }
+
+        // Paksa nilai identitas dari data resmi (bukan dummy dari AI).
+        $force = [
+            'nama sekolah' => 'madrasah',
+            'nama madrasah' => 'madrasah',
+            'nama sekolah / madrasah' => 'madrasah',
+            'nama madrasah / sekolah' => 'madrasah',
+            'nama penyusun' => 'guru',
+            'nama guru' => 'guru',
+            'guru mata pelajaran' => 'guru',
+            'nip' => 'nip_guru',
+            'nip/nuptk' => 'nip_guru',
+            'nuptk' => 'nip_guru',
+            'mata pelajaran' => 'mapel',
+            'fase' => 'fase',
+            'kelas' => 'kelas',
+            'semester' => 'semester',
+            'tahun pelajaran' => 'tahun_ajaran',
+            'tahun ajaran' => 'tahun_ajaran',
+        ];
+
+        $kelas_val = trim((string)($identity['kelas'] ?? ''));
+        $fase_val = trim((string)($identity['fase'] ?? ''));
+        if ($fase_val === '') {
+            $fase_val = ai_fase_from_kelas($kelas_val);
+        }
+        $sem_val = trim((string)($identity['semester'] ?? ''));
+
+        $has_fase = strpos($key, 'fase') !== false;
+        $has_kelas = strpos($key, 'kelas') !== false;
+        $has_sem = strpos($key, 'semester') !== false;
+
+        if ($has_fase || ($has_kelas && $has_sem)) {
+            $order = [];
+            if ($has_fase) {
+                $order[strpos($key, 'fase')] = 'fase';
+            }
+            if ($has_kelas) {
+                $order[strpos($key, 'kelas')] = 'kelas';
+            }
+            if ($has_sem) {
+                $order[strpos($key, 'semester')] = 'semester';
+            }
+            ksort($order);
+            $parts = [];
+            foreach ($order as $which) {
+                $v = $which === 'fase' ? $fase_val : ($which === 'kelas' ? $kelas_val : $sem_val);
+                if ($v !== '' && $v !== '-') {
+                    $parts[] = $v;
+                }
+            }
+            if (!empty($parts)) {
+                $value = implode(' / ', $parts);
+            }
+        } elseif (isset($force[$key])) {
+            $replacement = trim((string)($identity[$force[$key]] ?? ''));
+            if ($key === 'fase' && $replacement === '') {
+                $replacement = $fase_val;
+            }
+            if ($replacement !== '' && $replacement !== '-') {
+                $value = $replacement;
+            }
+        } elseif (strpos($key, 'nip') !== false && (preg_match('/^[.\s]+$/u', $value) || preg_match('/\.{3,}/u', $value))) {
+            $nip = trim((string)($identity['nip_guru'] ?? ''));
+            if ($nip !== '' && $nip !== '-') {
+                $value = $nip;
+            }
+        }
+        return [$label, $value];
+    }
+}
+
+if (!function_exists('ai_identity_table_html')) {
+    function ai_identity_table_html(array $pairs, bool $is_pdf = false): string {
+        if (empty($pairs)) {
+            return '';
+        }
+        $fs = $is_pdf ? '10pt' : '14px';
+        $pad = $is_pdf ? '2px 0' : '3px 0';
+        $html = '<table style="width: 100%; max-width: 860px; border-collapse: collapse; border: none; margin: 4px 0 10px; font-size: ' . $fs . '; color: #111;">';
+        foreach ($pairs as $pair) {
+            $label = (string)($pair[0] ?? '');
+            $value = (string)($pair[1] ?? '');
+            $html .= '<tr>'
+                . '<td style="width: 190px; border: none; padding: ' . $pad . '; vertical-align: top; white-space: nowrap;">' . htmlspecialchars($label) . '</td>'
+                . '<td style="width: 12px; border: none; padding: ' . $pad . '; vertical-align: top;">:</td>'
+                . '<td style="border: none; padding: ' . $pad . '; vertical-align: top;">' . htmlspecialchars($value) . '</td>'
+                . '</tr>';
+        }
+        return $html . '</table>';
+    }
+}
+
+if (!function_exists('ai_signature_block_start')) {
+    function ai_signature_block_start(string $t): bool {
+        if (preg_match('/^Mengetahui\b/iu', $t)) {
+            return true;
+        }
+        return (stripos($t, 'Kepala Sekolah') !== false || stripos($t, 'Kepala Madrasah') !== false)
+            && stripos($t, 'Guru Mata Pelajaran') !== false;
+    }
+}
+
+if (!function_exists('ai_signature_line_like')) {
+    function ai_signature_line_like(string $t): bool {
+        if ($t === '') {
+            return true;
+        }
+        if (preg_match('/^[=\-_]{3,}$/u', $t)) {
+            return true;
+        }
+        if (preg_match('/^Mengetahui\b/iu', $t)) {
+            return true;
+        }
+        if (stripos($t, 'Kepala Sekolah') !== false || stripos($t, 'Kepala Madrasah') !== false) {
+            return true;
+        }
+        if (stripos($t, 'Guru Mata Pelajaran') !== false) {
+            return true;
+        }
+        if (preg_match('/\bNIP\b/iu', $t)) {
+            return true;
+        }
+        if (preg_match('/^\([^)]*\)/', $t)) {
+            return true;
+        }
+        if (preg_match('/(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\b/iu', $t)) {
+            return true;
+        }
+        return false;
+    }
+}
+
+if (!function_exists('ai_signature_collect')) {
+    // Ambil baris-baris blok tanda tangan mulai dari indeks tertentu.
+    function ai_signature_collect(array $lines, int $start): array {
+        $block = [];
+        $n = count($lines);
+        for ($i = $start; $i < $n && count($block) < 16; $i++) {
+            $t = trim((string)$lines[$i]);
+            if ($t === '') {
+                $j = $i + 1;
+                while ($j < $n && trim((string)$lines[$j]) === '') {
+                    $j++;
+                }
+                if ($j < $n && ai_signature_line_like(trim((string)$lines[$j]))) {
+                    $block[] = '';
+                    continue;
+                }
+                break;
+            }
+            if (!ai_signature_line_like($t)) {
+                break;
+            }
+            $block[] = $t;
+        }
+        return $block;
+    }
+}
+
+if (!function_exists('ai_signature_parse')) {
+    // Pisahkan blok tanda tangan menjadi data kiri (kepala) dan kanan (guru).
+    function ai_signature_parse(array $block, array $identity = []): array {
+        $is_placeholder = function ($s): bool {
+            $s = trim((string)$s);
+            return $s === '' || (bool)preg_match('/^[.\s]+$/u', $s) || (bool)preg_match('/\.{4,}/u', $s);
+        };
+
+        $names = [];
+        $nips = [];
+        $nip_left_raw = '';
+        $nip_right_raw = '';
+        $place = '';
+        $date = '';
+        $left_role = 'Kepala Sekolah';
+        $right_role = 'Guru Mata Pelajaran';
+
+        foreach ($block as $t) {
+            $t = trim((string)$t);
+            if ($t === '') {
+                continue;
+            }
+            if (preg_match('/^Mengetahui\b[,\s]*(.*)$/iu', $t, $m)) {
+                $rest = trim((string)($m[1] ?? ''));
+                if ($rest !== '') {
+                    if (preg_match('/^(.{2,100}?),\s*(.+)$/u', $rest, $mm)
+                        && (bool)preg_match('/(\d{4}|\.\.|Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)/iu', $mm[2])) {
+                        $place = trim($mm[1]);
+                        $date = trim($mm[2]);
+                    } else {
+                        $date = $rest;
+                    }
+                }
+                continue;
+            }
+
+            $has_kepala = stripos($t, 'Kepala Sekolah') !== false || stripos($t, 'Kepala Madrasah') !== false;
+            $has_guru = stripos($t, 'Guru Mata Pelajaran') !== false;
+            if ($has_kepala && $has_guru) {
+                if (stripos($t, 'Madrasah') !== false) {
+                    $left_role = 'Kepala Madrasah';
+                }
+                $right_role = 'Guru Mata Pelajaran';
+                continue;
+            }
+            if ($has_kepala && !$has_guru && mb_strlen($t) < 80) {
+                $left_role = stripos($t, 'Madrasah') !== false ? 'Kepala Madrasah' : 'Kepala Sekolah';
+                continue;
+            }
+            if ($has_guru && !$has_kepala && mb_strlen($t) < 80) {
+                $right_role = 'Guru Mata Pelajaran';
+                continue;
+            }
+
+            // Tanggal/ tempat pengesahan yang berdiri sendiri.
+            if (preg_match('/^(?:(.{2,100}?),\s*)?(\d{1,2}\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\s+\d{4})$/iu', $t, $dm)) {
+                if (!empty($dm[1])) {
+                    $place = trim((string)$dm[1]);
+                }
+                $date = trim((string)$dm[2]);
+                continue;
+            }
+
+            if (preg_match('/\bNIP\b/iu', $t)) {
+                $found = [];
+                $parts = preg_split('/\s{2,}/u', $t);
+                if (count($parts) >= 2) {
+                    foreach ([0, 1] as $pi) {
+                        if (preg_match('/([0-9][0-9.\-]{2,})/', (string)($parts[$pi] ?? ''), $x)) {
+                            $v = trim((string)$x[1], " .-");
+                            if ($pi === 0) {
+                                $nip_left_raw = $v;
+                            } else {
+                                $nip_right_raw = $v;
+                            }
+                        } elseif ($pi === 0 && $nip_left_raw === '') {
+                            $nip_left_raw = '-';
+                        } elseif ($pi === 1 && $nip_right_raw === '') {
+                            $nip_right_raw = '-';
+                        }
+                    }
+                }
+                if ($nip_left_raw === '' && $nip_right_raw === '') {
+                    if (preg_match_all('/NIP(?:\.|\/NUPTK\.)?\s*[:.]?\s*([0-9][0-9.\-]{2,})/iu', $t, $mm)) {
+                        foreach ($mm[1] as $v) {
+                            $v = trim((string)$v, " .-");
+                            if ($v !== '') {
+                                $found[] = $v;
+                            }
+                        }
+                    }
+                    if (empty($found)) {
+                        foreach (preg_split('/\s{2,}/u', $t) as $part) {
+                            if (preg_match('/([0-9][0-9.\-]{2,})/', $part, $x)) {
+                                $v = trim((string)$x[1], " .-");
+                                if ($v !== '') {
+                                    $found[] = $v;
+                                }
+                            }
+                        }
+                    }
+                }
+                foreach ($found as $v) {
+                    $nips[] = $v;
+                }
+                continue;
+            }
+
+            if (preg_match_all('/\(([^)]*)\)/u', $t, $mm)) {
+                foreach ($mm[1] as $v) {
+                    $v = trim((string)$v);
+                    if ($v !== '') {
+                        $names[] = $v;
+                    }
+                }
+                continue;
+            }
+
+            // Nama tanpa tanda kurung.
+            if (mb_strlen($t) < 120 && !preg_match('/^[=\-_]{3,}$/u', $t)) {
+                $names[] = $t;
+            }
+        }
+
+        $id = [
+            'guru' => trim((string)($identity['guru'] ?? '')),
+            'nip_guru' => trim((string)($identity['nip_guru'] ?? '')),
+            'kepala_madrasah' => trim((string)($identity['kepala_madrasah'] ?? $identity['kepala'] ?? '')),
+            'nip_kepala' => trim((string)($identity['nip_kepala'] ?? '')),
+            'tempat' => trim((string)($identity['tempat'] ?? '')),
+            'tanggal' => trim((string)($identity['tanggal'] ?? '')),
+            'madrasah' => trim((string)($identity['madrasah'] ?? '')),
+        ];
+
+        $name_left = $names[0] ?? '';
+        $name_right = $names[1] ?? '';
+        $nip_left = $nip_left_raw !== '' ? $nip_left_raw : ($nips[0] ?? '');
+        $nip_right = $nip_right_raw !== '' ? $nip_right_raw : ($nips[1] ?? '');
+
+        if ($id['kepala_madrasah'] !== '') {
+            $name_left = $id['kepala_madrasah'];
+        } elseif ($is_placeholder($name_left)) {
+            $name_left = '';
+        }
+        if ($id['guru'] !== '') {
+            $name_right = $id['guru'];
+        } elseif ($is_placeholder($name_right)) {
+            $name_right = '';
+        }
+        if ($id['nip_kepala'] !== '' && $id['nip_kepala'] !== '-') {
+            $nip_left = $id['nip_kepala'];
+        } elseif ($is_placeholder($nip_left)) {
+            $nip_left = '';
+        }
+        if ($id['nip_guru'] !== '' && $id['nip_guru'] !== '-') {
+            $nip_right = $id['nip_guru'];
+        } elseif ($is_placeholder($nip_right)) {
+            $nip_right = '';
+        }
+
+        if ($id['tempat'] !== '') {
+            $place = $id['tempat'];
+        }
+        if ($is_placeholder($place)) {
+            $place = '';
+        }
+        if ($id['tanggal'] !== '') {
+            $date = $id['tanggal'];
+        }
+        if ($is_placeholder($date) || preg_match('/20\.\./u', $date)) {
+            $date = ai_tanggal_indonesia();
+        }
+
+        return [
+            'left_role' => $left_role,
+            'right_role' => $right_role,
+            'left_name' => $name_left !== '' ? $name_left : '................................',
+            'right_name' => $name_right !== '' ? $name_right : '................................',
+            'left_nip' => $nip_left !== '' ? $nip_left : '-',
+            'right_nip' => $nip_right !== '' ? $nip_right : '-',
+            'place' => $place,
+            'date' => $date,
+            'madrasah' => $id['madrasah'],
+        ];
+    }
+}
+
+if (!function_exists('ai_signature_canonical_text')) {
+    // Teks tanda tangan baku (2 kolom) untuk disimpan ke dokumen.
+    function ai_signature_canonical_text(array $identity = []): string {
+        $d = ai_signature_parse([], $identity);
+        $date_line = trim(($d['place'] !== '' ? $d['place'] . ', ' : '') . $d['date']);
+        return 'Mengetahui,                                 ' . $date_line . "\n"
+            . 'Kepala Sekolah                              Guru Mata Pelajaran' . "\n"
+            . '( ' . $d['left_name'] . ' )            ( ' . $d['right_name'] . ' )' . "\n"
+            . 'NIP. ' . $d['left_nip'] . '       NIP/NUPTK. ' . $d['right_nip'];
+    }
+}
+
+if (!function_exists('ai_rewrite_signature_block')) {
+    // Ganti blok tanda tangan lama/placeholder dengan blok baku berisi identitas resmi.
+    function ai_rewrite_signature_block(string $text, array $identity = []): string {
+        if ($text === '' || (stripos($text, 'Mengetahui') === false && stripos($text, 'Guru Mata Pelajaran') === false)) {
+            return $text;
+        }
+        $lines = preg_split('/\r\n|\r|\n/', $text);
+        $out = [];
+        $done = false;
+        $n = count($lines);
+        for ($i = 0; $i < $n; $i++) {
+            $t = trim((string)$lines[$i]);
+            if (!$done && ai_signature_block_start($t)) {
+                $block = ai_signature_collect($lines, $i);
+                if (!empty($block)) {
+                    $out[] = ai_signature_canonical_text($identity);
+                    $i += count($block) - 1;
+                    $done = true;
+                    continue;
+                }
+            }
+            $out[] = $lines[$i];
+        }
+        return implode("\n", $out);
+    }
+}
+
+if (!function_exists('ai_remove_signature_block')) {
+    // Hapus blok tanda tangan (dipakai agar tanda tangan hanya sekali di akhir dokumen).
+    function ai_remove_signature_block(string $text): string {
+        if ($text === '' || (stripos($text, 'Mengetahui') === false && stripos($text, 'Guru Mata Pelajaran') === false)) {
+            return $text;
+        }
+        $lines = preg_split('/\r\n|\r|\n/', $text);
+        $out = [];
+        $n = count($lines);
+        for ($i = 0; $i < $n; $i++) {
+            $t = trim((string)$lines[$i]);
+            if (ai_signature_block_start($t)) {
+                $block = ai_signature_collect($lines, $i);
+                if (!empty($block)) {
+                    // Buang juga garis pemisah tepat di atas blok.
+                    while (!empty($out) && preg_match('/^[=\-_]{3,}$/u', trim((string)end($out)))) {
+                        array_pop($out);
+                    }
+                    $i += count($block) - 1;
+                    continue;
+                }
+            }
+            $out[] = $lines[$i];
+        }
+        return rtrim(implode("\n", $out));
+    }
+}
+
+if (!function_exists('ai_signature_html')) {
+    function ai_signature_html(array $block, array $identity = [], bool $is_pdf = false): string {
+        $d = ai_signature_parse($block, $identity);
+        $fs = $is_pdf ? '10pt' : '14px';
+        $lh = $is_pdf ? '1.45' : '1.7';
+        $date_line = trim(($d['place'] !== '' ? $d['place'] . ', ' : '') . $d['date']);
+        $cell = function (string $top, string $role, string $name, string $nip_label, string $nip) use ($fs, $lh, $date_line, $d, $is_pdf): string {
+            $qr_url = ai_qr_signature_url($name, $role, $date_line, (string)($d['madrasah'] ?? ''), $is_pdf ? 110 : 100);
+            $qr_size = $is_pdf ? '62px' : '72px';
+            return '<td style="width: 50%; border: none; padding: 0 10px; text-align: center; vertical-align: top; font-size: ' . $fs . '; line-height: ' . $lh . '; color: #111;">'
+                . '<div>' . htmlspecialchars($top) . '</div>'
+                . '<div style="height: 6px;"></div>'
+                . '<div>' . htmlspecialchars($role) . '</div>'
+                . '<div style="height: 8px;"></div>'
+                . '<img src="' . htmlspecialchars($qr_url) . '" alt="QR ' . htmlspecialchars($name) . '" style="width: ' . $qr_size . '; height: ' . $qr_size . '; display: inline-block;">'
+                . '<div style="height: 7px;"></div>'
+                . '<div style="font-weight: 700; text-decoration: underline;">( ' . htmlspecialchars($name) . ' )</div>'
+                . '<div style="margin-top: 2px;">' . htmlspecialchars($nip_label . ' ' . $nip) . '</div>'
+                . '</td>';
+        };
+        return '<div style="margin-top: 24px; page-break-inside: avoid;">'
+            . '<table style="width: 100%; border-collapse: collapse; border: none; margin: 0;">'
+            . '<tr>'
+            . $cell('Mengetahui,', $d['left_role'], $d['left_name'], 'NIP.', $d['left_nip'])
+            . $cell($date_line, $d['right_role'], $d['right_name'], 'NIP/NUPTK.', $d['right_nip'])
+            . '</tr></table></div>';
+    }
+}
+
+if (!function_exists('ai_perangkat_identity_from_row')) {
+    // Identitas resmi untuk pratinjau/unduhan dokumen lama.
+    function ai_perangkat_identity_from_row(PDO $pdo, array $row): array {
+        $prof = function_exists('getSchoolProfile') ? getSchoolProfile($pdo) : [];
+        $kepala = trim((string)($prof['nama_kepala'] ?? ''));
+        if ($kepala === '') {
+            $kepala = trim((string)($prof['kepala_madrasah'] ?? ''));
+        }
+        $created = trim((string)($row['created_at'] ?? ''));
+        $ts = $created !== '' ? strtotime($created) : false;
+        return [
+            'guru' => trim((string)($row['nama_guru'] ?? '')),
+            'nip_guru' => trim((string)($row['nuptk'] ?? '')),
+            'kepala_madrasah' => $kepala,
+            'nip_kepala' => trim((string)($prof['nip_kepala'] ?? '')),
+            'madrasah' => trim((string)($prof['nama_madrasah'] ?? '')),
+            'tempat' => trim((string)($prof['tempat_jadwal'] ?? '')),
+            'tanggal' => ai_tanggal_indonesia($ts !== false ? $ts : null),
+            'mapel' => trim((string)($row['nama_mapel'] ?? '')),
+            'kelas' => trim((string)($row['nama_kelas'] ?? '')),
+            'fase' => ai_fase_from_kelas(trim((string)($row['nama_kelas'] ?? ''))),
+            'semester' => trim((string)($row['semester'] ?? '')),
+            'tahun_ajaran' => trim((string)($row['tahun_ajaran'] ?? '')),
+        ];
+    }
+}
+
 if (!function_exists('ai_format_perangkat_html')) {
     // Format teks isi_dokumen perangkat menjadi HTML terstruktur rapi (heading, sub-heading, tabel pipe, box gambar)
-    function ai_format_perangkat_html(string $raw, bool $is_pdf = false): string {
-        $raw = trim(ai_normalize_langkah_tables($raw));
+    function ai_format_perangkat_html(string $raw, bool $is_pdf = false, array $identity = []): string {
+        $raw = ai_apply_identity_placeholders($raw, $identity);
+        $raw = trim(ai_normalize_langkah_tables(ai_normalize_escaped_text($raw)));
         if ($raw === '') return '(kosong)';
 
         $lines = preg_split('/\r\n|\r|\n/', $raw);
@@ -1565,6 +2242,29 @@ if (!function_exists('ai_format_perangkat_html')) {
             if (empty($clean_rows)) {
                 $table_buffer = [];
                 return;
+            }
+
+            // Jaga-jaga: baris sangat panjang (mis. newline hilang dari AI) jangan dijadikan tabel raksasa.
+            $too_wide = false;
+            foreach ($clean_rows as $cols) {
+                if (strlen(implode(' | ', $cols)) > 1500) { $too_wide = true; break; }
+            }
+            if ($too_wide) {
+                foreach ($clean_rows as $cols) {
+                    $p_style = $is_pdf
+                        ? 'margin-bottom: 4px; line-height: 1.45; font-size: 10pt; color: #111;'
+                        : 'margin-bottom: 8px; line-height: 1.7; font-size: 14px; color: #1e293b;';
+                    $out[] = '<p style="' . $p_style . '">' . nl2br(htmlspecialchars(implode(' | ', $cols))) . '</p>';
+                }
+                $table_buffer = [];
+                return;
+            }
+
+            // Samakan jumlah kolom setiap baris agar tabel tidak bergerigi.
+            foreach ($clean_rows as $ri => $cols) {
+                while (count($clean_rows[$ri]) < $max_c) {
+                    $clean_rows[$ri][] = '';
+                }
             }
 
             $fsize = $is_pdf ? ($max_c > 7 ? '7.5pt' : '8.5pt') : ($max_c > 7 ? '11px' : '13px');
@@ -1598,13 +2298,54 @@ if (!function_exists('ai_format_perangkat_html')) {
             $table_buffer = [];
         };
 
-        foreach ($lines as $line) {
+        for ($li = 0, $line_count = count($lines); $li < $line_count; $li++) {
+            $line = $lines[$li];
             $trimmed = trim($line);
             if (strpos($trimmed, '|') !== false && !preg_match('/^[A-Z]\./', $trimmed)) {
                 $table_buffer[] = $trimmed;
                 continue;
             } else {
                 $flush_table();
+            }
+
+            // Blok tanda tangan: render 2 kolom rapi (kepala kiri, guru kanan).
+            if (ai_signature_block_start($trimmed)) {
+                $block = ai_signature_collect($lines, $li);
+                if (!empty($block)) {
+                    $out[] = ai_signature_html($block, $identity, $is_pdf);
+                    $li += count($block) - 1;
+                    continue;
+                }
+            }
+
+            // Baris identitas "Label : Nilai" → tabel agar titik dua sejajar.
+            $id_pair = ai_identity_colon_pair($trimmed, $identity);
+            if ($id_pair !== null) {
+                $id_pairs = [$id_pair];
+                $j = $li + 1;
+                while ($j < $line_count) {
+                    $next_line = trim($lines[$j]);
+                    if ($next_line === '') {
+                        $k = $j + 1;
+                        while ($k < $line_count && trim($lines[$k]) === '') {
+                            $k++;
+                        }
+                        if ($k < $line_count && ai_identity_colon_pair(trim($lines[$k]), $identity) !== null) {
+                            $j = $k;
+                            continue;
+                        }
+                        break;
+                    }
+                    $next_pair = ai_identity_colon_pair($next_line, $identity);
+                    if ($next_pair === null) {
+                        break;
+                    }
+                    $id_pairs[] = $next_pair;
+                    $j++;
+                }
+                $out[] = ai_identity_table_html($id_pairs, $is_pdf);
+                $li = $j - 1;
+                continue;
             }
 
             if ($trimmed === '') {
@@ -1681,7 +2422,7 @@ if (!function_exists('ai_format_perangkat_html')) {
 
 if (!function_exists('ai_build_perangkat_docx')) {
     // Bangun file Word (.docx) paket OpenXML lengkap (Word 2013-365 compliant, anti-corrupt).
-    function ai_build_perangkat_docx(array $dok): string {
+    function ai_build_perangkat_docx(array $dok, array $identity = []): string {
         $esc = function ($s) {
             $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$s);
             return htmlspecialchars($s, ENT_XML1 | ENT_QUOTES, 'UTF-8');
@@ -1689,6 +2430,72 @@ if (!function_exists('ai_build_perangkat_docx')) {
         $par = function ($text, $bold = false, $size = 22) use ($esc) {
             $b = $bold ? '<w:b/>' : '';
             return '<w:p><w:pPr><w:spacing w:after="120" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr>' . $b . '<w:sz w:val="' . $size . '"/><w:szCs w:val="' . $size . '"/></w:rPr><w:t xml:space="preserve">' . $esc($text) . '</w:t></w:r></w:p>';
+        };
+        $sig_par = function ($text, $bold = false, $underline = false, $size = 22) use ($esc) {
+            $rpr = ($bold ? '<w:b/>' : '') . ($underline ? '<w:u w:val="single"/>' : '')
+                . '<w:sz w:val="' . $size . '"/><w:szCs w:val="' . $size . '"/>';
+            return '<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr>'
+                . '<w:r><w:rPr>' . $rpr . '</w:rPr><w:t xml:space="preserve">' . $esc($text) . '</w:t></w:r></w:p>';
+        };
+        $sig_blank = '<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr></w:p>';
+        $id_par = function ($text, $bold = false) use ($esc) {
+            $b = $bold ? '<w:b/>' : '';
+            return '<w:p><w:pPr><w:spacing w:after="60" w:line="240" w:lineRule="auto"/></w:pPr>'
+                . '<w:r><w:rPr>' . $b . '<w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr><w:t xml:space="preserve">' . $esc($text) . '</w:t></w:r></w:p>';
+        };
+        $id_table = function (array $pairs) use ($id_par): string {
+            if (empty($pairs)) {
+                return '';
+            }
+            $xml = '<w:tbl><w:tblPr><w:tblW w:w="16500" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>'
+                . '<w:tblGrid><w:gridCol w:w="3300"/><w:gridCol w:w="400"/><w:gridCol w:w="12800"/></w:tblGrid>';
+            foreach ($pairs as $pair) {
+                $xml .= '<w:tr>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="3300" w:type="dxa"/></w:tcPr>' . $id_par((string)($pair[0] ?? '')) . '</w:tc>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="400" w:type="dxa"/></w:tcPr>' . $id_par(':') . '</w:tc>'
+                    . '<w:tc><w:tcPr><w:tcW w:w="12800" w:type="dxa"/></w:tcPr>' . $id_par((string)($pair[1] ?? '')) . '</w:tc>'
+                    . '</w:tr>';
+            }
+            return $xml . '</w:tbl>';
+        };
+        $embedded_images = [];
+        $sig_table = function (array $block) use ($sig_par, $sig_blank, $identity, &$embedded_images): string {
+            $d = ai_signature_parse($block, $identity);
+            $date_line = trim(($d['place'] !== '' ? $d['place'] . ', ' : '') . $d['date']);
+            $cell = function (string $top, string $role, string $name, string $nip_label, string $nip) use ($sig_par, $sig_blank, $date_line, $d, &$embedded_images): string {
+                $qr_xml = $sig_blank . $sig_blank;
+                $qr_url = ai_qr_signature_url($name, $role, $date_line, (string)($d['madrasah'] ?? ''), 120);
+                [$qr_code, $qr_bytes] = ai_http_get($qr_url, [], 15);
+                if ($qr_code >= 200 && $qr_code < 300 && strlen($qr_bytes) > 64 && substr($qr_bytes, 0, 4) === "\x89PNG") {
+                    $qr_idx = count($embedded_images) + 1;
+                    $qr_rid = 'rIdQr' . $qr_idx;
+                    $qr_media = 'media/qr' . $qr_idx . '.png';
+                    $embedded_images[$qr_media] = ['rid' => $qr_rid, 'data' => $qr_bytes];
+                    $qr_xml = '<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="40"/></w:pPr><w:r><w:drawing>'
+                        . '<wp:inline distT="0" distB="0" distL="0" distR="0" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+                        . '<wp:extent cx="900000" cy="900000"/><wp:docPr id="' . (3000 + $qr_idx) . '" name="QR ' . $qr_idx . '"/>'
+                        . '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+                        . '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+                        . '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+                        . '<pic:nvPicPr><pic:cNvPr id="0" name="QR ' . $qr_idx . '"/><pic:cNvPicPr/></pic:nvPicPr>'
+                        . '<pic:blipFill><a:blip r:embed="' . $qr_rid . '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+                        . '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="900000" cy="900000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+                        . '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+                }
+                return '<w:tc><w:tcPr><w:tcW w:w="8250" w:type="dxa"/></w:tcPr>'
+                    . $sig_par($top)
+                    . $sig_blank
+                    . $sig_par($role)
+                    . $qr_xml
+                    . $sig_par('( ' . $name . ' )', true, true)
+                    . $sig_par($nip_label . ' ' . $nip)
+                    . '</w:tc>';
+            };
+            return '<w:tbl><w:tblPr><w:tblW w:w="16500" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>'
+                . '<w:tblGrid><w:gridCol w:w="8250"/><w:gridCol w:w="8250"/></w:tblGrid><w:tr>'
+                . $cell('Mengetahui,', $d['left_role'], $d['left_name'], 'NIP.', $d['left_nip'])
+                . $cell($date_line, $d['right_role'], $d['right_name'], 'NIP/NUPTK.', $d['right_nip'])
+                . '</w:tr></w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>';
         };
 
         $body = $par($dok['judul'] ?? 'Dokumen Perangkat', true, 28);
@@ -1719,7 +2526,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
         }
 
         $body .= $par('ISI DOKUMEN LENGKAP', true, 24);
-        $isi_raw = trim(ai_normalize_langkah_tables((string)($dok['isi_dokumen'] ?? '')));
+        $isi_raw = trim(ai_normalize_langkah_tables(ai_normalize_escaped_text(ai_apply_identity_placeholders((string)($dok['isi_dokumen'] ?? ''), $identity))));
 
         $docx_lines = preg_split('/\r\n|\r|\n/', $isi_raw !== '' ? $isi_raw : '(kosong)');
         $tbl_buf = [];
@@ -1742,7 +2549,15 @@ if (!function_exists('ai_build_perangkat_docx')) {
                 $rows_data[] = $cols;
             }
 
-            if ($max_c > 0 && !empty($rows_data)) {
+            $too_wide = false;
+            foreach ($rows_data as $cols) {
+                if (strlen(implode(' | ', $cols)) > 1500) { $too_wide = true; break; }
+            }
+            if ($too_wide) {
+                foreach ($rows_data as $cols) {
+                    $body .= $par(implode(' | ', $cols));
+                }
+            } elseif ($max_c > 0 && !empty($rows_data)) {
                 $total_w = 16500; // total dxa width for Landscape F4
                 $col_w = floor($total_w / $max_c);
                 $fontSize = ($max_c > 7) ? 17 : 20; // 8.5pt or 10pt
@@ -1784,15 +2599,54 @@ if (!function_exists('ai_build_perangkat_docx')) {
             $tbl_buf = [];
         };
 
-        $embedded_images = [];
-
-        foreach ($docx_lines as $ln) {
+        for ($di = 0, $dl_count = count($docx_lines); $di < $dl_count; $di++) {
+            $ln = $docx_lines[$di];
             $trimmed = trim($ln);
             if (strpos($trimmed, '|') !== false && !preg_match('/^[A-Z]\./', $trimmed)) {
                 $tbl_buf[] = $trimmed;
                 continue;
             } else {
                 $flush_docx_tbl();
+            }
+
+            // Blok tanda tangan: tabel 2 kolom tanpa garis.
+            if (ai_signature_block_start($trimmed)) {
+                $block = ai_signature_collect($docx_lines, $di);
+                if (!empty($block)) {
+                    $body .= $sig_table($block);
+                    $di += count($block) - 1;
+                    continue;
+                }
+            }
+
+            // Identitas "Label : Nilai" → tabel agar titik dua sejajar.
+            $id_pair = ai_identity_colon_pair($trimmed, $identity);
+            if ($id_pair !== null) {
+                $id_pairs = [$id_pair];
+                $j = $di + 1;
+                while ($j < $dl_count) {
+                    $next_line = trim($docx_lines[$j]);
+                    if ($next_line === '') {
+                        $k = $j + 1;
+                        while ($k < $dl_count && trim($docx_lines[$k]) === '') {
+                            $k++;
+                        }
+                        if ($k < $dl_count && ai_identity_colon_pair(trim($docx_lines[$k]), $identity) !== null) {
+                            $j = $k;
+                            continue;
+                        }
+                        break;
+                    }
+                    $next_pair = ai_identity_colon_pair($next_line, $identity);
+                    if ($next_pair === null) {
+                        break;
+                    }
+                    $id_pairs[] = $next_pair;
+                    $j++;
+                }
+                $body .= $id_table($id_pairs);
+                $di = $j - 1;
+                continue;
             }
 
             if (preg_match('/^\[GAMBAR:\s*(.*?)\]$/i', $trimmed, $m)) {
@@ -1851,6 +2705,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
             . '<Default Extension="xml" ContentType="application/xml"/>'
             . '<Default Extension="jpeg" ContentType="image/jpeg"/>'
             . '<Default Extension="jpg" ContentType="image/jpeg"/>'
+            . '<Default Extension="png" ContentType="image/png"/>'
             . '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
             . '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
             . '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
@@ -1911,7 +2766,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
 
 if (!function_exists('ai_build_perangkat_xlsx')) {
     // Bangun file Excel (.xlsx) dengan Sheet Identitas & Sheet Matriks/Tabel utuh (Landscape F4).
-    function ai_build_perangkat_xlsx(array $dok): string {
+    function ai_build_perangkat_xlsx(array $dok, array $identity = []): string {
         if (!class_exists('PhpOffice\\PhpSpreadsheet\\Spreadsheet')) {
             throw new Exception('PhpSpreadsheet tidak tersedia.');
         }
@@ -1961,14 +2816,77 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
         $sh2->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE);
         $sh2->getPageSetup()->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_FOLIO);
 
-        $lines = preg_split('/\r\n|\r|\n/', trim(ai_normalize_langkah_tables((string)($dok['isi_dokumen'] ?? ''))));
+        $lines = preg_split('/\r\n|\r|\n/', trim(ai_normalize_langkah_tables(ai_normalize_escaped_text(ai_apply_identity_placeholders((string)($dok['isi_dokumen'] ?? ''), $identity)))));
         $row_idx = 1;
         $max_col_idx = 1;
 
-        foreach ($lines as $ln) {
+        for ($xi = 0, $xl_count = count($lines); $xi < $xl_count; $xi++) {
+            $ln = $lines[$xi];
             $trimmed = trim($ln);
             if ($trimmed === '') {
                 $row_idx++;
+                continue;
+            }
+
+            // Blok tanda tangan: dua kolom A/B.
+            if (ai_signature_block_start($trimmed)) {
+                $block = ai_signature_collect($lines, $xi);
+                if (!empty($block)) {
+                    $d = ai_signature_parse($block, $identity);
+                    $date_line = trim(($d['place'] !== '' ? $d['place'] . ', ' : '') . $d['date']);
+                    $sh2->setCellValue('A' . $row_idx, 'Mengetahui,');
+                    $sh2->setCellValue('B' . $row_idx, $date_line);
+                    $row_idx += 2;
+                    $sh2->setCellValue('A' . $row_idx, $d['left_role']);
+                    $sh2->setCellValue('B' . $row_idx, $d['right_role']);
+                    $row_idx += 2;
+                    $sh2->setCellValue('A' . $row_idx, '( ' . $d['left_name'] . ' )');
+                    $sh2->setCellValue('B' . $row_idx, '( ' . $d['right_name'] . ' )');
+                    $sh2->getStyle('A' . $row_idx . ':B' . $row_idx)->getFont()->setBold(true);
+                    $row_idx++;
+                    $sh2->setCellValue('A' . $row_idx, 'NIP. ' . $d['left_nip']);
+                    $sh2->setCellValue('B' . $row_idx, 'NIP/NUPTK. ' . $d['right_nip']);
+                    $row_idx++;
+                    $xi += count($block) - 1;
+                    $max_col_idx = max($max_col_idx, 2);
+                    continue;
+                }
+            }
+
+            // Identitas "Label : Nilai" → 3 kolom (label, titik dua, nilai).
+            $id_pair = ai_identity_colon_pair($trimmed, $identity);
+            if ($id_pair !== null) {
+                $id_pairs = [$id_pair];
+                $j = $xi + 1;
+                while ($j < $xl_count) {
+                    $next_line = trim($lines[$j]);
+                    if ($next_line === '') {
+                        $k = $j + 1;
+                        while ($k < $xl_count && trim($lines[$k]) === '') {
+                            $k++;
+                        }
+                        if ($k < $xl_count && ai_identity_colon_pair(trim($lines[$k]), $identity) !== null) {
+                            $j = $k;
+                            continue;
+                        }
+                        break;
+                    }
+                    $next_pair = ai_identity_colon_pair($next_line, $identity);
+                    if ($next_pair === null) {
+                        break;
+                    }
+                    $id_pairs[] = $next_pair;
+                    $j++;
+                }
+                foreach ($id_pairs as $pair) {
+                    $sh2->setCellValue('A' . $row_idx, (string)($pair[0] ?? ''));
+                    $sh2->setCellValue('B' . $row_idx, ':');
+                    $sh2->setCellValue('C' . $row_idx, (string)($pair[1] ?? ''));
+                    $sh2->getStyle('A' . $row_idx)->getFont()->setBold(true);
+                    $row_idx++;
+                }
+                $max_col_idx = max($max_col_idx, 3);
+                $xi = $j - 1;
                 continue;
             }
 
