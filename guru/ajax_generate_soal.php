@@ -808,16 +808,34 @@ if ($aksi === 'generate') {
         $it['tp'] = trim((string)($it['tp'] ?? ''));
         $it['gambar'] = trim((string)($it['gambar'] ?? ''));
         $it['bobot'] = (float)($it['bobot'] ?? 1);
-        if (!empty($it['opsi']) && is_array($it['opsi'])) {
-            $it['opsi'] = [
-                'A' => (string)($it['opsi']['A'] ?? ''),
-                'B' => (string)($it['opsi']['B'] ?? ''),
-                'C' => (string)($it['opsi']['C'] ?? ''),
-                'D' => (string)($it['opsi']['D'] ?? ''),
-            ];
-        } else {
-            $it['opsi'] = new stdClass();
+        // Normalisasi opsi: objek {A,B,C,D}, daftar [0..3], JSON string, atau kunci pilihan_jawaban.
+        $opsi_raw = $it['opsi'] ?? ($it['pilihan_jawaban'] ?? []);
+        if (is_string($opsi_raw)) {
+            $decoded = json_decode($opsi_raw, true);
+            $opsi_raw = is_array($decoded) ? $decoded : [];
         }
+        if (!is_array($opsi_raw)) {
+            $opsi_raw = [];
+        }
+        $opsi_norm = ['A' => '', 'B' => '', 'C' => '', 'D' => ''];
+        if (array_is_list($opsi_raw)) {
+            foreach (array_values($opsi_raw) as $oi => $ov) {
+                if ($oi >= 4) break;
+                if (is_array($ov)) {
+                    $ov = $ov['text'] ?? $ov['teks'] ?? $ov['isi'] ?? $ov['value'] ?? '';
+                }
+                $opsi_norm[chr(65 + $oi)] = trim((string)$ov);
+            }
+        } else {
+            foreach (['A', 'B', 'C', 'D'] as $ok) {
+                $ov = $opsi_raw[$ok] ?? $opsi_raw[strtolower($ok)] ?? '';
+                if (is_array($ov)) {
+                    $ov = $ov['text'] ?? $ov['teks'] ?? $ov['isi'] ?? $ov['value'] ?? '';
+                }
+                $opsi_norm[$ok] = trim((string)$ov);
+            }
+        }
+        $it['opsi'] = (implode('', $opsi_norm) !== '') ? $opsi_norm : new stdClass();
         $it['tabel'] = $norm_tabel($it['tabel'] ?? []);
         // Fallback: bila Menjodohkan tanpa tabel tapi opsi terisi, konversi opsi jadi kolom kanan.
         if ($b === 'Menjodohkan' && count($it['tabel']) === 0) {

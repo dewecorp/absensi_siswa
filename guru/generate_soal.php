@@ -557,8 +557,9 @@ include '../templates/sidebar.php';
                                 <input type="text" name="sub_topik" id="ai_sub_topik" class="form-control" placeholder="Contoh: Tahapan pupa">
                             </div>
                             <div class="col-md-4 form-group">
-                                <label>Upload Materi <span class="text-muted">(opsional, .pdf/.docx/.txt, ebook PDF didukung, maks 20MB)</span></label>
+                                <label>Upload Ringkasan Materi <span class="text-muted">(opsional, .pdf/.docx/.txt, maks 20MB)</span></label>
                                 <input type="file" name="materi_file" id="ai_file" class="form-control-file" accept=".pdf,.docx,.txt">
+                                <small class="text-danger d-block mt-1"><i class="fas fa-exclamation-triangle mr-1"></i>Unggah <b>ringkasan/bab</b>, BUKAN ebook penuh. Materi ini WAJIB dibaca sebagai acuan.</small>
                             </div>
                             <div class="col-12 form-group">
                                 <label class="font-weight-bold">2. Paket Bentuk Soal <small class="text-muted">(centang + isi jumlah per bentuk)</small></label>
@@ -627,8 +628,9 @@ include '../templates/sidebar.php';
                                 </div>
                             </div>
                             <div class="col-md-6 form-group">
-                                <label class="font-weight-bold">Materi Detail <span class="text-muted small font-weight-normal">(opsional — ketik manual / tempel materi)</span></label>
-                                <textarea name="materi" id="ai_materi" class="form-control" rows="10" style="min-height: 220px;" placeholder="Opsional: tempel ringkasan materi, teks bab, atau poin-poin penting... (bisa digabung dengan file upload)"></textarea>
+                                <label class="font-weight-bold">Materi Detail <span class="text-muted small font-weight-normal">(opsional — ketik manual / tempel ringkasan materi)</span></label>
+                                <textarea name="materi" id="ai_materi" class="form-control" rows="10" style="min-height: 220px;" placeholder="Tempel RINGKASAN materi di sini. Kolom ini DIBACA sebagai acuan utama... (bisa digabung dengan file upload)"></textarea>
+                                <small class="text-muted d-block mt-1"><i class="fas fa-book-open mr-1"></i>Isi ringkasan/bab yang relevan saja — jangan tempel ebook penuh.</small>
                             </div>
                             <div class="col-md-6 form-group">
                                 <label class="font-weight-bold">Instruksi Tambahan <span class="text-muted small font-weight-normal">(opsional — perintah khusus tambahan)</span></label>

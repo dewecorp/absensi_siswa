@@ -295,9 +295,10 @@ if ($aksi === 'generate') {
             $has_remedial = stripos($t, 'remedial') !== false;
             $has_refleksi_guru = stripos($t, 'refleksi guru') !== false;
             $has_asesmen = stripos($t, 'asesmen') !== false;
-            return $has_rubrik && $has_remedial && $has_refleksi_guru && $has_asesmen;
+            $opsi_ok = !ai_asesmen_missing_options($t);
+            return $has_rubrik && $has_remedial && $has_refleksi_guru && $has_asesmen && $opsi_ok;
         };
-        $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi). Tulis ULANG bagian-bagian itu secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Jangan meringkas.";
+        $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi), dan/atau soal Pilihan Ganda/Pilihan Ganda Kompleks tidak disertai pilihan jawaban. Tulis ULANG bagian-bagian itu secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Setiap soal Pilihan Ganda WAJIB ditulis LENGKAP dengan opsi A., B., C., D. lalu kunci 1 huruf; setiap Pilihan Ganda Kompleks WAJIB dengan opsi A., B., C., D. lalu kunci 2 huruf. DILARANG hanya menulis pertanyaan dan kunci tanpa pilihan jawaban. Tabel Program Remedial, Pengayaan, dan Refleksi WAJIB ditulis sebagai tabel BERISI BARIS DATA nyata (baris header lalu 2-3 baris data pada baris terpisah), DILARANG menulis kata \"Tabel:\" saja tanpa baris data.";
         foreach ($chapters as $c) {
             $base_prompt = ai_build_single_chapter_prompt($in_base, $c, $scope_label);
             $attempt = 0;
@@ -355,10 +356,11 @@ if ($aksi === 'generate') {
                 && stripos($t, 'rubrik') !== false
                 && stripos($t, 'remedial') !== false
                 && stripos($t, 'refleksi guru') !== false
-                && stripos($t, 'asesmen') !== false;
+                && stripos($t, 'asesmen') !== false
+                && !ai_asesmen_missing_options($t);
         };
         if (!$doc_check(trim((string)($data['isi_dokumen'] ?? '')))) {
-            $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian asesmen, remedial/pengayaan, dan refleksi. Tulis ULANG secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Jangan meringkas.";
+            $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian asesmen, remedial/pengayaan, dan refleksi, dan/atau soal Pilihan Ganda/Pilihan Ganda Kompleks tidak disertai pilihan jawaban. Tulis ULANG secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Setiap soal Pilihan Ganda WAJIB dengan opsi A., B., C., D. lalu kunci 1 huruf; setiap Pilihan Ganda Kompleks WAJIB dengan opsi A., B., C., D. lalu kunci 2 huruf. DILARANG hanya menulis pertanyaan dan kunci tanpa pilihan jawaban. Tabel Program Remedial, Pengayaan, dan Refleksi WAJIB ditulis sebagai tabel BERISI BARIS DATA nyata (baris header lalu 2-3 baris data pada baris terpisah), DILARANG menulis kata \"Tabel:\" saja tanpa baris data.";
             [$ok2, $data2] = $call_ai($prompt . $reinforce);
             if ($ok2 && is_array($data2) && trim((string)($data2['isi_dokumen'] ?? '')) !== '') {
                 $ok = true;
@@ -430,7 +432,7 @@ if ($aksi === 'simpan') {
     $status = in_array($payload['status'] ?? '', ['Draft', 'Aktif', 'Arsip'], true) ? $payload['status'] : 'Aktif';
     $cp = trim((string)($doc['cp'] ?? ''));
     $tp = trim((string)($doc['tp'] ?? ''));
-    $materi = trim((string)($payload['materi'] ?? $doc['materi'] ?? ''));
+    $materi = ai_reflow_materi_items(trim((string)($payload['materi'] ?? $doc['materi'] ?? '')));
     $tujuan = trim((string)($doc['tujuan_pembelajaran'] ?? ''));
     $indikator = trim((string)($doc['indikator'] ?? ''));
     $deskripsi = trim((string)($doc['deskripsi'] ?? ''));
@@ -637,7 +639,7 @@ if ($aksi === 'unduh' || $aksi === 'unduh_paket') {
                 };
                 $add('A. CAPAIAN PEMBELAJARAN (CP)', $row['cp'] ?? '');
                 $add('B. TUJUAN PEMBELAJARAN (TP)', $row['tp'] ?? '');
-                $add('C. MATERI POKOK', trim(trim((string)($row['materi_tp'] ?? '')) . "\n" . trim((string)($row['materi'] ?? ''))));
+                $add('C. MATERI POKOK', ai_materi_pokok_combined((string)($row['materi_tp'] ?? ''), (string)($row['materi'] ?? '')));
                 $add('D. TUJUAN PEMBELAJARAN KHUSUS', $row['tujuan_pembelajaran'] ?? '');
                 $add('E. INDIKATOR KETERCAPAIAN', $row['indikator'] ?? '');
                 $add('F. DESKRIPSI / CATATAN', $row['deskripsi'] ?? '');

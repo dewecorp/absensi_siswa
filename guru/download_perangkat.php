@@ -106,7 +106,7 @@ $dok = [
         };
         $add('A. CAPAIAN PEMBELAJARAN (CP)', $row['cp'] ?? '');
         $add('B. TUJUAN PEMBELAJARAN (TP)', $row['tp'] ?? '');
-        $add('C. MATERI POKOK', trim(trim((string)($row['materi_tp'] ?? '')) . "\n" . trim((string)($row['materi'] ?? ''))));
+        $add('C. MATERI POKOK', ai_materi_pokok_combined((string)($row['materi_tp'] ?? ''), (string)($row['materi'] ?? '')));
         $add('D. TUJUAN PEMBELAJARAN KHUSUS', $row['tujuan_pembelajaran'] ?? '');
         $add('E. INDIKATOR KETERCAPAIAN', $row['indikator'] ?? '');
         $add('F. DESKRIPSI / CATATAN', $row['deskripsi'] ?? '');

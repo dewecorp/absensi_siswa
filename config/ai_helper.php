@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // Konektor AI per guru untuk generate soal (Gemini + OpenAI/ChatGPT).
 // Kunci API milik masing-masing guru (tersimpan di tb_guru, bukan admin).
 
@@ -304,7 +304,7 @@ if (!function_exists('ai_curriculum_knowledge')) {
 
         $lines = [];
         $lines[] = '=======================================================';
-        $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — BSKAP 046/2025:';
+        $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU â€” BSKAP 046/2025:';
 
         // Referensi kurikulum yang diupload admin (prioritas tertinggi).
         $ref_block = ['lines' => [], 'sources' => [], 'has_upload' => false];
@@ -464,6 +464,30 @@ if (!function_exists('ai_materi_potong_relevan')) {
             return $text;
         }
         require_once __DIR__ . '/kurikulum_helper.php';
+        // Tanpa topik/kata kunci (mis. mode Modul Ajar semua bab), jangan hanya
+        // mengambil awal dokumen: ambil jendela tersebar agar materi semester 2
+        // yang berada di bagian akhir tetap terbaca.
+        if (empty($keywords)) {
+            $total = mb_strlen($text);
+            $head = mb_substr($text, 0, 700);
+            $budget = $max_chars - mb_strlen($head) - 300;
+            if ($budget > 0) {
+                $win = 1400;
+                $count = max(4, (int)floor($budget / ($win + 20)));
+                $span = $total / max(1, $count);
+                $parts = [$head];
+                $used = mb_strlen($head);
+                for ($i = 0; $i < $count; $i++) {
+                    $start = (int)round($i * $span);
+                    $piece = mb_substr($text, $start, $win);
+                    if ($used + mb_strlen($piece) > $max_chars - 250) break;
+                    $parts[] = $piece;
+                    $used += mb_strlen($piece);
+                }
+                return implode("\n...\n", $parts)
+                    . "\n\n[...potongan materi tersebar; teks lengkap " . number_format($total, 0, ',', '.') . " karakter. Untuk hasil lebih fokus, unggah/tempel RINGKASAN bab yang relevan saja.]";
+            }
+        }
         if (function_exists('kurikulum_ref_excerpt')) {
             $out = kurikulum_ref_excerpt($text, $keywords, $max_chars);
             $out = preg_replace(
@@ -474,6 +498,58 @@ if (!function_exists('ai_materi_potong_relevan')) {
             return (string)$out;
         }
         return mb_substr($text, 0, $max_chars);
+    }
+}
+
+if (!function_exists('ai_reflow_materi_items')) {
+    // AI kadang memecah satu butir "Materi Pokok" menjadi banyak baris karena
+    // word-wrap, sehingga tampil "1. Menghormati / Perbedaan Budaya / ...".
+    // Fungsi ini menyatukan kembali baris terpotong lalu menaruh tiap nomor di baris sendiri.
+    function ai_reflow_materi_items(?string $text): string
+    {
+        $text = str_replace(["\r\n", "\r"], "\n", (string)$text);
+        $text = trim($text);
+        if ($text === '') {
+            return '';
+        }
+        // Gabungkan semua whitespace (termasuk newline hasil word-wrap) jadi spasi.
+        $flat = preg_replace('/\s+/u', ' ', $text);
+        $flat = (string)$flat;
+        // Sisipkan baris baru sebelum penanda butir agar tiap butir di baris sendiri:
+        // nomor "1." "2.", "Bab 3", dan huruf "a." "b.".
+        $flat = preg_replace('/(?<=\S)\s+(?=\d{1,2}\.\s)/u', "\n", $flat);
+        $flat = preg_replace('/(?<=\S)\s+(?=Bab\s+\d)/ui', "\n", $flat);
+        $flat = preg_replace('/(?<=\S)\s+(?=(?:Pertemuan|Topik|Sub\s*Topik|Unit)\s+\d)/ui', "\n", $flat);
+        $flat = preg_replace('/(?<=\S)\s+(?=[a-e]\.\s)/u', "\n", $flat);
+        $flat = preg_replace('/[ \t]+/u', ' ', (string)$flat);
+        return trim((string)$flat);
+    }
+}
+
+if (!function_exists('ai_materi_pokok_combined')) {
+    // Gabungkan materi_tp + materi untuk tampilan, rapikan nomor, dan buang butir duplikat.
+    function ai_materi_pokok_combined(?string $a, ?string $b): string
+    {
+        $parts = [];
+        $seen = [];
+        foreach ([$a, $b] as $src) {
+            $reflow = ai_reflow_materi_items($src);
+            if ($reflow === '') {
+                continue;
+            }
+            foreach (preg_split('/\n+/u', $reflow) ?: [] as $item) {
+                $item = trim((string)$item);
+                if ($item === '') {
+                    continue;
+                }
+                $key = mb_strtolower(preg_replace('/\s+/u', ' ', $item));
+                if (!isset($seen[$key])) {
+                    $seen[$key] = true;
+                    $parts[] = $item;
+                }
+            }
+        }
+        return implode("\n", $parts);
     }
 }
 
@@ -719,6 +795,9 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '- Untuk input yang sama (mapel, kelas, semester, topik, materi), hasil harus stabil/konsisten: urutan bab, ruang lingkup, dan istilah tidak boleh berubah-ubah.';
         $lines[] = '- Bila pembagian semester tidak ditetapkan eksplisit oleh BSKAP (karena BSKAP hanya CP), tulis pemetaan sebagai usulan ATP berdasarkan CP BSKAP 046/2025 + buku teks resmi, dan jangan mengklaim sebagai "ketetapan resmi BSKAP untuk pembagian semester".';
         $lines[] = '- Gunakan istilah murid, fase, capaian pembelajaran, tujuan pembelajaran sesuai CP 046/2025.';
+        if (trim((string)($in['semester'] ?? '')) !== '') {
+            $lines[] = '- SEMESTER MUTLAK: ' . trim((string)$in['semester']) . '. SELURUH bab, tujuan pembelajaran, materi, langkah pembelajaran, dan asesmen WAJIB materi semester tersebut. DILARANG KERAS menampilkan/menukar materi semester lain (mis. permintaan Semester 2 tidak boleh diisi materi Semester 1).';
+        }
 
         // Update Pengetahuan CP BSKAP 046/2025 & Kurikulum
         $curriculum_info = ai_curriculum_knowledge($in);
@@ -767,8 +846,9 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         }
         if (trim((string)($in['sub_topik'] ?? '')) !== '') $lines[] = '- Sub topik (fokus turunan): ' . trim((string)$in['sub_topik']);
         if (trim((string)($in['materi'] ?? '')) !== '') {
-            $lines[] = '- Materi detail: ' . $in['materi'];
-            $lines[] = 'BATASAN TOPIK: hanya susun perangkat dari topik/sub-topik dan materi di atas. JANGAN melebar ke bab lain di luar itu.';
+            $lines[] = '- ACUAN MATERI DETAIL DARI GURU (WAJIB DIBACA SELURUHNYA, DILARANG DILEWATI):';
+            $lines[] = $in['materi'];
+            $lines[] = 'BATASAN TOPIK: hanya susun perangkat dari topik/sub-topik dan materi di atas. JANGAN melebar ke bab lain di luar itu. Materi tersebut adalah materi ' . (!empty($sem_clean) ? $sem_clean : 'semester terpilih') . '; jangan menukarnya ke semester lain.';
         } else {
             $lines[] = '- Materi detail: tidak diberikan. Susun perangkat secara terstruktur dan komprehensif sesuai mapel/kelas/semester dan kurikulum yang ditentukan.';
         }
@@ -888,7 +968,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '     3 | Pertemuan 1 | Penutup | Refleksi (Mindful), rangkuman bersama, penugasan tindak lanjut, doa dan salam. | Murid menyampaikan refleksi lisan atau tertulis sesuai kesiapan. | 10 menit';
         $lines[] = '     (lanjutkan menulis judul + tabel yang sama untuk Pertemuan 2, 3, 4, dst. sampai seluruh pertemuan bab ini selesai)';
         $lines[] = '';
-        $lines[] = '  I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS PER JENIS!):';
+        $lines[] = '  I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL â€” DILARANG HANYA 1 BARIS PER JENIS!):';
         $lines[] = '     1. ASESMEN DIAGNOSTIK';
         $lines[] = '        - Tanya Jawab: [tuliskan 3-5 pertanyaan lisan untuk mengukur pengetahuan awal murid tentang materi bab ini]';
         $lines[] = '        - Kuis/Aktivitas Singkat: [tuliskan permainan/aktivitas pembuka untuk memetakan kesiapan dan minat awal murid]';
@@ -902,7 +982,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '     3. ASESMEN SUMATIF (AKHIR BAB)';
         $lines[] = '        - Produk / Proyek: [tuliskan nama tugas produk/karya akhir bab beserta aspek penilaiannya: isi, struktur, kerapian, kreativitas]';
         $lines[] = '        - Praktik / Kinerja: [tuliskan bentuk unjuk kerja/performansi/presentasi beserta aspek penilaiannya]';
-        $lines[] = '        - Tes Tertulis: [tuliskan kisi-kisi tes tertulis MINIMAL 10 soal Pilihan Ganda + 5 soal Pilihan Ganda Kompleks + 5 soal Isian Singkat + 5 soal Uraian beserta KUNCI LENGKAP dan bobot skor dengan TOTAL SKOR MAKSIMAL 100]. ATURAN JENIS TERTULIS: Pilihan Ganda WAJIB beropsi A-D + kunci 1 huruf; Isian Singkat WAJIB kalimat rumpang bertitik-titik + kunci kata; Uraian WAJIB kunci jawaban model lengkap; Pilihan Ganda Kompleks kunci tepat 2 huruf. DILARANG menyebut "Pilihan Ganda" untuk kalimat titik-titik, dan DILARANG mengosongkan kunci jenis apa pun.';
+        $lines[] = '        - Tes Tertulis: [tuliskan NASKAH SOAL LENGKAP (BUKAN hanya kisi-kisi/tabel ringkas) MINIMAL 10 soal Pilihan Ganda + 5 soal Pilihan Ganda Kompleks + 5 soal Isian Singkat + 5 soal Uraian beserta KUNCI LENGKAP dan bobot skor dengan TOTAL SKOR MAKSIMAL 100]. ATURAN JENIS TERTULIS: (1) Pilihan Ganda WAJIB ditulis LENGKAP dengan pertanyaan + pilihan jawaban A., B., C., D. (4 opsi nyata) + kunci 1 huruf â€” DILARANG menulis soal PG hanya berisi pertanyaan dan kunci tanpa pilihan jawaban; (2) Pilihan Ganda Kompleks WAJIB pertanyaan + pilihan A., B., C., D. (4 opsi) + kunci 2 huruf (mis. A,C) â€” DILARANG hanya kunci tanpa opsi; (3) Isian Singkat WAJIB kalimat rumpang bertitik-titik + kunci kata; (4) Uraian WAJIB kunci jawaban model lengkap. DILARANG menyebut "Pilihan Ganda" untuk kalimat titik-titik, dan DILARANG mengosongkan kunci jenis apa pun. Contoh format PG yang BENAR: "1. (PG) Ibu kota Provinsi Jawa Barat adalah ... A. Bandung B. Semarang C. Surabaya D. Medan â€” Kunci: A".';
         $lines[] = '';
         $lines[] = '  J. KEGIATAN REMEDIAL DAN PENGAYAAN (WAJIB RINCI DAN DETAIL):';
         $lines[] = '     1. KEGIATAN REMEDIAL (BAGI MURID YANG BELUM MENCAPAI TUJUAN PEMBELAJARAN):';
@@ -910,22 +990,22 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '        - Bentuk Kegiatan: (a) pengulangan materi esensial dengan pendekatan individual/kelompok kecil; (b) bimbingan bertahap (scaffolding) sesuai kesulitan murid; (c) pemberian tugas individual tambahan yang sifatnya memperbaiki pemahaman; (d) pendampingan tutor sebaya dari murid yang sudah tuntas.';
         $lines[] = '        - Waktu Pelaksanaan: di luar jam KBM utama atau pada kegiatan pendampingan khusus.';
         $lines[] = '        - Kriteria Keberhasilan: murid mampu menunjukkan capaian minimal sesuai indikator ketercapaian tujuan pembelajaran.';
-        $lines[] = '        - Tabel Program Remedial: No | Nama Murid | Indikator Belum Tuntas | Bentuk Kegiatan Remedial | Hasil.';
+        $lines[] = '        - Tabel Program Remedial (WAJIB tabel NYATA, bukan teks "Tabel: ..."): tulis baris header "No | Nama Murid | Indikator Belum Tuntas | Bentuk Kegiatan Remedial | Hasil" lalu LANGSUNG 2-3 baris data pada baris terpisah (contoh: "1 | Ahmad | Menjelaskan konsep ... | Bimbingan terbimbing | Tuntas (78)"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
         $lines[] = '     2. KEGIATAN PENGAYAAN (BAGI MURID YANG TELAH MENCAPAI/MELEBIHI TUJUAN PEMBELAJARAN):';
         $lines[] = '        - Identifikasi Murid: murid dengan daya tangkap cepat dan hasil belajar di atas capaian teman sekelas.';
         $lines[] = '        - Bentuk Kegiatan: (a) penugasan proyek tambahan yang lebih menantang; (b) eksplorasi soal-soal HOTS (Higher Order Thinking Skills); (c) kegiatan tutor sebaya untuk membantu teman; (d) pengayaan literasi terkait materi dengan sumber bacaan lebih luas.';
         $lines[] = '        - Waktu Pelaksanaan: menyatu dalam kegiatan pembelajaran atau penugasan mandiri terstruktur.';
         $lines[] = '        - Kriteria Keberhasilan: murid mampu menghasilkan karya/analisis mendalam melebihi capaian standar minimum.';
-        $lines[] = '        - Tabel Program Pengayaan: No | Nama Murid | Bentuk Pengayaan | Target Capaian | Hasil.';
+        $lines[] = '        - Tabel Program Pengayaan (WAJIB tabel NYATA, bukan teks "Tabel: ..."): tulis baris header "No | Nama Murid | Bentuk Pengayaan | Target Capaian | Hasil" lalu LANGSUNG 2-3 baris data pada baris terpisah (contoh: "1 | Siti | Proyek poster kampanye | Menganalisis kasus baru | Sangat baik"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
         $lines[] = '';
         $lines[] = '  K. REFLEKSI PESERTA DIDIK DAN GURU (WAJIB RINCI DAN DETAIL):';
         $lines[] = '     1. REFLEKSI PESERTA DIDIK';
-        $lines[] = '        - Tuliskan tabel refleksi murid: No | Pernyataan Refleksi Bab Ini | Sudah Dapat | Masih Perlu Belajar Lagi.';
+        $lines[] = '        - Tabel refleksi murid (WAJIB tabel NYATA): tulis header "No | Pernyataan Refleksi Bab Ini | Sudah Dapat | Masih Perlu Belajar Lagi" lalu LANGSUNG 5-7 baris pernyataan pada baris terpisah (contoh: "1 | Saya dapat menjelaskan konsep utama | [ ] | [ ]"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
         $lines[] = '        - Sertakan 5-7 butir pernyataan reflektif yang relevan dengan tujuan pembelajaran bab ini (contoh: "Saya dapat menjelaskan konsep utama bab ini dengan bahasa sendiri.").';
         $lines[] = '        - Sertakan pertanyaan refleksi terbuka: "Apa hal paling menarik yang kamu pelajari pada bab ini?", "Bagian mana yang masih sulit kamu pahami?", "Bagaimana materi ini bermanfaat dalam kehidupanmu?".';
         $lines[] = '     2. REFLEKSI GURU';
-        $lines[] = '        - Pemetaan Kemampuan Murid: tulis TABEL No | Nama Murid | Belum Berkembang | Mulai Berkembang | Berkembang Sesuai Harapan | Sangat Berkembang untuk merencanakan pembelajaran bab berikutnya.';
-        $lines[] = '        - Refleksi Strategi Pembelajaran: tuliskan tabel No | Pendekatan/Strategi Mengajar | Sudah Saya Lakukan | Sudah Dilakukan Tetapi Belum Efektif | Masih Perlu Ditingkatkan.';
+        $lines[] = '        - Pemetaan Kemampuan Murid (WAJIB tabel NYATA): tulis header "No | Nama Murid | Belum Berkembang | Mulai Berkembang | Berkembang Sesuai Harapan | Sangat Berkembang" lalu LANGSUNG 2-3 baris nama murid (contoh: "1 | Ahmad |  | [ ] | [ ] | [ ]"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
+        $lines[] = '        - Refleksi Strategi Pembelajaran (WAJIB tabel NYATA): tulis header "No | Pendekatan/Strategi Mengajar | Sudah Saya Lakukan | Sudah Dilakukan Tetapi Belum Efektif | Masih Perlu Ditingkatkan" lalu LANGSUNG 4-6 baris strategi pada baris terpisah, bukan teks instruksi "Tabel:".';
         $lines[] = '        - Sertakan 6-8 butir pernyataan evaluasi diri guru (kesiapan media/alat peraga, keterlibatan aktif murid, kejelasan instruksi, pengelolaan diferensiasi, pengelolaan waktu, dan penilaian).';
         $lines[] = '        - Rencana Tindak Lanjut: uraikan perbaikan konkret yang akan dilakukan guru pada pembelajaran berikutnya.';
         $lines[] = '  ====================================================================';
@@ -958,7 +1038,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '4. JANGAN MEMBUAT GAMBAR JIKA TIDAK DIBUTUHKAN: Hanya cantumkan blok [GAMBAR: ...] bila materi atau jenis perangkat (seperti LKPD, PPT, Modul Ajar) benar-benar memerlukan stimulus visual untuk pembelajaran siswa.';
         $lines[] = 'Jawab HANYA dengan JSON valid (tanpa markdown, tanpa penjelasan di luar JSON) memakai skema persis ini:';
         $lines[] = '{"judul":"...","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
-        $lines[] = 'Field "isi_dokumen": teks UTUH, DETAIL, dan LENGKAP dari awal Judul hingga Tanda Tangan penutup (format teks biasa dengan baris baru; bagian tabel ditulis sebagai teks berkolom memakai pemisah " | "). WAJIB diisi PENUH dan TUNTAS. Bagian H (Langkah Pembelajaran Berdiferensiasi) WAJIB menguraikan SELURUH pertemuan (Pertemuan 1, Pertemuan 2, Pertemuan 3, Pertemuan 4, dst.) tanpa ada yang dilewati satupun, dan WAJIB ditulis sebagai tabel berkolom: "Tahap Kegiatan | Alokasi Waktu | Uraian Kegiatan Pembelajaran | Diferensiasi". Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) WAJIB diuraikan RINCI dan DETAIL, bukan hanya 1 baris ringkas. DILARANG KERAS berhenti di tengah jalan atau hanya membuat pertemuan 1! Field "deskripsi": ringkasan 1-2 kalimat isi dokumen.';
+        $lines[] = 'Field "isi_dokumen": teks UTUH, DETAIL, dan LENGKAP dari awal Judul hingga Tanda Tangan penutup (format teks biasa dengan baris baru; bagian tabel ditulis sebagai teks berkolom memakai pemisah " | "). WAJIB diisi PENUH dan TUNTAS. Bagian H (Langkah Pembelajaran Berdiferensiasi) WAJIB menguraikan SELURUH pertemuan (Pertemuan 1, Pertemuan 2, Pertemuan 3, Pertemuan 4, dst.) tanpa ada yang dilewati satupun, dan WAJIB ditulis sebagai tabel berkolom: "Tahap Kegiatan | Alokasi Waktu | Uraian Kegiatan Pembelajaran | Diferensiasi". Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) WAJIB diuraikan RINCI dan DETAIL, bukan hanya 1 baris ringkas. Pada bagian I (Tes Tertulis), WAJIB menulis NASKAH SOAL LENGKAP (bukan kisi-kisi/tabel ringkas); setiap soal Pilihan Ganda WAJIB disertai pilihan jawaban A., B., C., D. dan setiap Pilihan Ganda Kompleks WAJIB disertai pilihan A., B., C., D. â€” DILARANG hanya menulis pertanyaan dan kunci tanpa pilihan jawaban. DILARANG KERAS berhenti di tengah jalan atau hanya membuat pertemuan 1! Field "deskripsi": ringkasan 1-2 kalimat isi dokumen.';
         return implode("\n", $lines);
     }
 }
@@ -987,15 +1067,25 @@ if (!function_exists('ai_build_chapter_list_prompt')) {
         $lines[] = '- Kurikulum: ' . (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA'
             ? 'KMA 1503 Tahun 2025 (KBC Madrasah)'
             : 'Capaian Pembelajaran (CP) resmi Kepka BSKAP No. 046/H/KR/2025');
+        $materi_acuan = trim((string)($in['materi'] ?? ''));
+        if ($materi_acuan !== '') {
+            $lines[] = '';
+            $lines[] = 'ACUAN MATERI/BAB DARI GURU (WAJIB DIBACA SELURUHNYA, DILARANG DILEWATI):';
+            $lines[] = $materi_acuan;
+            $lines[] = 'INSTRUKSI ACUAN: daftar bab WAJIB diambil/diturunkan dari acuan materi di atas. Jangan mengganti dengan bab lain. Acuan ini dianggap materi ' . $scope . '; jangan memindahkannya ke semester lain.';
+        }
+        if (trim((string)($in['instruksi_tambahan'] ?? '')) !== '') {
+            $lines[] = '- Instruksi Tambahan Khusus (WAJIB DIPATUHI): ' . trim((string)$in['instruksi_tambahan']);
+        }
         $curriculum_info = ai_curriculum_knowledge($in);
         $lines = array_merge($lines, $curriculum_info);
         $lines[] = 'ATURAN AKURASI (WAJIB):';
         $lines[] = '1. CP BSKAP 046/H/KR/2025 adalah acuan kompetensi, BUKAN daftar nama bab. Nama bab/topik harus selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk PAI/madrasah) yang berlaku untuk mapel/kelas tersebut. JANGAN mengarang judul bab.';
         $lines[] = '2. Daftarkan SEMUA bab secara berurutan dan konsisten. Untuk input yang sama, daftar bab harus sama.';
-        $lines[] = '3. Jika cakupan 1 semester: daftarkan bab semester tersebut saja (umumnya 4-6 bab). Jika cakupan 1 tahun: daftarkan bab Semester 1 LALU Semester 2 secara berurutan (umumnya 8-12 bab).';
-        $lines[] = '4. Jika guru memberikan materi/bab acuan, gunakan persis acuan itu.';
-        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi), ringkasan CP elemen BSKAP 046/2025 yang relevan, perkiraan JP, dan jumlah pertemuan.';
-        $lines[] = '6. Jangan mencampur materi semester lain ke semester yang dipilih.';
+        $lines[] = '3. SEMESTER TERPILIH = ' . $scope . '. Daftar bab WAJIB hanya bab pada semester ini (umumnya 4-6 bab). DILARANG KERAS memasukkan bab/materi semester lain. Bila guru memilih Semester 2, bab pertama daftar adalah bab pertama Semester 2 (bukan Bab 1 buku) dan DILARANG mengulang bab Semester 1 (Ganjil).';
+        $lines[] = '4. Jika guru memberikan materi/bab acuan, gunakan PERSIS acuan itu sebagai daftar bab (nomor, urutan, dan nama bab). Jangan menambah/mengganti dengan bab lain.';
+        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi/acuan guru), ringkasan CP elemen BSKAP 046/2025 yang relevan, perkiraan JP, dan jumlah pertemuan.';
+        $lines[] = '6. Jangan mencampur materi semester lain ke semester yang dipilih. Jangan memindahkan materi yang guru berikan ke semester lain.';
         $lines[] = 'Jawab HANYA JSON valid tanpa markdown memakai skema persis:';
         $lines[] = '{"judul":"Daftar Bab ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . '","chapters":[{"no":1,"judul":"Judul Bab 1","cp":"ringkasan CP elemen bab 1","jp":12,"pertemuan":4},{"no":2,"judul":"Judul Bab 2","cp":"ringkasan CP elemen bab 2","jp":10,"pertemuan":3}]}';
         return implode("\n", $lines);
@@ -1041,9 +1131,27 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '- Kelas / Fase: ' . $kelas;
         $lines[] = '- Semester: ' . $scope_label;
         $lines[] = '- Tahun Pelajaran: ' . $ta;
-        $lines[] = '- Bab: Bab ' . $no . ' — ' . $judul_bab;
+        $lines[] = '- Bab: Bab ' . $no . ' â€” ' . $judul_bab;
         $lines[] = '- Ringkasan CP elemen: ' . $cp_bab;
         $lines[] = '- Alokasi: ' . $jp . ' JP (' . $pertemuan . ' kali pertemuan)';
+        $lines[] = '- SEMESTER MUTLAK: seluruh isi bab ini harus materi ' . $scope_label . '. DILARANG memasukkan/menukar materi semester lain.';
+        $materi_acuan = trim((string)($in['materi'] ?? ''));
+        if ($materi_acuan !== '') {
+            // Fokuskan acuan ke bab ini agar tidak kebanjiran materi bab lain.
+            $kw_raw = $judul_bab . ' ' . trim((string)($in['topik'] ?? '')) . ' ' . trim((string)($in['sub_topik'] ?? ''));
+            $kw = preg_split('/\s+/', mb_strtolower($kw_raw)) ?: [];
+            $kw = array_values(array_filter($kw, static function ($w) { return mb_strlen((string)$w) >= 4; }));
+            $materi_bab = function_exists('ai_materi_potong_relevan')
+                ? ai_materi_potong_relevan($materi_acuan, $kw, 9000)
+                : $materi_acuan;
+            $lines[] = '';
+            $lines[] = 'ACUAN MATERI DARI GURU (WAJIB DIBACA SELURUHNYA, DILARANG DILEWATI):';
+            $lines[] = $materi_bab;
+            $lines[] = 'INSTRUKSI ACUAN: pakai acuan materi di atas sebagai sumber utama isi bab ini (materi pokok, langkah pembelajaran, asesmen, remedial, refleksi). Jangan melebar ke materi lain di luar acuan. Acuan ini adalah materi ' . $scope_label . '.';
+        }
+        if (trim((string)($in['instruksi_tambahan'] ?? '')) !== '') {
+            $lines[] = '- Instruksi Tambahan Khusus (WAJIB DIPATUHI): ' . trim((string)$in['instruksi_tambahan']);
+        }
         $curriculum_info = ai_curriculum_knowledge($in);
         $lines = array_merge($lines, $curriculum_info);
         $lines[] = '';
@@ -1067,7 +1175,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '     - NIP/NUPTK: ' . $id_nip;
         $lines[] = '     - Mata Pelajaran, Kelas/Fase/Semester, Alokasi Waktu (' . $jp . ' JP / ' . $pertemuan . ' pertemuan), Tahun Pelajaran. Tulis persis sesuai konteks di atas.';
         $lines[] = 'B. IDENTIFIKASI KESIAPAN PESERTA DIDIK';
-        $lines[] = '     - Pengetahuan Awal, Minat, Latar Belakang, serta Kebutuhan Belajar (Visual, Auditori, Kinestetik) — uraikan masing-masing 1-2 kalimat.';
+        $lines[] = '     - Pengetahuan Awal, Minat, Latar Belakang, serta Kebutuhan Belajar (Visual, Auditori, Kinestetik) â€” uraikan masing-masing 1-2 kalimat.';
         $lines[] = 'C. KARAKTERISTIK MATERI PELAJARAN';
         $lines[] = '     - Jenis Pengetahuan (Konseptual & Prosedural), Relevansi Kehidupan Nyata, Tingkat Kesulitan, Struktur Materi, Integrasi Nilai & Karakter.';
         $lines[] = 'D. DIMENSI PROFIL LULUSAN';
@@ -1097,7 +1205,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '     - Isi tepat 3 baris: Pendahuluan (pembukaan, apersepsi Joyful, motivasi Meaningful, penyampaian tujuan), Inti (Aktivitas 1 Mindful, Aktivitas 2 Meaningful, Aktivitas 3 Joyful), Penutup (refleksi Mindful, rangkuman, tindak lanjut, doa & salam).';
         $lines[] = '     - Kolom Diferensiasi berisi panduan konkret untuk murid cepat, murid sedang, dan murid yang perlu bimbingan.';
         $lines[] = '     DILARANG menyingkat dengan "idem", "sama seperti pertemuan sebelumnya", berhenti di pertemuan 1, atau menulis langkah sebagai paragraf panjang tanpa tabel.';
-        $lines[] = 'I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
+        $lines[] = 'I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL â€” DILARANG HANYA 1 BARIS!)';
         $lines[] = '     Tulis ketiga jenis asesmen berikut dengan uraian lengkap sesuai materi bab ini:';
         $lines[] = '     1. ASESMEN DIAGNOSTIK';
         $lines[] = '        - Tanya Jawab: tuliskan 3-5 pertanyaan lisan KONKRET yang benar-benar mengukur pengetahuan awal murid pada bab ini (bukan kalimat umum).';
@@ -1112,36 +1220,36 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '     3. ASESMEN SUMATIF (AKHIR BAB)';
         $lines[] = '        - Produk / Proyek: tuliskan nama tugas produk/karya akhir bab ini beserta aspek penilaiannya (isi, struktur, kerapian, kreativitas).';
         $lines[] = '        - Praktik / Kinerja: tuliskan bentuk unjuk kerja/presentasi beserta aspek penilaiannya.';
-        $lines[] = '        - Tes Tertulis: tuliskan kisi-kisi 5 soal pilihan ganda + 3 soal uraian KONKRET sesuai materi bab ini beserta kunci jawaban dan bobot skor.';
-        $lines[] = 'J. KEGIATAN REMEDIAL DAN PENGAYAAN (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
+        $lines[] = '        - Tes Tertulis: tuliskan NASKAH SOAL LENGKAP (BUKAN hanya kisi-kisi/tabel ringkas) 5 soal Pilihan Ganda + 2 soal Pilihan Ganda Kompleks + 2 soal Isian Singkat + 3 soal Uraian KONKRET sesuai materi bab ini beserta kunci jawaban dan bobot skor. WAJIB: setiap soal Pilihan Ganda ditulis LENGKAP dengan pilihan jawaban A., B., C., D. (4 opsi nyata) lalu kunci 1 huruf; setiap soal Pilihan Ganda Kompleks ditulis LENGKAP dengan pilihan A., B., C., D. lalu kunci 2 huruf (mis. A,C); soal Isian Singkat berupa kalimat rumpang bertitik-titik + kunci kata; soal Uraian dengan kunci model lengkap. DILARANG KERAS menulis soal PG/PGK hanya berisi pertanyaan dan kunci TANPA pilihan jawaban.';
+        $lines[] = 'J. KEGIATAN REMEDIAL DAN PENGAYAAN (WAJIB RINCI DAN DETAIL â€” DILARANG HANYA 1 BARIS!)';
         $lines[] = '     1. KEGIATAN REMEDIAL (MURID YANG BELUM MENCAPAI TUJUAN PEMBELAJARAN)';
         $lines[] = '        - Identifikasi Murid: murid yang belum mencapai KKTP pada asesmen formatif/sumatif bab ini.';
         $lines[] = '        - Bentuk Kegiatan: (a) pengulangan materi esensial secara individual/kelompok kecil; (b) bimbingan bertahap (scaffolding) sesuai kesulitan murid; (c) tugas individual tambahan yang bersifat memperbaiki pemahaman; (d) pendampingan tutor sebaya dari murid yang sudah tuntas.';
         $lines[] = '        - Waktu Pelaksanaan: di luar jam KBM utama atau pada kegiatan pendampingan khusus.';
         $lines[] = '        - Kriteria Keberhasilan: murid menunjukkan capaian minimal sesuai indikator ketercapaian tujuan pembelajaran bab ini.';
-        $lines[] = '        - Tabel Program Remedial: No | Nama Murid | Indikator Belum Tuntas | Bentuk Kegiatan Remedial | Hasil.';
+        $lines[] = '        - Tabel Program Remedial (WAJIB tabel NYATA, bukan teks "Tabel: ..."): tulis baris header "No | Nama Murid | Indikator Belum Tuntas | Bentuk Kegiatan Remedial | Hasil" lalu LANGSUNG 2-3 baris data pada baris terpisah (contoh: "1 | Ahmad | Menjelaskan konsep ... | Bimbingan terbimbing | Tuntas (78)"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
         $lines[] = '     2. KEGIATAN PENGAYAAN (MURID YANG TELAH MENCAPAI/MELEBIHI TUJUAN PEMBELAJARAN)';
         $lines[] = '        - Identifikasi Murid: murid dengan daya tangkap cepat dan hasil belajar di atas capaian teman sekelas.';
         $lines[] = '        - Bentuk Kegiatan: (a) proyek tambahan yang lebih menantang; (b) eksplorasi soal HOTS; (c) menjadi tutor sebaya; (d) literasi lanjutan dengan sumber bacaan lebih luas.';
         $lines[] = '        - Waktu Pelaksanaan: menyatu dalam pembelajaran atau penugasan mandiri terstruktur.';
         $lines[] = '        - Kriteria Keberhasilan: murid menghasilkan karya/analisis mendalam melebihi capaian standar minimum.';
-        $lines[] = '        - Tabel Program Pengayaan: No | Nama Murid | Bentuk Pengayaan | Target Capaian | Hasil.';
-        $lines[] = 'K. REFLEKSI PESERTA DIDIK DAN GURU (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
+        $lines[] = '        - Tabel Program Pengayaan (WAJIB tabel NYATA, bukan teks "Tabel: ..."): tulis baris header "No | Nama Murid | Bentuk Pengayaan | Target Capaian | Hasil" lalu LANGSUNG 2-3 baris data pada baris terpisah (contoh: "1 | Siti | Proyek poster kampanye | Menganalisis kasus baru | Sangat baik"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
+        $lines[] = 'K. REFLEKSI PESERTA DIDIK DAN GURU (WAJIB RINCI DAN DETAIL â€” DILARANG HANYA 1 BARIS!)';
         $lines[] = '     1. REFLEKSI PESERTA DIDIK';
-        $lines[] = '        - Tulis TABEL refleksi murid dengan kolom: No | Pernyataan Refleksi Bab Ini | Sudah Dapat | Masih Perlu Belajar Lagi.';
+        $lines[] = '        - Tabel refleksi murid (WAJIB tabel NYATA): tulis header "No | Pernyataan Refleksi Bab Ini | Sudah Dapat | Masih Perlu Belajar Lagi" lalu LANGSUNG 5-7 baris pernyataan pada baris terpisah (contoh: "1 | Saya dapat menjelaskan konsep utama | [ ] | [ ]"). DILARANG menulis kata "Tabel:" saja tanpa baris data.';
         $lines[] = '        - Isi 5-7 butir pernyataan reflektif yang spesifik relevan dengan tujuan pembelajaran bab ini (contoh format: "Saya dapat menjelaskan ... dengan bahasa sendiri.").';
         $lines[] = '        - Sertakan 3 pertanyaan refleksi terbuka: hal paling menarik yang dipelajari, bagian yang masih sulit, dan manfaat materi bagi kehidupan murid.';
         $lines[] = '     2. REFLEKSI GURU';
-        $lines[] = '        - Pemetaan Kemampuan Murid: tulis TABEL No | Nama Murid | Belum Berkembang | Mulai Berkembang | Berkembang Sesuai Harapan | Sangat Berkembang untuk merencanakan pembelajaran berikutnya.';
-        $lines[] = '        - Refleksi Strategi Pembelajaran: tulis TABEL No | Pendekatan/Strategi Mengajar | Sudah Saya Lakukan | Sudah Dilakukan Tetapi Belum Efektif | Masih Perlu Ditingkatkan.';
+        $lines[] = '        - Pemetaan Kemampuan Murid (WAJIB tabel NYATA): tulis header "No | Nama Murid | Belum Berkembang | Mulai Berkembang | Berkembang Sesuai Harapan | Sangat Berkembang" lalu LANGSUNG 2-3 baris nama murid, bukan teks instruksi "Tabel:".';
+        $lines[] = '        - Refleksi Strategi Pembelajaran (WAJIB tabel NYATA): tulis header "No | Pendekatan/Strategi Mengajar | Sudah Saya Lakukan | Sudah Dilakukan Tetapi Belum Efektif | Masih Perlu Ditingkatkan" lalu LANGSUNG 4-6 baris strategi pada baris terpisah, bukan teks instruksi "Tabel:".';
         $lines[] = '        - Sertakan 6-8 butir pernyataan evaluasi diri guru (kesiapan media/alat peraga, keterlibatan aktif murid, kejelasan instruksi, pengelolaan diferensiasi, pengelolaan waktu, dan penilaian).';
         $lines[] = '        - Rencana Tindak Lanjut: uraikan perbaikan konkret yang akan dilakukan guru pada pembelajaran berikutnya.';
         $lines[] = '';
         $lines[] = 'PEDOMAN GAMBAR [GAMBAR: ...]: hanya cantumkan bila perlu; subjek murid madrasah berseragam; istilah ilmiah presisi untuk sains.';
-        $lines[] = 'PANJANG MINIMUM: dokumen bab ini WAJIB panjang dan rinci (minimal 150 baris teks). Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) masing-masing WAJIB minimal 10 baris dengan tabel lengkap — DILARANG meringkas menjadi 2-3 baris.';
+        $lines[] = 'PANJANG MINIMUM: dokumen bab ini WAJIB panjang dan rinci (minimal 150 baris teks). Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) masing-masing WAJIB minimal 10 baris dengan tabel lengkap â€” DILARANG meringkas menjadi 2-3 baris.';
         $lines[] = 'Jawab HANYA JSON valid tanpa markdown:';
         $lines[] = '{"judul":"' . ($label_p === 'RPP' ? 'RPP' : 'Modul Ajar') . ' Bab ' . $no . ': ' . $judul_bab . '","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
-        $lines[] = 'Field "isi_dokumen": seluruh isi bab A-K versi teks utuh (tabel ditulis memakai pemisah " | "). WAJIB lengkap dari judul bab sampai refleksi guru.';
+        $lines[] = 'Field "isi_dokumen": seluruh isi bab A-K versi teks utuh (tabel ditulis memakai pemisah " | "). WAJIB lengkap dari judul bab sampai refleksi guru. Bagian I (Tes Tertulis) WAJIB berupa NASKAH SOAL LENGKAP (bukan kisi-kisi ringkas) dan WAJIB memuat pilihan jawaban A., B., C., D. untuk setiap soal Pilihan Ganda dan Pilihan Ganda Kompleks, bukan hanya kunci jawaban.';
         return implode("\n", $lines);
     }
 }
@@ -1389,7 +1497,7 @@ if (!function_exists('ai_builtin_diagram_svg')) {
                 . '<text x="240" y="325" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">s (sisi/rusuk)</text>'
                 . '<text x="135" y="225" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">s</text>'
                 . '<text x="375" y="180" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">s</text>'
-                . '<text x="270" y="340" font-size="12" fill="#475569" text-anchor="middle">Volume = s × s × s = s³ | Luas Permukaan = 6 × s²</text>'
+                . '<text x="270" y="340" font-size="12" fill="#475569" text-anchor="middle">Volume = s Ã— s Ã— s = sÂ³ | Luas Permukaan = 6 Ã— sÂ²</text>'
                 . '</svg>';
         }
 
@@ -1411,7 +1519,7 @@ if (!function_exists('ai_builtin_diagram_svg')) {
                 . '<text x="250" y="305" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">Panjang (p)</text>'
                 . '<text x="95" y="220" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">Tinggi (t)</text>'
                 . '<text x="435" y="145" font-size="14" font-weight="bold" text-anchor="middle" fill="#0f172a">Lebar (l)</text>'
-                . '<text x="280" y="340" font-size="12" fill="#475569" text-anchor="middle">Volume = p × l × t | Luas Permukaan = 2 × (pl + pt + lt)</text>'
+                . '<text x="280" y="340" font-size="12" fill="#475569" text-anchor="middle">Volume = p Ã— l Ã— t | Luas Permukaan = 2 Ã— (pl + pt + lt)</text>'
                 . '</svg>';
         }
 
@@ -1431,7 +1539,7 @@ if (!function_exists('ai_builtin_diagram_svg')) {
                 . '<text x="320" y="100" font-size="13" font-weight="bold" fill="#0f172a">r (jari-jari)</text>'
                 . '<line x1="140" y1="110" x2="140" y2="250" stroke="#0f172a" stroke-width="1.8"/>'
                 . '<text x="120" y="185" font-size="13" font-weight="bold" text-anchor="middle" fill="#0f172a">t</text>'
-                . '<text x="270" y="325" font-size="12" fill="#475569" text-anchor="middle">Volume = π × r² × t | Luas Selimut = 2 × π × r × t</text>'
+                . '<text x="270" y="325" font-size="12" fill="#475569" text-anchor="middle">Volume = Ï€ Ã— rÂ² Ã— t | Luas Selimut = 2 Ã— Ï€ Ã— r Ã— t</text>'
                 . '</svg>';
         }
 
@@ -1707,7 +1815,7 @@ if (!function_exists('ai_normalize_langkah_tables')) {
         };
 
         $is_list_line = function (string $t): bool {
-            return (bool)preg_match('/^(?:[-*•]\s+|\d+[\.\)]\s+)/u', trim($t));
+            return (bool)preg_match('/^(?:[-*â€¢]\s+|\d+[\.\)]\s+)/u', trim($t));
         };
 
         // Pecah tabel pipa yang punya kolom "Pertemuan" menjadi satu tabel per pertemuan.
@@ -1825,9 +1933,9 @@ if (!function_exists('ai_normalize_langkah_tables')) {
 
             // Judul pertemuan: pertahankan sebagai heading, tabel dimulai di bawahnya.
             // Mendukung format: "Pertemuan 1 ...", "- Pertemuan 1 ...", "* Pertemuan 1 ...", "### Pertemuan 1 ...".
-            if (preg_match('/^[\s\-\*•#]*(?:Pertemuan|PERTEMUAN)\s+[0-9IVX]+/u', $trimmed)) {
+            if (preg_match('/^[\s\-\*â€¢#]*(?:Pertemuan|PERTEMUAN)\s+[0-9IVX]+/u', $trimmed)) {
                 $flush();
-                $current_pertemuan = trim(preg_replace('/\s+/u', ' ', $trimmed), " \t-*•#");
+                $current_pertemuan = trim(preg_replace('/\s+/u', ' ', $trimmed), " \t-*â€¢#");
                 $after_blank = false;
                 $out[] = $current_pertemuan;
                 continue;
@@ -1837,14 +1945,14 @@ if (!function_exists('ai_normalize_langkah_tables')) {
             if ($current_pertemuan !== '' && empty($rows) && !$after_blank && preg_match('/^(Topik|Materi|Sub\s*Tema|Tema|Fokus)\s*[:\-]/iu', $trimmed)) {
                 $lastOut = count($out) - 1;
                 if ($lastOut >= 0) {
-                    $out[$lastOut] = rtrim((string)$out[$lastOut]) . ' — ' . $trimmed;
+                    $out[$lastOut] = rtrim((string)$out[$lastOut]) . ' â€” ' . $trimmed;
                     $current_pertemuan = (string)$out[$lastOut];
                 }
                 continue;
             }
 
             // Baris tahap kegiatan: [1.] [Kegiatan] Pendahuluan/Inti/Penutup (10 menit): uraian
-            if (preg_match('/^[\s\-•*#]*(?:\d+[\.\)]\s*)?((?:Kegiatan\s+)?(?:Pendahuluan|Inti|Penutup|Kegiatan Awal|Kegiatan Akhir))\b\s*(?:\(([^)]*)\))?\s*(?:[:\-–]\s*)?(.*)$/iu', $trimmed, $m)) {
+            if (preg_match('/^[\s\-â€¢*#]*(?:\d+[\.\)]\s*)?((?:Kegiatan\s+)?(?:Pendahuluan|Inti|Penutup|Kegiatan Awal|Kegiatan Akhir))\b\s*(?:\(([^)]*)\))?\s*(?:[:\-â€“]\s*)?(.*)$/iu', $trimmed, $m)) {
                 $label = preg_replace('/^Kegiatan\s+/i', '', trim($m[1]));
                 $rows[] = [
                     'pertemuan' => $current_pertemuan,
@@ -1971,7 +2079,7 @@ if (!function_exists('ai_identity_colon_pair')) {
     // Deteksi baris identitas "Label : Nilai" agar bisa dibuat tabel rapi.
     function ai_identity_colon_pair(string $line, array $identity = []): ?array {
         $t = trim($line);
-        $t = preg_replace('/^[-*•]\s*/u', '', $t);
+        $t = preg_replace('/^[-*â€¢]\s*/u', '', $t);
         if ($t === '' || strpos($t, ':') === false) {
             return null;
         }
@@ -2480,7 +2588,7 @@ if (!function_exists('ai_numbered_label_items')) {
 
         $prefix = '';
         $body = $line;
-        if (preg_match('/^([-*•])\s+(.*)$/u', $line, $pm)) {
+        if (preg_match('/^([-*â€¢])\s+(.*)$/u', $line, $pm)) {
             $prefix = $pm[1];
             $body = $pm[2];
         }
@@ -2559,11 +2667,11 @@ if (!function_exists('ai_fix_asesmen_question_types')) {
 
             $item_count = 0;
             for ($j = $i; $j < $end; $j++) {
-                if (preg_match('/^\s*(?:[-*•]\s*)?\d+[\.\)]\s*\S/u', trim($lines[$j]))) {
+                if (preg_match('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*\S/u', trim($lines[$j]))) {
                     $item_count++;
                 }
             }
-            // Blok hanya berisi ringkasan (tanpa butir soal) → jangan diubah.
+            // Blok hanya berisi ringkasan (tanpa butir soal) â†’ jangan diubah.
             if ($item_count < 2) {
                 $i = $end - 1;
                 continue;
@@ -2589,7 +2697,7 @@ if (!function_exists('ai_fix_asesmen_question_types')) {
                     continue;
                 }
 
-                $is_item = (bool)preg_match('/^\s*(?:[-*•]\s*)?\d+[\.\)]\s*/u', $t);
+                $is_item = (bool)preg_match('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*/u', $t);
                 $has_tag = (bool)preg_match('/\((?:PG|Pilihan\s+Ganda)\)/iu', $t);
                 if (!$is_item && !$has_tag) {
                     continue;
@@ -2598,7 +2706,7 @@ if (!function_exists('ai_fix_asesmen_question_types')) {
                 // topik PG (tanpa opsi karena ringkas) tidak boleh diubah.
                 $blank_scope = $t;
                 $next_line = trim($lines[$j + 1] ?? '');
-                if ($next_line !== '' && !preg_match('/^(?:[-*•]\s*)?(?:\d+[\.\)]|[A-Z][\.\)])\s+/u', $next_line)) {
+                if ($next_line !== '' && !preg_match('/^(?:[-*â€¢]\s*)?(?:\d+[\.\)]|[A-Z][\.\)])\s+/u', $next_line)) {
                     $blank_scope .= ' ' . $next_line;
                 }
                 if (!ai_soal_has_blank($blank_scope)) {
@@ -2613,11 +2721,11 @@ if (!function_exists('ai_fix_asesmen_question_types')) {
 
             $block_text = implode("\n", array_slice($lines, $i, $end - $i));
             $n_pg = preg_match_all('/\((?:PG|Pilihan\s+Ganda)\)/iu', $block_text)
-                + preg_match_all('/^\s*(?:[-*•]\s*)?\d+[\.\)]\s*(?:PG|Pilihan\s+Ganda)\s*[:\-]/imu', $block_text);
+                + preg_match_all('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*(?:PG|Pilihan\s+Ganda)\s*[:\-]/imu', $block_text);
             $n_isian = preg_match_all('/\(Isian\s+Singkat\)/iu', $block_text)
-                + preg_match_all('/^\s*(?:[-*•]\s*)?\d+[\.\)]\s*Isian\s+Singkat\s*[:\-]/imu', $block_text);
+                + preg_match_all('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*Isian\s+Singkat\s*[:\-]/imu', $block_text);
             $n_uraian = preg_match_all('/\(Uraian\)/iu', $block_text)
-                + preg_match_all('/^\s*(?:[-*•]\s*)?\d+[\.\)]\s*Uraian\s*[:\-]/imu', $block_text);
+                + preg_match_all('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*Uraian\s*[:\-]/imu', $block_text);
 
             // 2) Selaraskan judul/bobot di blok bila semua PG berubah jadi isian.
             if ($n_pg === 0 && $n_isian > 0) {
@@ -2639,19 +2747,106 @@ if (!function_exists('ai_fix_asesmen_question_types')) {
     }
 }
 
+if (!function_exists('ai_asesmen_missing_options')) {
+    // Deteksi soal PG/PGK pada blok "Tes Tertulis" yang tidak disertai opsi A-D.
+    // Dipakai untuk memicu penulisan ulang agar guru benar-benar mendapat pilihan jawaban.
+    function ai_asesmen_missing_options(string $text): bool
+    {
+        if ($text === '' || stripos($text, 'Tes Tertulis') === false) {
+            return false;
+        }
+        $lines = preg_split('/\r\n|\r|\n/', $text);
+        $n = count($lines);
+        $in_block = false;
+        $block_start = null;
+        $block_end = $n;
+        for ($i = 0; $i < $n; $i++) {
+            $t = trim($lines[$i]);
+            if (stripos($t, 'Tes Tertulis') !== false) {
+                $in_block = true;
+                $block_start = $i + 1;
+                continue;
+            }
+            if (!$in_block) {
+                continue;
+            }
+            if ($t === '') {
+                continue;
+            }
+            // Blok berakhir pada heading bagian berikutnya (J., K., dst.) atau sub-bagian pengayaan.
+            if (preg_match('/^[A-Z][\.\)]\s+\S/u', $t)
+                && !preg_match('/^(?:[A-E])[\.\)]\s+/iu', $t)
+                && !preg_match('/^(?:PG|PGK|Pilihan)/iu', $t)) {
+                $block_end = $i;
+                break;
+            }
+            if (preg_match('/^2\.\s*KEGIATAN\s+PENGAYAAN/iu', $t)) {
+                $block_end = $i;
+                break;
+            }
+            $is_pg = (bool)preg_match('/\((?:PG|Pilihan\s+Ganda)\)/iu', $t)
+                || (bool)preg_match('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*(?:PG|Pilihan\s+Ganda)\b/iu', $t);
+            $is_pgk = (bool)preg_match('/\((?:PGK|Pilihan\s+Ganda\s+Kompleks)\)/iu', $t)
+                || (bool)preg_match('/^\s*(?:[-*â€¢]\s*)?\d+[\.\)]\s*(?:PGK|Pilihan\s+Ganda\s+Kompleks)\b/iu', $t);
+            if (!$is_pg && !$is_pgk) {
+                continue;
+            }
+            $window = $t;
+            for ($k = $i + 1; $k <= min($i + 5, $n - 1); $k++) {
+                $window .= ' ' . trim($lines[$k]);
+            }
+            $has = true;
+            foreach (['A', 'B', 'C', 'D'] as $opt) {
+                if (!preg_match('/\b' . $opt . '[\.\)]\s+\S/u', $window)) {
+                    $has = false;
+                    break;
+                }
+            }
+            if (!$has) {
+                return true;
+            }
+        }
+        // Fallback: blok hanya berisi kisi-kisi/tabel (menyebut Pilihan Ganda)
+        // tetapi tidak ada opsi A-D sama sekali.
+        if ($block_start !== null && $block_end > $block_start) {
+            $block = implode("\n", array_slice($lines, $block_start, $block_end - $block_start));
+            $mentions_pg = (bool)preg_match('/Pilihan\s+Ganda|\bPG\b|\bPGK\b/iu', $block);
+            $has_opt = (bool)preg_match('/\bA[\.\)]\s+\S[\s\S]*?\bB[\.\)]\s+\S/iu', $block);
+            if ($mentions_pg && !$has_opt) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
 if (!function_exists('ai_soal_has_options')) {
-    // Butir punya opsi A-D/E nyata (array opsi atau inline di teks pertanyaan)?
+    // Butir punya opsi A-D/E nyata (array opsi, daftar opsi, JSON, atau inline di teks pertanyaan)?
     function ai_soal_has_options(array $it): bool
     {
-        $ops = $it['opsi'] ?? [];
+        $ops = $it['opsi'] ?? ($it['pilihan_jawaban'] ?? []);
+        if (is_string($ops)) {
+            $decoded = json_decode($ops, true);
+            $ops = is_array($decoded) ? $decoded : [];
+        }
         if (is_array($ops)) {
             $n = 0;
             foreach (['A', 'B', 'C', 'D', 'E'] as $k) {
-                if (trim((string)($ops[$k] ?? '')) !== '') {
+                if (trim((string)($ops[$k] ?? $ops[strtolower($k)] ?? '')) !== '') {
                     $n++;
                 }
             }
             if ($n >= 2) {
+                return true;
+            }
+            // Bentuk daftar: ["opsi A","opsi B","opsi C","opsi D"].
+            $vals = [];
+            foreach ($ops as $v) {
+                if (is_scalar($v) && trim((string)$v) !== '') {
+                    $vals[] = trim((string)$v);
+                }
+            }
+            if (count($vals) >= 2) {
                 return true;
             }
         }
@@ -2846,11 +3041,90 @@ if (!function_exists('ai_soal_normalize_bobot')) {
     }
 }
 
+if (!function_exists('ai_fix_placeholder_tables')) {
+    // AI kadang menulis header tabel sebagai teks instruksi, contoh:
+    //   "- Tabel: No | Nama Murid | Indikator Belum Tuntas | ... | Hasil"
+    // tanpa baris data. Fungsi ini mengubah baris placeholder menjadi tabel sungguhan
+    // (header + satu baris kosong siap diisi) agar tidak muncul sebagai teks di preview.
+    function ai_fix_placeholder_tables(string $text): string
+    {
+        if ($text === '' || strpos($text, '|') === false) {
+            return $text;
+        }
+        $lines = preg_split('/\r\n|\r|\n/', $text);
+        if (!is_array($lines)) {
+            return $text;
+        }
+        $n = count($lines);
+        $out = [];
+        for ($i = 0; $i < $n; $i++) {
+            $raw = $lines[$i];
+            $t = trim($raw);
+            $is_label = (bool)preg_match(
+                '/^[\s\-â€¢*]*(?:Tabel(?:\s+Program)?(?:\s+(?:Remedial|Pengayaan))?|Table)\s*[:\-]\s*(.*)$/iu',
+                $t,
+                $m
+            );
+            if ($is_label && strpos($m[1], '|') !== false) {
+                $header = trim($m[1]);
+                // Buang titik penutup kalimat pada sel terakhir ("Hasil." -> "Hasil").
+                $header = preg_replace('/\.\s*$/u', '', $header);
+                // Pisahkan dari tabel sebelumnya agar tidak menyatu saat label dibuang.
+                $out[] = '';
+                $out[] = $header;
+                // Apakah baris data pipe menyusul? Jika ya, jangan sisipkan baris kosong.
+                $j = $i + 1;
+                while ($j < $n && trim($lines[$j]) === '') {
+                    $j++;
+                }
+                $has_rows = false;
+                if ($j < $n) {
+                    $nt = trim($lines[$j]);
+                    if (strpos($nt, '|') !== false
+                        && !preg_match('/^(?:[-*â€¢]\s+|\d+[\.\)]\s+)/u', $nt)
+                        && !preg_match('/^[A-Z]\.\s/', $nt)) {
+                        $has_rows = true;
+                    }
+                }
+                if (!$has_rows) {
+                    $ncol = max(2, count(explode('|', $header)));
+                    $cells = [];
+                    for ($c = 0; $c < $ncol; $c++) {
+                        $cells[] = ($c === 0) ? '1' : '....';
+                    }
+                    $out[] = implode(' | ', $cells);
+                }
+                continue;
+            }
+            // Baris label saja ("- Tabel Program Remedial:", "- Tabel Refleksi Murid:")
+            // yang diikuti tabel pipe nyata: buang labelnya agar tidak muncul sebagai teks.
+            if (preg_match('/^[\s\-â€¢*]*(?:Tabel|Table)\b/iu', $t) && strpos($t, '|') === false) {
+                $j = $i + 1;
+                while ($j < $n && trim($lines[$j]) === '') {
+                    $j++;
+                }
+                if ($j < $n) {
+                    $nt = trim($lines[$j]);
+                    if (strpos($nt, '|') !== false
+                        && !preg_match('/^(?:[-*â€¢]\s+|\d+[\.\)]\s+)/u', $nt)
+                        && !preg_match('/^[A-Z]\.\s/', $nt)) {
+                        // Sisipkan baris kosong agar dua tabel tidak menyatu.
+                        $out[] = '';
+                        continue;
+                    }
+                }
+            }
+            $out[] = $raw;
+        }
+        return implode("\n", $out);
+    }
+}
+
 if (!function_exists('ai_format_perangkat_html')) {
     // Format teks isi_dokumen perangkat menjadi HTML terstruktur rapi (heading, sub-heading, tabel pipe, box gambar)
     function ai_format_perangkat_html(string $raw, bool $is_pdf = false, array $identity = []): string {
         $raw = ai_apply_identity_placeholders($raw, $identity);
-        $raw = trim(ai_normalize_langkah_tables(ai_normalize_escaped_text($raw)));
+        $raw = trim(ai_fix_placeholder_tables(ai_normalize_langkah_tables(ai_normalize_escaped_text($raw))));
         $raw = ai_fix_asesmen_question_types($raw);
         if ($raw === '') return '(kosong)';
 
@@ -2938,7 +3212,7 @@ if (!function_exists('ai_format_perangkat_html')) {
         for ($li = 0, $line_count = count($lines); $li < $line_count; $li++) {
             $line = $lines[$li];
             $trimmed = trim($line);
-            $is_list_pipe = (bool)preg_match('/^(?:[-*•]\s+|\d+[\.\)]\s+)/u', $trimmed);
+            $is_list_pipe = (bool)preg_match('/^(?:[-*â€¢]\s+|\d+[\.\)]\s+)/u', $trimmed);
             if (strpos($trimmed, '|') !== false && !preg_match('/^[A-Z]\./', $trimmed) && !$is_list_pipe) {
                 $table_buffer[] = $trimmed;
                 continue;
@@ -2956,7 +3230,7 @@ if (!function_exists('ai_format_perangkat_html')) {
                 }
             }
 
-            // Baris identitas "Label : Nilai" → tabel agar titik dua sejajar.
+            // Baris identitas "Label : Nilai" â†’ tabel agar titik dua sejajar.
             $id_pair = ai_identity_colon_pair($trimmed, $identity);
             if ($id_pair !== null) {
                 $id_pairs = [$id_pair];
@@ -3165,7 +3439,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
 
         $body = $par($dok['judul'] ?? 'Dokumen Perangkat', true, 28);
         $sub = trim((string)($dok['jenis_perangkat'] ?? ''));
-        if (!empty($dok['mapel'])) $sub .= ' — ' . $dok['mapel'];
+        if (!empty($dok['mapel'])) $sub .= ' â€” ' . $dok['mapel'];
         if (!empty($dok['kelas'])) $sub .= ' (Kelas ' . $dok['kelas'] . ')';
         if ($sub !== '') {
             $body .= $par($sub, false, 22);
@@ -3191,7 +3465,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
         }
 
         $body .= $par('ISI DOKUMEN LENGKAP', true, 24);
-        $isi_raw = trim(ai_normalize_langkah_tables(ai_normalize_escaped_text(ai_apply_identity_placeholders((string)($dok['isi_dokumen'] ?? ''), $identity))));
+        $isi_raw = trim(ai_fix_placeholder_tables(ai_normalize_langkah_tables(ai_normalize_escaped_text(ai_apply_identity_placeholders((string)($dok['isi_dokumen'] ?? ''), $identity)))));
         $isi_raw = ai_fix_asesmen_question_types($isi_raw);
 
         $docx_lines = preg_split('/\r\n|\r|\n/', $isi_raw !== '' ? $isi_raw : '(kosong)');
@@ -3268,7 +3542,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
         for ($di = 0, $dl_count = count($docx_lines); $di < $dl_count; $di++) {
             $ln = $docx_lines[$di];
             $trimmed = trim($ln);
-            $is_list_pipe = (bool)preg_match('/^(?:[-*•]\s+|\d+[\.\)]\s+)/u', $trimmed);
+            $is_list_pipe = (bool)preg_match('/^(?:[-*â€¢]\s+|\d+[\.\)]\s+)/u', $trimmed);
             if (strpos($trimmed, '|') !== false && !preg_match('/^[A-Z]\./', $trimmed) && !$is_list_pipe) {
                 $tbl_buf[] = $trimmed;
                 continue;
@@ -3286,7 +3560,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
                 }
             }
 
-            // Identitas "Label : Nilai" → tabel agar titik dua sejajar.
+            // Identitas "Label : Nilai" â†’ tabel agar titik dua sejajar.
             $id_pair = ai_identity_colon_pair($trimmed, $identity);
             if ($id_pair !== null) {
                 $id_pairs = [$id_pair];
@@ -3483,7 +3757,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
         ] as $label => $val) {
             $val = trim((string)$val);
             if ($val === '' || $val === '-') continue;
-            $sh1->fromArray([$label, $val], null, 'A' . $r);
+            $sh1->setCellValueExplicit('A' . $r, (string)$label, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING); $sh1->setCellValueExplicit('B' . $r, (string)$val, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
             $sh1->getStyle('A' . $r)->getFont()->setBold(true);
             $r++;
         }
@@ -3496,7 +3770,13 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
         $sh2->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE);
         $sh2->getPageSetup()->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_FOLIO);
 
-        $lines = preg_split('/\r\n|\r|\n/', trim(ai_normalize_langkah_tables(ai_normalize_escaped_text(ai_apply_identity_placeholders((string)($dok['isi_dokumen'] ?? ''), $identity)))));
+        // Semua teks ditulis sebagai STRING eksplisit agar baris seperti "====="
+        // atau "=..." tidak dianggap formula oleh PhpSpreadsheet/Excel.
+        $setStr = function (string $coord, $val) use ($sh2): void {
+            $sh2->setCellValueExplicit($coord, (string)$val, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+        };
+
+        $lines = preg_split('/\r\n|\r|\n/', trim(ai_fix_placeholder_tables(ai_normalize_langkah_tables(ai_normalize_escaped_text(ai_apply_identity_placeholders((string)($dok['isi_dokumen'] ?? ''), $identity))))));
         $lines = preg_split('/\r\n|\r|\n/', ai_fix_asesmen_question_types(implode("\n", $lines)));
         $row_idx = 1;
         $max_col_idx = 1;
@@ -3504,7 +3784,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
         for ($xi = 0, $xl_count = count($lines); $xi < $xl_count; $xi++) {
             $ln = $lines[$xi];
             $trimmed = trim($ln);
-            $is_list_pipe = (bool)preg_match('/^(?:[-*•]\s+|\d+[\.\)]\s+)/u', $trimmed);
+            $is_list_pipe = (bool)preg_match('/^(?:[-*â€¢]\s+|\d+[\.\)]\s+)/u', $trimmed);
             if ($trimmed === '') {
                 $row_idx++;
                 continue;
@@ -3516,18 +3796,18 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
                 if (!empty($block)) {
                     $d = ai_signature_parse($block, $identity);
                     $date_line = trim(($d['place'] !== '' ? $d['place'] . ', ' : '') . $d['date']);
-                    $sh2->setCellValue('A' . $row_idx, 'Mengetahui,');
-                    $sh2->setCellValue('B' . $row_idx, $date_line);
+                    $setStr('A' . $row_idx, 'Mengetahui,');
+                    $setStr('B' . $row_idx, $date_line);
                     $row_idx += 2;
-                    $sh2->setCellValue('A' . $row_idx, $d['left_role']);
-                    $sh2->setCellValue('B' . $row_idx, $d['right_role']);
+                    $setStr('A' . $row_idx, $d['left_role']);
+                    $setStr('B' . $row_idx, $d['right_role']);
                     $row_idx += 2;
-                    $sh2->setCellValue('A' . $row_idx, '( ' . $d['left_name'] . ' )');
-                    $sh2->setCellValue('B' . $row_idx, '( ' . $d['right_name'] . ' )');
+                    $setStr('A' . $row_idx, '( ' . $d['left_name'] . ' )');
+                    $setStr('B' . $row_idx, '( ' . $d['right_name'] . ' )');
                     $sh2->getStyle('A' . $row_idx . ':B' . $row_idx)->getFont()->setBold(true);
                     $row_idx++;
-                    $sh2->setCellValue('A' . $row_idx, 'NIP. ' . $d['left_nip']);
-                    $sh2->setCellValue('B' . $row_idx, 'NIP/NUPTK. ' . $d['right_nip']);
+                    $setStr('A' . $row_idx, 'NIP. ' . $d['left_nip']);
+                    $setStr('B' . $row_idx, 'NIP/NUPTK. ' . $d['right_nip']);
                     $row_idx++;
                     $xi += count($block) - 1;
                     $max_col_idx = max($max_col_idx, 2);
@@ -3535,7 +3815,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
                 }
             }
 
-            // Identitas "Label : Nilai" → 3 kolom (label, titik dua, nilai).
+            // Identitas "Label : Nilai" â†’ 3 kolom (label, titik dua, nilai).
             $id_pair = ai_identity_colon_pair($trimmed, $identity);
             if ($id_pair !== null) {
                 $id_pairs = [$id_pair];
@@ -3561,9 +3841,9 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
                     $j++;
                 }
                 foreach ($id_pairs as $pair) {
-                    $sh2->setCellValue('A' . $row_idx, (string)($pair[0] ?? ''));
-                    $sh2->setCellValue('B' . $row_idx, ':');
-                    $sh2->setCellValue('C' . $row_idx, (string)($pair[1] ?? ''));
+                    $setStr('A' . $row_idx, (string)($pair[0] ?? ''));
+                    $setStr('B' . $row_idx, ':');
+                    $setStr('C' . $row_idx, (string)($pair[1] ?? ''));
                     $sh2->getStyle('A' . $row_idx)->getFont()->setBold(true);
                     $row_idx++;
                 }
@@ -3580,7 +3860,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
                     foreach ($numbered['items'] as $part) {
                         $cell .= "\n  " . $part;
                     }
-                    $sh2->setCellValue('A' . $row_idx, $cell);
+                    $setStr('A' . $row_idx, $cell);
                     $sh2->getStyle('A' . $row_idx)->getAlignment()->setWrapText(true);
                     $row_idx++;
                     continue;
@@ -3601,7 +3881,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
                 if ($is_sep) continue;
 
                 if (count($cols) > $max_col_idx) $max_col_idx = count($cols);
-                $sh2->fromArray($cols, null, 'A' . $row_idx);
+                foreach ($cols as $ci2 => $cv) { $setCol = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($ci2 + 1); $setStr($setCol . $row_idx, $cv); }
 
                 if (preg_match('/^(No|Bab|Materi|Tujuan|Minggu|Bulan|Pertemuan)/i', $cols[0])) {
                     $lastColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex(count($cols));
@@ -3612,7 +3892,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
                 }
                 $row_idx++;
             } else {
-                $sh2->setCellValue('A' . $row_idx, $trimmed);
+                $setStr('A' . $row_idx, $trimmed);
                 if (preg_match('/^[A-Z]\.\s+/', $trimmed) || preg_match('/^(PROGRAM|MODUL|ALUR|SILABUS|MATERI|KOKURIKULER|LEMBAR|LKPD|PPT|SLIDE)/i', $trimmed)) {
                     $sh2->getStyle('A' . $row_idx)->getFont()->setBold(true)->setSize(12);
                 }
@@ -3646,7 +3926,7 @@ if (!function_exists('ai_generate_perangkat')) {
             }
         }
         if ($api_key === '') {
-            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
+            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja â€” pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
             $model = ai_openai_pick_model($api_key, $model);
@@ -3672,7 +3952,7 @@ if (!function_exists('ai_generate_perangkat')) {
             }
             return ai_parse_perangkat_json($text);
         }
-        // Default: Gemini — Flash dulu (kuota besar), Pro terakhir (kuota kecil, cepat 429).
+        // Default: Gemini â€” Flash dulu (kuota besar), Pro terakhir (kuota kecil, cepat 429).
         $want = ai_normalize_gemini_model($model);
         $candidates = [];
         if ($want !== '') {
@@ -3787,7 +4067,7 @@ if (!function_exists('ai_gemini_list_models')) {
         }
         $j = json_decode($body, true);
         $list = is_array($j['models'] ?? null) ? $j['models'] : [];
-        // Model yang tidak bisa output teks/JSON (audio, gambar, video, embedding) — wajib dibuang
+        // Model yang tidak bisa output teks/JSON (audio, gambar, video, embedding) â€” wajib dibuang
         // karena generate soal memakai responseMimeType application/json (contoh: *-tts error 400).
         $non_teks = ['tts', 'text-to-speech', 'speech', 'imagen', 'image-generation', 'embedding', 'embed-', 'aqa', 'veo', 'robotics', 'dwelling'];
         $out = [];
@@ -3883,7 +4163,7 @@ if (!function_exists('ai_generate_soal')) {
             }
         }
         if ($api_key === '') {
-            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
+            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja â€” pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
             $model = ai_openai_pick_model($api_key, $model);
@@ -3907,10 +4187,10 @@ if (!function_exists('ai_generate_soal')) {
             }
             return ai_parse_soal_json($text);
         }
-        // Default: Gemini — model otomatis bila kosong / pensiun.
+        // Default: Gemini â€” model otomatis bila kosong / pensiun.
         // PENTING: model Flash didahulukan karena kuota gratisnya jauh lebih besar
         // (Flash ~15 request/menit) dibanding model Pro (~2 request/menit, cepat kena 429).
-        // Default: Gemini — Mode Full Fallback Dinamis (Mendukung Akun Pro maupun Free)
+        // Default: Gemini â€” Mode Full Fallback Dinamis (Mendukung Akun Pro maupun Free)
         // Ambil daftar model aktual yang AKTIF dan TERSEDIA di akun guru dari API Gemini
         $listed = ai_gemini_list_models($api_key);
 
@@ -4054,7 +4334,7 @@ if (!function_exists('ai_test_connection')) {
     // Tes koneksi ringan per provider milik guru.
     function ai_test_connection(string $provider, string $api_key, string $model, string $email = ''): array {
         if ($api_key === '') {
-            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
+            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja â€” pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
             [$code, $body] = ai_http_get('https://api.openai.com/v1/models', ['Authorization: Bearer ' . $api_key], 30);

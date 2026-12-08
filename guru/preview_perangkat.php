@@ -297,7 +297,7 @@ $page_title = 'Baca: ' . htmlspecialchars($perangkat['judul']);
                 foreach ([
                     'A. CAPAIAN PEMBELAJARAN (CP)' => $perangkat['cp'] ?? '',
                     'B. TUJUAN PEMBELAJARAN (TP)' => $perangkat['tp'] ?? '',
-                    'C. MATERI POKOK' => trim(trim((string)($perangkat['materi_tp'] ?? '')) . "\n" . trim((string)($perangkat['materi'] ?? ''))),
+                    'C. MATERI POKOK' => ai_materi_pokok_combined((string)($perangkat['materi_tp'] ?? ''), (string)($perangkat['materi'] ?? '')),
                     'D. TUJUAN PEMBELAJARAN KHUSUS' => $perangkat['tujuan_pembelajaran'] ?? '',
                     'E. INDIKATOR KETERCAPAIAN' => $perangkat['indikator'] ?? '',
                     'F. DESKRIPSI / CATATAN' => $perangkat['deskripsi'] ?? '',
@@ -325,7 +325,7 @@ $page_title = 'Baca: ' . htmlspecialchars($perangkat['judul']);
                     $komponen = [
                         ['Capaian Pembelajaran (CP)', $perangkat['cp'] ?? '', 'fas fa-bullseye'],
                         ['Tujuan Pembelajaran (TP)', $perangkat['tp'] ?? '', 'fas fa-flag-checkered'],
-                        ['Materi Pokok / Pembelajaran', trim(trim((string)($perangkat['materi_tp'] ?? '')) . "\n" . trim((string)($perangkat['materi'] ?? ''))), 'fas fa-book-open'],
+                        ['Materi Pokok / Pembelajaran', ai_materi_pokok_combined((string)($perangkat['materi_tp'] ?? ''), (string)($perangkat['materi'] ?? '')), 'fas fa-book-open'],
                         ['Tujuan Pembelajaran Khusus', $perangkat['tujuan_pembelajaran'] ?? '', 'fas fa-check-circle'],
                         ['Indikator Ketercapaian', $perangkat['indikator'] ?? '', 'fas fa-tasks'],
                         ['Deskripsi Ringkas', $perangkat['deskripsi'] ?? '', 'fas fa-comment-alt'],
