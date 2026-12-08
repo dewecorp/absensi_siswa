@@ -136,6 +136,23 @@ if ($aksi === 'generate') {
     }
     $sub_topik = trim((string)($_POST['sub_topik'] ?? ''));
     $instruksi = trim((string)($_POST['instruksi_tambahan'] ?? ''));
+    // Daftar bab eksplisit yang diketik guru (mis. "Bab 6 - X, Bab 7 - Y").
+    $explicit_chapters = function_exists('ai_parse_chapter_list') ? ai_parse_chapter_list($topik) : [];
+    // Bila kolom Bab kosong tetapi Materi Detail berupa daftar bab ringkas
+    // (mis. "1. Sunan Kalijaga", "2. Sunan Muria"), pakai daftar itu langsung.
+    // Syarat: materi pendek & judul singkat agar tidak salah tafsir prosa panjang.
+    if (!$explicit_chapters && $topik === '' && $materi !== '' && function_exists('ai_parse_chapter_list') && mb_strlen($materi) <= 3000) {
+        $from_materi = ai_parse_chapter_list($materi);
+        if (count($from_materi) >= 2) {
+            $max_title = 0;
+            foreach ($from_materi as $mc) {
+                $max_title = max($max_title, mb_strlen((string)($mc['judul'] ?? '')));
+            }
+            if ($max_title <= 80) {
+                $explicit_chapters = $from_materi;
+            }
+        }
+    }
 
     // Identitas resmi: nama guru yang login + profil madrasah (bukan data dummy).
     $guru_nama = '';
@@ -229,27 +246,50 @@ if ($aksi === 'generate') {
         }
         return ai_generate_perangkat('gemini', $cfg['gemini_key'], $cfg['gemini_model'], $p, $cfg['gemini_email'] ?? '');
     };
+    // Jalankan semua prompt bab sekaligus agar tidak melampaui batas waktu hosting.
+    $call_ai_batch = function (array $prompts) use ($cfg): array {
+        if ($cfg['provider'] === 'openai') {
+            return ai_generate_perangkat_batch('openai', $cfg['openai_key'], $cfg['openai_model'], $prompts, $cfg['openai_email'] ?? '');
+        }
+        return ai_generate_perangkat_batch('gemini', $cfg['gemini_key'], $cfg['gemini_model'], $prompts, $cfg['gemini_email'] ?? '');
+    };
 
     $is_modul_rpp = ($jenis === 'Modul Ajar' || $jenis === 'RPP')
         || (bool)preg_match('/Modul|RPP/i', $jenis);
     // Mode chunked: Modul Ajar / RPP tanpa 1 topik spesifik -> 1 panggilan AI PER BAB.
+    // Bila guru mengetik daftar bab eksplisit (>=2 bab), tetap chunked per bab.
     // Tujuan: detail setiap bab konsisten penuh (bab akhir tidak mengecil/terpotong).
-    $use_chunked = $is_modul_rpp && $topik === '';
+    $use_chunked = $is_modul_rpp && ($topik === '' || count($explicit_chapters) >= 2);
 
     if ($use_chunked) {
         @set_time_limit(0);
         $scope_label = ai_chapter_scope_label($in_base);
 
-        // Tahap 1: daftar seluruh bab pada cakupan semester.
-        [$ok_l, $data_l] = $call_ai(ai_build_chapter_list_prompt($in_base));
-        if (!$ok_l || !is_array($data_l)) {
-            echo json_encode(['ok' => false, 'msg' => is_string($data_l) ? $data_l : 'Gagal mendata bab materi.']);
-            exit;
+        // Tahap 1: daftar bab. Bila guru mengetik daftar bab EKSPLISIT pada kolom
+        // "Bab / Topik Tertentu" (mis. "Bab 6 - X, Bab 7 - Y" atau "1. X, 2. Y"),
+        // pakai daftar itu langsung tanpa memanggil AI (anti-gagal & hemat waktu).
+        if (count($explicit_chapters) >= 2) {
+            $chapters = $explicit_chapters;
+            $cp_default = (strtoupper((string)($in_base['kurikulum'] ?? '')) === 'KMA')
+                ? 'Capaian pembelajaran sesuai KMA 1503/2025 (KBC).'
+                : 'Capaian pembelajaran sesuai CP BSKAP 046/H/KR/2025.';
+            foreach ($chapters as $i => $c) {
+                if (trim((string)($c['cp'] ?? '')) === '') {
+                    $chapters[$i]['cp'] = $cp_default;
+                }
+            }
+        } else {
+            // Daftar bab otomatis dari AI untuk cakupan semester penuh.
+            [$ok_l, $data_l] = $call_ai(ai_build_chapter_list_prompt($in_base));
+            if (!$ok_l || !is_array($data_l)) {
+                echo json_encode(['ok' => false, 'msg' => is_string($data_l) ? $data_l : 'Gagal mendata bab materi.']);
+                exit;
+            }
+            $chapters = is_array($data_l['chapters'] ?? null) ? $data_l['chapters'] : [];
+            $chapters = array_values(array_filter($chapters, function ($c) {
+                return is_array($c) && trim((string)($c['judul'] ?? '')) !== '';
+            }));
         }
-        $chapters = is_array($data_l['chapters'] ?? null) ? $data_l['chapters'] : [];
-        $chapters = array_values(array_filter($chapters, function ($c) {
-            return is_array($c) && trim((string)($c['judul'] ?? '')) !== '';
-        }));
         if (count($chapters) === 0) {
             echo json_encode(['ok' => false, 'msg' => 'Tidak dapat mengembalikan daftar bab. Coba lagi.']);
             exit;
@@ -299,28 +339,86 @@ if ($aksi === 'generate') {
             return $has_rubrik && $has_remedial && $has_refleksi_guru && $has_asesmen && $opsi_ok;
         };
         $reinforce = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi), dan/atau soal Pilihan Ganda/Pilihan Ganda Kompleks tidak disertai pilihan jawaban. Tulis ULANG bagian-bagian itu secara RINCI: sertakan tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Setiap soal Pilihan Ganda WAJIB ditulis LENGKAP dengan opsi A., B., C., D. lalu kunci 1 huruf; setiap Pilihan Ganda Kompleks WAJIB dengan opsi A., B., C., D. lalu kunci 2 huruf. DILARANG hanya menulis pertanyaan dan kunci tanpa pilihan jawaban. Tabel Program Remedial, Pengayaan, dan Refleksi WAJIB ditulis sebagai tabel BERISI BARIS DATA nyata (baris header lalu 2-3 baris data pada baris terpisah), DILARANG menulis kata \"Tabel:\" saja tanpa baris data.";
-        foreach ($chapters as $c) {
-            $base_prompt = ai_build_single_chapter_prompt($in_base, $c, $scope_label);
-            $attempt = 0;
-            $ok_c = false;
-            $data_c = null;
-            while ($attempt < 3) {
-                $attempt++;
-                $p_ch = ($attempt === 1) ? $base_prompt : ($base_prompt . $reinforce);
-                [$ok_c, $data_c] = $call_ai($p_ch);
-                if ($ok_c && is_array($data_c) && $doc_is_detailed(trim((string)($data_c['isi_dokumen'] ?? '')))) {
-                    break;
-                }
-                if ($attempt < 3) sleep(2);
+
+        // Prompt per bab (acuan materi difokuskan ke bab itu, bukan seluruh daftar bab).
+        $chapter_prompts = [];
+        foreach ($chapters as $idx => $c) {
+            $in_chapter = $in_base;
+            $in_chapter['topik'] = trim((string)$c['judul']);
+            $chapter_prompts[$idx] = ai_build_single_chapter_prompt($in_chapter, $c, $scope_label);
+        }
+
+        // Tahap 2: tulis semua bab PARALEL (1 permintaan per bab sekaligus).
+        $chapter_results = $call_ai_batch($chapter_prompts);
+
+        // Bab yang belum rinci diulang sekali lagi (paralel) dengan peringatan tambahan.
+        $retry_idx = [];
+        foreach ($chapters as $idx => $c) {
+            $r = $chapter_results[$idx] ?? [false, 'Tidak ada respons.'];
+            $ok_c = (bool)($r[0] ?? false);
+            $doc_c = $ok_c && is_array($r[1] ?? null) ? trim((string)($r[1]['isi_dokumen'] ?? '')) : '';
+            if (!$ok_c || !$doc_is_detailed($doc_c)) {
+                $retry_idx[] = $idx;
             }
+        }
+        if ($retry_idx) {
+            sleep(5);
+            $retry_prompts = [];
+            foreach ($retry_idx as $idx) {
+                $retry_prompts[$idx] = $chapter_prompts[$idx] . $reinforce;
+            }
+            $retry_results = $call_ai_batch($retry_prompts);
+            $ri = 0;
+            foreach ($retry_idx as $idx) {
+                $r2 = $retry_results[$ri++] ?? [false, 'Tidak ada respons.'];
+                if (!empty($r2[0]) && is_array($r2[1] ?? null) && trim((string)($r2[1]['isi_dokumen'] ?? '')) !== '') {
+                    $chapter_results[$idx] = $r2;
+                }
+            }
+        }
+
+        // Tahap 3: bab yang masih gagal dicoba terakhir secara berurutan (maks 4 bab)
+        // agar dokumen tetap lengkap walau kuota sempat menolak permintaan paralel.
+        $still = [];
+        foreach ($chapters as $idx => $c) {
+            $r = $chapter_results[$idx] ?? [false, 'Tidak ada respons.'];
+            if (empty($r[0]) || !is_array($r[1] ?? null) || trim((string)($r[1]['isi_dokumen'] ?? '')) === '') {
+                $still[] = $idx;
+            }
+        }
+        if ($still && count($still) <= 4) {
+            foreach ($still as $idx) {
+                sleep(2);
+                [$ok3, $d3] = $call_ai($chapter_prompts[$idx] . $reinforce);
+                if ($ok3 && is_array($d3) && trim((string)($d3['isi_dokumen'] ?? '')) !== '') {
+                    $chapter_results[$idx] = [$ok3, $d3];
+                }
+            }
+        }
+
+        $chapter_docs = [];
+        $tp_list = [];
+        $fail_msgs = [];
+        foreach ($chapters as $idx => $c) {
+            $r = $chapter_results[$idx] ?? [false, 'Tidak ada respons.'];
+            $ok_c = (bool)($r[0] ?? false);
+            $data_c = is_array($r[1] ?? null) ? $r[1] : null;
             $no_c = (int)$c['no'];
             if ($ok_c && is_array($data_c) && trim((string)($data_c['isi_dokumen'] ?? '')) !== '') {
                 $chapter_docs[] = trim($fix_identity(ai_remove_signature_block(ai_normalize_escaped_text((string)$data_c['isi_dokumen']))));
                 if (trim((string)($data_c['tp'] ?? '')) !== '') $tp_list[] = 'Bab ' . $no_c . ': ' . trim((string)$data_c['tp']);
             } else {
+                $fail_msgs[] = 'Bab ' . $no_c . ': ' . (is_string($r[1] ?? null) ? $r[1] : 'respons kosong');
                 $chapter_docs[] = $label_jenis . ' BAB ' . $no_c . ': ' . trim((string)$c['judul']) . "\n"
                     . "(Bagian bab ini gagal dibuat otomatis. Silakan generate ulang khusus bab ini.)";
             }
+        }
+
+        // Bila SEMUA bab gagal, tampilkan alasan sebenarnya agar guru tahu penyebabnya
+        // (kuota habis / kunci salah / jaringan) dan tidak melihat dokumen kosong.
+        if (count($fail_msgs) === count($chapters)) {
+            echo json_encode(['ok' => false, 'msg' => 'Semua bab gagal dibuat. ' . mb_substr(implode(' | ', $fail_msgs), 0, 400)]);
+            exit;
         }
 
         $signature = ai_signature_canonical_text($identitas_resmi);
@@ -342,7 +440,8 @@ if ($aksi === 'generate') {
             'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
             'jenis_perangkat' => $jenis,
             'dokumen' => $data,
-            'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.',
+            'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
+                . ($fail_msgs ? ' Catatan sistem: ' . mb_substr(implode(' | ', $fail_msgs), 0, 300) : ''),
         ]);
         exit;
     }

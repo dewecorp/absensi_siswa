@@ -1053,6 +1053,71 @@ if (!function_exists('ai_chapter_scope_label')) {
     }
 }
 
+if (!function_exists('ai_parse_chapter_list')) {
+    // Deteksi daftar bab EKSPLISIT yang diketik guru pada kolom "Bab / Topik Tertentu".
+    // Contoh yang didukung:
+    //   "Bab 6 - Sunan Kalijaga, Bab 7 - Sunan Muria"
+    //   "Bab 6: Sunan Kalijaga; Bab 7: Sunan Muria"
+    //   "1. Sunan Kalijaga, 2. Sunan Muria, 3. Sunan Ampel"
+    //   "1. Sunan Kalijaga\n2. Sunan Muria\n3. Sunan Ampel"
+    // Mengembalikan [] bila bukan daftar (mis. topik tunggal biasa).
+    function ai_parse_chapter_list(string $text): array
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return [];
+        }
+        $t = str_replace(["\r\n", "\r"], "\n", $text);
+        $items = [];
+
+        // Format berprefix "Bab N - Judul".
+        if (preg_match_all('/\bBab\s*(\d+)\s*[-–—:.)]?\s*([^,;\n]+)/iu', $t, $m, PREG_SET_ORDER)) {
+            foreach ($m as $row) {
+                $judul = trim(preg_replace('/\s+/u', ' ', (string)$row[2]));
+                $judul = trim($judul, " \t-–—:.");
+                if ($judul !== '') {
+                    $items[] = ['no' => (int)$row[1], 'judul' => $judul];
+                }
+            }
+        }
+
+        // Format bernomor "1. Judul, 2. Judul" atau "1) Judul".
+        if (count($items) < 2) {
+            $items = [];
+            $parts = preg_split('/\s*[,;\n]\s*/u', $t) ?: [];
+            foreach ($parts as $p) {
+                if (preg_match('/^(\d+)\s*[.)]\s*(.+)$/u', trim($p), $mm)) {
+                    $judul = trim(preg_replace('/\s+/u', ' ', (string)$mm[2]));
+                    $judul = trim($judul, " \t-–—:.");
+                    if ($judul !== '') {
+                        $items[] = ['no' => (int)$mm[1], 'judul' => $judul];
+                    }
+                }
+            }
+        }
+
+        if (count($items) < 2) {
+            return [];
+        }
+
+        // Pertahankan nomor bab asli bila ada (mis. "Bab 6" tetap 6);
+        // bila hanya nomor urut daftar, tetap dipakai. Buang duplikat judul.
+        $out = [];
+        $seen = [];
+        foreach ($items as $it) {
+            $key = mb_strtolower(trim((string)$it['judul']));
+            if ($key === '' || isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $no = (int)($it['no'] ?? 0);
+            $out[] = ['no' => $no > 0 ? $no : count($out) + 1, 'judul' => $it['judul']];
+        }
+
+        return count($out) >= 2 ? $out : [];
+    }
+}
+
 if (!function_exists('ai_build_chapter_list_prompt')) {
     // Prompt tahap 1 (chunked generation): minta AI mendaftar SEMUA bab pada cakupan semester.
     // Output JSON: {"judul":"...","chapters":[{"no":1,"judul":"...","cp":"...","jp":12,"pertemuan":4}]}
@@ -1380,7 +1445,10 @@ if (!function_exists('ai_parse_perangkat_json')) {
         }
         $data = json_decode($t, true);
         if (!is_array($data) || trim((string)($data['judul'] ?? '')) === '') {
-            return [false, null, 'Respons bukan JSON perangkat yang valid (judul kosong).'];
+            // Kembalikan 2 elemen [bool, pesan] agar konsisten dengan kontrak
+            // ai_generate_perangkat(). Sebelumnya 3 elemen -> pesan error hilang
+            // dan endpoint hanya menampilkan "Gagal generate perangkat."
+            return [false, 'Respons model bukan JSON perangkat yang valid (judul kosong). Kemungkinan jawaban terpotong karena materi terlalu panjang. Coba pilih/isi lebih sedikit bab, atau ulangi.'];
         }
         foreach (['judul', 'cp', 'tp', 'materi', 'tujuan_pembelajaran', 'indikator', 'deskripsi', 'isi_dokumen'] as $f) {
             if (!isset($data[$f]) || !is_string($data[$f])) {
@@ -1670,17 +1738,7 @@ if (!function_exists('ai_generate_diagram_svg')) {
             . "4. Gunakan font sans-serif bersih, ukuran font 12-16px dengan warna kontras tajam agar mudah dibaca oleh siswa madrasah.\n"
             . "5. Pastikan semua elemen visual relevan dan matematis/ilmiah tepat.";
 
-        $candidates = [];
-        $want = ai_normalize_gemini_model($model);
-        if ($want !== '') $candidates[] = $want;
-
-        $listed = ai_gemini_list_models($api_key);
-        foreach ($listed as $m) {
-            if (!in_array($m, $candidates, true)) $candidates[] = $m;
-        }
-        foreach (['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-1.5-flash'] as $std) {
-            if (!in_array($std, $candidates, true)) $candidates[] = $std;
-        }
+        $candidates = ai_gemini_model_candidates($api_key, $model);
 
         foreach ($candidates as $try) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($try) . ':generateContent?key=' . urlencode($api_key);
@@ -1698,6 +1756,8 @@ if (!function_exists('ai_generate_diagram_svg')) {
                 if (preg_match('/<svg[\s\S]*?<\/svg>/i', $text, $m_svg)) {
                     return $m_svg[0];
                 }
+            } elseif (!in_array($code, [404, 429, 503], true)) {
+                break; // masalah nyata (kunci/jaringan), tidak perlu ganti model
             }
         }
 
@@ -3929,57 +3989,41 @@ if (!function_exists('ai_generate_perangkat')) {
             return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja â€” pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
-            $model = ai_openai_pick_model($api_key, $model);
+            $candidates = ai_openai_model_candidates($api_key, (string)$model);
+            if (!$candidates) {
+                return [false, 'Tidak ada model OpenAI yang bisa dipakai. Isi nama model di profil atau periksa kunci OpenAI.'];
+            }
             $url = 'https://api.openai.com/v1/chat/completions';
-            [$code, $body] = ai_http_post_json($url, [
-                'model' => $model,
-                'messages' => [
-                    ['role' => 'system', 'content' => 'Jawab hanya JSON valid sesuai skema yang diminta. Jawaban harus konsisten, faktual sesuai kurikulum, dan tidak mengarang materi di luar acuan resmi.'],
-                    ['role' => 'user', 'content' => $prompt],
-                ],
-                'temperature' => 0.2,
-                'top_p' => 0.9,
-                'max_tokens' => 16384,
-                'response_format' => ['type' => 'json_object'],
-            ], ['Authorization: Bearer ' . $api_key]);
-            if ($code < 200 || $code >= 300) {
-                return [false, 'OpenAI HTTP ' . $code . ' (model: ' . $model . '): ' . mb_substr($body, 0, 200)];
+            $last_err = 'Tidak ada model OpenAI yang bisa dipakai.';
+            foreach ($candidates as $try_model) {
+                [$code, $body] = ai_http_post_json($url, [
+                    'model' => $try_model,
+                    'messages' => [
+                        ['role' => 'system', 'content' => 'Jawab hanya JSON valid sesuai skema yang diminta. Jawaban harus konsisten, faktual sesuai kurikulum, dan tidak mengarang materi di luar acuan resmi.'],
+                        ['role' => 'user', 'content' => $prompt],
+                    ],
+                    'temperature' => 0.2,
+                    'top_p' => 0.9,
+                    'max_tokens' => 16384,
+                    'response_format' => ['type' => 'json_object'],
+                ], ['Authorization: Bearer ' . $api_key]);
+                if ($code >= 200 && $code < 300) {
+                    $j = json_decode($body, true);
+                    $text = $j['choices'][0]['message']['content'] ?? '';
+                    if ($text === '') {
+                        return [false, 'Respons OpenAI kosong (model: ' . $try_model . ').'];
+                    }
+                    return ai_parse_perangkat_json($text);
+                }
+                $last_err = 'OpenAI HTTP ' . $code . ' (model: ' . $try_model . '): ' . mb_substr($body, 0, 200);
+                if (!in_array($code, [404, 429, 503], true)) {
+                    break;
+                }
             }
-            $j = json_decode($body, true);
-            $text = $j['choices'][0]['message']['content'] ?? '';
-            if ($text === '') {
-                return [false, 'Respons OpenAI kosong.'];
-            }
-            return ai_parse_perangkat_json($text);
+            return [false, $last_err];
         }
-        // Default: Gemini â€” Flash dulu (kuota besar), Pro terakhir (kuota kecil, cepat 429).
-        $want = ai_normalize_gemini_model($model);
-        $candidates = [];
-        if ($want !== '') {
-            $candidates[] = $want;
-        }
-        foreach (['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-1.5-flash'] as $fl) {
-            if (!in_array($fl, $candidates, true)) {
-                $candidates[] = $fl;
-            }
-        }
-        $listed = ai_gemini_list_models($api_key);
-        usort($listed, function ($a, $b) {
-            $score = function ($n) {
-                return stripos($n, 'flash') !== false ? 0 : 1;
-            };
-            return $score($a) <=> $score($b);
-        });
-        foreach ($listed as $m) {
-            if (!in_array($m, $candidates, true)) {
-                $candidates[] = $m;
-            }
-        }
-        foreach (['gemini-1.5-pro', 'gemini-2.0-pro', 'gemini-pro-latest'] as $pro_m) {
-            if (!in_array($pro_m, $candidates, true)) {
-                $candidates[] = $pro_m;
-            }
-        }
+        // Default: Gemini â€” model terkini dulu (2.5-flash sudah pensiun untuk akun baru).
+        $candidates = ai_gemini_model_candidates($api_key, $model);
         $last_err = 'Tidak ada model Gemini yang bisa dipakai.';
         $hit_429 = false;
         foreach ($candidates as $try) {
@@ -4042,15 +4086,212 @@ if (!function_exists('ai_generate_perangkat')) {
     }
 }
 
+if (!function_exists('ai_gemini_model_candidates')) {
+    // Daftar model kandidat diambil LANGSUNG dari API Gemini (bukan daftar tetap),
+    // supaya model baru otomatis terpakai dan model yang pensiun otomatis terlewati.
+    // Urutan mengikuti API; model yang dipilih pengguna ditaruh paling depan.
+    function ai_gemini_model_candidates(string $api_key, string $model): array
+    {
+        $c = [];
+        $want = ai_normalize_gemini_model($model);
+        if ($want !== '') {
+            $c[] = $want;
+        }
+        // Model non-teks (gambar/audio/embedding/riset) tidak bisa menjawab JSON teks.
+        $non_teks = ['image', 'tts', 'embedding', 'embed', 'audio', 'lyria', 'veo', 'imagen', 'nano-banana', 'computer-use', 'deep-research', 'antigravity', 'gemma', 'transcribe', 'robotics'];
+        foreach (ai_gemini_list_models($api_key) as $m) {
+            $low = strtolower($m);
+            $skip = false;
+            foreach ($non_teks as $n) {
+                if (strpos($low, $n) !== false) {
+                    $skip = true;
+                    break;
+                }
+            }
+            if (!$skip && $m !== '' && !in_array($m, $c, true)) {
+                $c[] = $m;
+            }
+        }
+        return $c;
+    }
+}
+
+if (!function_exists('ai_generate_perangkat_batch')) {
+    // Jalankan beberapa prompt perangkat SEKALIGUS (paralel) untuk Gemini.
+    // Tujuan: menulis tiap bab bersamaan agar total waktu tetap muat batas hosting
+    // (mis. 4 bab berurutan ~4 menit -> paralel ~1 menit).
+    // Hasil: array selaras urutan input; tiap item [ok, data|pesan].
+    function ai_generate_perangkat_batch(string $provider, string $api_key, string $model, array $prompts, string $email = ''): array
+    {
+        $prompts = array_values($prompts);
+        $n = count($prompts);
+        if ($n === 0) {
+            return [];
+        }
+        if ($n === 1 || $provider === 'openai' || !function_exists('curl_multi_init')) {
+            $out = [];
+            foreach ($prompts as $p) {
+                $out[] = ai_generate_perangkat($provider, $api_key, $model, $p, $email);
+            }
+            return $out;
+        }
+
+        if ($api_key === '') {
+            $sys_key = trim((string)getenv('GEMINI_API_KEY'));
+            if ($sys_key === '') { $sys_key = trim((string)getenv('GOOGLE_API_KEY')); }
+            if ($sys_key !== '') { $api_key = $sys_key; }
+        }
+        if ($api_key === '') {
+            $err = 'Belum ada kunci yang bisa dipakai. Isi API key pribadi di profil atau hubungi operator.';
+            return array_fill(0, $n, [false, $err]);
+        }
+
+        $candidates = ai_gemini_model_candidates($api_key, $model);
+        $payload_tpl = [
+            'contents' => [['parts' => [['text' => '']]]],
+            'generationConfig' => [
+                'temperature' => 0.2,
+                'topP' => 0.9,
+                'topK' => 40,
+                'maxOutputTokens' => 16384,
+                'responseMimeType' => 'application/json',
+            ],
+        ];
+
+        // Jalankan satu kelompok prompt pada satu model (paralel via curl_multi).
+        $run_group = function (array $group, string $mdl) use ($api_key, $payload_tpl): array {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($mdl) . ':generateContent?key=' . urlencode($api_key);
+            $mh = curl_multi_init();
+            $handles = [];
+            foreach ($group as $i => $p) {
+                $payload = $payload_tpl;
+                $payload['contents'][0]['parts'][0]['text'] = $p;
+                $ch = curl_init($url);
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_POST => true,
+                    CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+                    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                    CURLOPT_TIMEOUT => 150,
+                    CURLOPT_CONNECTTIMEOUT => 15,
+                    CURLOPT_SSL_VERIFYPEER => false,
+                ]);
+                curl_multi_add_handle($mh, $ch);
+                $handles[$i] = $ch;
+            }
+
+            $running = null;
+            do {
+                $status = curl_multi_exec($mh, $running);
+                if ($running) {
+                    curl_multi_select($mh, 1.0);
+                }
+            } while ($running > 0 && $status === CURLM_OK);
+
+            $out = [];
+            foreach ($handles as $i => $ch) {
+                $body = (string)curl_multi_getcontent($ch);
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $cerr = (string)curl_error($ch);
+                curl_multi_remove_handle($mh, $ch);
+                curl_close($ch);
+                if ($code >= 200 && $code < 300) {
+                    $j = json_decode($body, true);
+                    $text = '';
+                    $parts = $j['candidates'][0]['content']['parts'] ?? [];
+                    if (is_array($parts)) {
+                        foreach ($parts as $part) {
+                            $text .= (string)($part['text'] ?? '');
+                        }
+                    }
+                    if ($text !== '') {
+                        [$ok_p, $data_p] = ai_parse_perangkat_json($text);
+                        $out[$i] = ['ok' => $ok_p, 'data' => $data_p, 'code' => 200, 'msg' => $ok_p ? '' : (is_string($data_p) ? $data_p : 'JSON tidak valid.')];
+                    } else {
+                        $out[$i] = ['ok' => false, 'data' => null, 'code' => 204, 'msg' => 'Respons Gemini kosong (model: ' . $mdl . ').'];
+                    }
+                } else {
+                    $err_msg = '';
+                    $jerr = json_decode($body, true);
+                    if (is_array($jerr) && isset($jerr['error']['message'])) {
+                        $err_msg = (string)$jerr['error']['message'];
+                    }
+                    $out[$i] = [
+                        'ok' => false,
+                        'data' => null,
+                        'code' => $code,
+                        'msg' => 'Gemini HTTP ' . $code . ' (model: ' . $mdl . ')' . ($err_msg !== '' ? ': ' . mb_substr($err_msg, 0, 160) : ($cerr !== '' ? ': ' . $cerr : '')),
+                    ];
+                }
+            }
+            curl_multi_close($mh);
+            return $out;
+        };
+
+        // Kode yang menandakan model ini sendiri tidak bisa dipakai (pensiun/kuota/beban)
+        // -> rollback ke model berikutnya dari daftar API.
+        $model_bad = function (int $code): bool {
+            return in_array($code, [204, 404, 429, 503], true);
+        };
+
+        // Model yang sudah terbukti berhasil dipakai lebih dulu pada kelompok berikutnya.
+        static $resolved = [];
+        $ck = md5($api_key . '|' . $model);
+        if (!empty($resolved[$ck]) && in_array($resolved[$ck], $candidates, true)) {
+            $candidates = array_values(array_unique(array_merge([$resolved[$ck]], $candidates)));
+        }
+
+        $results = [];
+        $groups = array_chunk($prompts, 4, true);
+        foreach ($groups as $group) {
+            $last = [];
+            foreach ($candidates as $mdl) {
+                $last = $run_group($group, $mdl);
+                $any_ok = false;
+                $all_model_bad = true;
+                foreach ($last as $r) {
+                    if (!empty($r['ok'])) {
+                        $any_ok = true;
+                    }
+                    $code_r = (int)($r['code'] ?? 0);
+                    $msg_r = (string)($r['msg'] ?? '');
+                    $bad_r = $model_bad($code_r)
+                        || ($code_r === 400 && (stripos($msg_r, 'not supported') !== false || stripos($msg_r, 'no longer available') !== false));
+                    if (!$bad_r) {
+                        $all_model_bad = false;
+                    }
+                }
+                if ($any_ok) {
+                    $resolved[$ck] = $mdl;
+                    $candidates = array_values(array_unique(array_merge([$mdl], $candidates)));
+                    break;
+                }
+                if (!$all_model_bad) {
+                    break; // masalah koneksi/kuota nyata: jangan buang waktu ganti model
+                }
+                usleep(300000);
+            }
+            foreach ($last as $i => $r) {
+                $results[$i] = $r;
+            }
+        }
+
+        // Bentuk keluaran [ok, data|pesan] sesuai kontrak ai_generate_perangkat().
+        $ordered = [];
+        foreach ($prompts as $i => $p) {
+            $r = $results[$i] ?? ['ok' => false, 'data' => null, 'msg' => 'Tidak ada respons.'];
+            $ordered[$i] = !empty($r['ok']) ? [true, $r['data']] : [false, (string)($r['msg'] ?? 'Gagal generate.')];
+        }
+        return array_values($ordered);
+    }
+}
+
 if (!function_exists('ai_normalize_gemini_model')) {
-    // Normalisasi nama model Gemini. Model lama 2.0-flash sudah pensiun -> anggap otomatis.
+    // Normalisasi nama model Gemini (hanya buang prefiks "models/").
+    // Tidak ada daftar model tetap: model yang dipakai ditentukan API + rollback otomatis.
     function ai_normalize_gemini_model(string $m): string {
         $m = trim($m);
         $m = preg_replace('#^models/#i', '', $m);
-        $retired = ['gemini-2.0-flash', 'gemini-2.0-flash-001', 'gemini-1.0-pro', 'gemini-pro'];
-        if ($m === '' || in_array(strtolower($m), $retired, true)) {
-            return '';
-        }
         return $m;
     }
 }
@@ -4118,37 +4359,47 @@ if (!function_exists('ai_gemini_list_models')) {
     }
 }
 
-if (!function_exists('ai_openai_pick_model')) {
-    // Pilih model OpenAI otomatis dari /v1/models bila input kosong.
-    function ai_openai_pick_model(string $api_key, string $preferred): string {
+if (!function_exists('ai_openai_model_candidates')) {
+    // Daftar model OpenAI diambil LANGSUNG dari /v1/models (bukan daftar tetap),
+    // lalu disaring hanya model teks/chat. Model yang dipilih pengguna ditaruh depan.
+    function ai_openai_model_candidates(string $api_key, string $preferred): array
+    {
+        $c = [];
         $preferred = trim($preferred);
         if ($preferred !== '') {
-            return $preferred;
+            $c[] = $preferred;
         }
         [$code, $body] = ai_http_get('https://api.openai.com/v1/models', ['Authorization: Bearer ' . $api_key], 30);
-        if ($code !== 200) {
-            return 'gpt-4o-mini';
-        }
-        $j = json_decode($body, true);
-        $ids = [];
-        foreach ((array)($j['data'] ?? []) as $m) {
-            if (!empty($m['id'])) {
-                $ids[] = (string)$m['id'];
-            }
-        }
-        foreach (['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-3.5-turbo'] as $fav) {
-            foreach ($ids as $id) {
-                if (stripos($id, $fav) !== false) {
-                    return $id;
+        if ($code === 200) {
+            $j = json_decode($body, true);
+            $non_chat = ['embedding', 'tts', 'whisper', 'dall-e', 'moderation', 'davinci', 'babbage', 'audio', 'image', 'transcribe', 'realtime', 'search', 'sora', 'codex', 'preview-tts'];
+            foreach ((array)($j['data'] ?? []) as $m) {
+                $id = (string)($m['id'] ?? '');
+                if ($id === '' || in_array($id, $c, true)) {
+                    continue;
+                }
+                $low = strtolower($id);
+                $skip = false;
+                foreach ($non_chat as $n) {
+                    if (strpos($low, $n) !== false) {
+                        $skip = true;
+                        break;
+                    }
+                }
+                if (!$skip) {
+                    $c[] = $id;
                 }
             }
         }
-        foreach ($ids as $id) {
-            if (stripos($id, 'gpt') !== false) {
-                return $id;
-            }
-        }
-        return 'gpt-4o-mini';
+        return $c;
+    }
+}
+
+if (!function_exists('ai_openai_pick_model')) {
+    // Kompatibilitas: ambil model pertama dari daftar dinamis.
+    function ai_openai_pick_model(string $api_key, string $preferred): string {
+        $c = ai_openai_model_candidates($api_key, $preferred);
+        return $c[0] ?? '';
     }
 }
 
@@ -4166,62 +4417,41 @@ if (!function_exists('ai_generate_soal')) {
             return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja â€” pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
-            $model = ai_openai_pick_model($api_key, $model);
+            $candidates = ai_openai_model_candidates($api_key, (string)$model);
+            if (!$candidates) {
+                return [false, 'Tidak ada model OpenAI yang bisa dipakai. Isi nama model di profil atau periksa kunci OpenAI.'];
+            }
             $url = 'https://api.openai.com/v1/chat/completions';
-            [$code, $body] = ai_http_post_json($url, [
-                'model' => $model,
-                'messages' => [
-                    ['role' => 'system', 'content' => 'Jawab hanya JSON valid sesuai skema yang diminta.'],
-                    ['role' => 'user', 'content' => $prompt],
-                ],
-                'temperature' => 0.7,
-                'response_format' => ['type' => 'json_object'],
-            ], ['Authorization: Bearer ' . $api_key]);
-            if ($code < 200 || $code >= 300) {
-                return [false, 'OpenAI HTTP ' . $code . ' (model: ' . $model . '): ' . mb_substr($body, 0, 200)];
+            $last_err = 'Tidak ada model OpenAI yang bisa dipakai.';
+            foreach ($candidates as $try_model) {
+                [$code, $body] = ai_http_post_json($url, [
+                    'model' => $try_model,
+                    'messages' => [
+                        ['role' => 'system', 'content' => 'Jawab hanya JSON valid sesuai skema yang diminta.'],
+                        ['role' => 'user', 'content' => $prompt],
+                    ],
+                    'temperature' => 0.7,
+                    'response_format' => ['type' => 'json_object'],
+                ], ['Authorization: Bearer ' . $api_key]);
+                if ($code >= 200 && $code < 300) {
+                    $j = json_decode($body, true);
+                    $text = $j['choices'][0]['message']['content'] ?? '';
+                    if ($text === '') {
+                        return [false, 'Respons OpenAI kosong (model: ' . $try_model . ').'];
+                    }
+                    return ai_parse_soal_json($text);
+                }
+                $last_err = 'OpenAI HTTP ' . $code . ' (model: ' . $try_model . '): ' . mb_substr($body, 0, 200);
+                if (!in_array($code, [404, 429, 503], true)) {
+                    break;
+                }
             }
-            $j = json_decode($body, true);
-            $text = $j['choices'][0]['message']['content'] ?? '';
-            if ($text === '') {
-                return [false, 'Respons OpenAI kosong.'];
-            }
-            return ai_parse_soal_json($text);
+            return [false, $last_err];
         }
         // Default: Gemini â€” model otomatis bila kosong / pensiun.
-        // PENTING: model Flash didahulukan karena kuota gratisnya jauh lebih besar
-        // (Flash ~15 request/menit) dibanding model Pro (~2 request/menit, cepat kena 429).
-        // Default: Gemini â€” Mode Full Fallback Dinamis (Mendukung Akun Pro maupun Free)
-        // Ambil daftar model aktual yang AKTIF dan TERSEDIA di akun guru dari API Gemini
-        $listed = ai_gemini_list_models($api_key);
-
-        $candidates = [];
-        $want = ai_normalize_gemini_model($model);
-        if ($want !== '') {
-            $candidates[] = $want;
-        }
-
-        // Masukkan semua model yang resmi diizinkan akun pengguna ke daftar kerja
-        foreach ($listed as $m) {
-            if (!in_array($m, $candidates, true)) {
-                $candidates[] = $m;
-            }
-        }
-
-        // Fallback cadangan jika list model akun gagal diambil (koneksi lambat/filter API)
-        $fallback_standard = [
-            'gemini-2.5-flash',
-            'gemini-2.5-pro',
-            'gemini-2.0-flash',
-            'gemini-1.5-flash',
-            'gemini-1.5-pro',
-            'gemini-flash-latest',
-            'gemini-pro-latest'
-        ];
-        foreach ($fallback_standard as $std) {
-            if (!in_array($std, $candidates, true)) {
-                $candidates[] = $std;
-            }
-        }
+        // PENTING: daftar model diambil dari API Gemini (dinamis) + rollback otomatis,
+        // jadi model baru langsung terpakai dan model pensiun otomatis terlewati.
+        $candidates = ai_gemini_model_candidates($api_key, $model);
 
         $last_err = 'Tidak ada model Gemini yang bisa dipakai.';
         $hit_429 = false;
@@ -4343,35 +4573,8 @@ if (!function_exists('ai_test_connection')) {
             }
             return [false, 'OpenAI HTTP ' . $code . ': ' . mb_substr(trim($body) !== '' ? $body : 'kunci tidak valid / tanpa akses model', 0, 150)];
         }
-        $want = ai_normalize_gemini_model($model);
-        $candidates = [];
-        if ($want !== '') {
-            $candidates[] = $want;
-        }
-
-        // Flash dulu (kuota gratis besar), Pro paling akhir (kuota kecil, cepat 429).
-        foreach (['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-1.5-flash'] as $fl) {
-            if (!in_array($fl, $candidates, true)) {
-                $candidates[] = $fl;
-            }
-        }
-        $listed = ai_gemini_list_models($api_key);
-        usort($listed, function ($a, $b) {
-            $score = function ($n) {
-                return stripos($n, 'flash') !== false ? 0 : 1;
-            };
-            return $score($a) <=> $score($b);
-        });
-        foreach ($listed as $m) {
-            if (!in_array($m, $candidates, true)) {
-                $candidates[] = $m;
-            }
-        }
-        foreach (['gemini-1.5-pro', 'gemini-2.0-pro', 'gemini-pro-latest'] as $pro_m) {
-            if (!in_array($pro_m, $candidates, true)) {
-                $candidates[] = $pro_m;
-            }
-        }
+        // Daftar model dari API Gemini (dinamis) + rollback otomatis.
+        $candidates = ai_gemini_model_candidates($api_key, $model);
         $hit_429 = false;
         $hit_overload = false;
         $hit_network = false;
