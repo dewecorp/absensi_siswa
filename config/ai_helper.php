@@ -561,6 +561,8 @@ if (!function_exists('ai_build_perangkat_prompt')) {
     //      topik, sub_topik, materi, instruksi_tambahan.
     function ai_build_perangkat_prompt(array $in): string {
         $jenis = trim((string)($in['jenis_perangkat'] ?? 'Modul Ajar'));
+        $is_rpp = (stripos($jenis, 'rpp') !== false);
+        $judul_jenis = $is_rpp ? 'RPP (RENCANA PELAKSANAAN PEMBELAJARAN)' : 'MODUL AJAR';
         $lines = [];
         $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional untuk madrasah/sekolah di Indonesia.';
         $lines[] = 'Buatkan 1 dokumen "' . $jenis . '" yang lengkap, rapi, dan siap pakai beserta kunci/penjelasan bila relevan.';
@@ -615,9 +617,9 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = 'Struktur dokumen sesuai jenis perangkat:';
         $lines[] = '- CP/TP: tulis CP (turunan kurikulum sesuai fase/kelas) + daftar TP operasional per pertemuan (diawali kata kerja operasional), masing-masing 1-2 kalimat.';
         $lines[] = '- ATP: tulis alur tujuan pembelajaran per pertemuan/bab secara berurutan (tujuan, materi pokok, perkiraan JP).';
-        $lines[] = '- Modul Ajar (atau RPP): WAJIB disusun dengan Pendekatan DEEP LEARNING (Versi 2 CP 046-2025). Jika guru tidak membatasi topik pada 1 bab tertentu, AI WAJIB MENYUSUN MODUL UNTUK SELURUH BAB DALAM SEMESTER TERPILIH (atau 2 semester jika dipilih Semua Semester) DALAM SATU DOKUMEN UTUH DENGAN STRUKTUR BERIKUT:';
+        $lines[] = '- Modul Ajar / RPP: WAJIB disusun dengan Pendekatan DEEP LEARNING (Versi 2 CP 046-2025) dan memakai struktur A-K yang SAMA untuk keduanya (Modul Ajar dan RPP hanya beda nama dokumen). Jika guru tidak membatasi topik pada 1 bab tertentu, AI WAJIB MENYUSUN DOKUMEN UNTUK SELURUH BAB DALAM SEMESTER TERPILIH (atau 2 semester jika dipilih Semua Semester) DALAM SATU DOKUMEN UTUH DENGAN STRUKTUR BERIKUT:';
         $lines[] = '  BAGIAN AWAL:';
-        $lines[] = '  MODUL AJAR KURIKULUM MERDEKA (DEEP LEARNING)';
+        $lines[] = '  ' . $judul_jenis . ' KURIKULUM MERDEKA (DEEP LEARNING)';
         $lines[] = '  Nama Sekolah       : [Nama Sekolah / Madrasah]';
         $lines[] = '  Nama Penyusun      : [Nama Guru]';
         $lines[] = '  NIP                : ................................................';
@@ -632,7 +634,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '  KEMUDIAN SUSUN UNIT MODUL LENGKAP UNTUK SETIAP BAB SECARA BERURUTAN (BAB 1, BAB 2, DST.):';
         $lines[] = '  Untuk SETIAP BAB (misal Bab 1, lalu Bab 2, dst.), sajikan struktur lengkap berikut:';
         $lines[] = '  ====================================================================';
-        $lines[] = '  MODUL AJAR BAB [Nomor]: [JUDUL BAB / TOPIK MATERI]';
+        $lines[] = '  ' . $judul_jenis . ' BAB [Nomor]: [JUDUL BAB / TOPIK MATERI]';
         $lines[] = '  (PERINGATAN SANGAT KERAS: BAGIAN A, B, C, DAN D DI BAWAH INI WAJIB DITULIS RINCI, DETAIL, DAN LENGKAP BERCABANG SUB-POIN SEPERTI DI BAWAH INI. DILARANG KERAS DIBUAT HANYA 1 BARIS SINGKAT!)';
         $lines[] = '';
         $lines[] = '  A. IDENTITAS MODUL';
@@ -711,15 +713,18 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '        c. Berpikir-berpasangan-berbagi (Think-Pair-Share)';
         $lines[] = '     3. Strategi Pembelajaran Berdiferensiasi (Diferensiasi Konten, Proses, dan Produk).';
         $lines[] = '';
-        $lines[] = '  H. LANGKAH-LANGKAH PEMBELAJARAN BERDIFERENSIASI (MUTLAK WAJIB LENGKAP SEMUA PERTEMUAN):';
-        $lines[] = '     Tuliskan langkah KBM lengkap untuk SETIAP PERTEMUAN bab ini (Pertemuan 1, Pertemuan 2, dst. sampai selesai):';
-        $lines[] = '     PERTEMUAN 1 (.. JP : .. MENIT) - Topik: [Topik Pertemuan 1]';
-        $lines[] = '     - Kegiatan Pendahuluan: Pembukaan salam/doa/presensi, Apersepsi (Joyful), Motivasi (Meaningful), Penyampaian Tujuan.';
-        $lines[] = '     - Kegiatan Inti: Aktivitas 1 (Mindful), Aktivitas 2 (Meaningful), Aktivitas 3 (Joyful), Diferensiasi Proses (panduan bertingkat untuk murid cepat vs yang butuh pendampingan).';
-        $lines[] = '     - Kegiatan Penutup: Refleksi (Mindful), Rangkuman, Penugasan tindak lanjut, Doa & salam.';
-        $lines[] = '     PERTEMUAN 2 (.. JP : .. MENIT) - Topik: [Topik Pertemuan 2]';
-        $lines[] = '     - Pendahuluan, Inti, Penutup (lengkap seperti pertemuan 1).';
-        $lines[] = '     (lanjutkan menulis lengkap untuk pertemuan 3, 4, dst. sampai seluruh pertemuan bab ini selesai)';
+        $lines[] = '  H. LANGKAH-LANGKAH PEMBELAJARAN BERDIFERENSIASI (MUTLAK WAJIB LENGKAP SEMUA PERTEMUAN, WAJIB BERBENTUK TABEL):';
+        $lines[] = '     Tulis langkah KBM untuk SETIAP PERTEMUAN bab ini (Pertemuan 1, Pertemuan 2, dst. sampai selesai).';
+        $lines[] = '     Setiap pertemuan diawali baris judul: PERTEMUAN [n] ([..] JP / [..] MENIT) - Topik: [Topik Pertemuan]';
+        $lines[] = '     Di bawah judul pertemuan, WAJIB tulis TABEL dengan pemisah kolom " | " dan kolom persis (urutan WAJIB):';
+        $lines[] = '     No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Diferensiasi | Alokasi Waktu';
+        $lines[] = '     Kolom "Alokasi Waktu" WAJIB berada PALING AKHIR dan kolom "No" di paling awal. Isi tepat 3 baris kegiatan: Pendahuluan, Inti, dan Penutup (JANGAN digabung, JANGAN dikosongkan).';
+        $lines[] = '     Contoh format yang benar:';
+        $lines[] = '     No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Diferensiasi | Alokasi Waktu';
+        $lines[] = '     1 | Pertemuan 1 | Pendahuluan | Salam, doa, presensi, apersepsi (Joyful), motivasi (Meaningful), penyampaian tujuan pembelajaran. | Semua murid mengikuti pembukaan; murid yang perlu bimbingan duduk dekat guru. | 10 menit';
+        $lines[] = '     2 | Pertemuan 1 | Inti | Aktivitas 1 (Mindful): ...; Aktivitas 2 (Meaningful): ...; Aktivitas 3 (Joyful): .... | Murid cepat: tugas pengayaan/HOTS; murid sedang: diskusi kelompok dengan panduan; murid perlu bimbingan: pendampingan guru dan LKPD bergambar. | 60 menit';
+        $lines[] = '     3 | Pertemuan 1 | Penutup | Refleksi (Mindful), rangkuman bersama, penugasan tindak lanjut, doa dan salam. | Murid menyampaikan refleksi lisan atau tertulis sesuai kesiapan. | 10 menit';
+        $lines[] = '     (lanjutkan menulis judul + tabel yang sama untuk Pertemuan 2, 3, 4, dst. sampai seluruh pertemuan bab ini selesai)';
         $lines[] = '';
         $lines[] = '  I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS PER JENIS!):';
         $lines[] = '     1. ASESMEN DIAGNOSTIK';
@@ -791,7 +796,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '4. JANGAN MEMBUAT GAMBAR JIKA TIDAK DIBUTUHKAN: Hanya cantumkan blok [GAMBAR: ...] bila materi atau jenis perangkat (seperti LKPD, PPT, Modul Ajar) benar-benar memerlukan stimulus visual untuk pembelajaran siswa.';
         $lines[] = 'Jawab HANYA dengan JSON valid (tanpa markdown, tanpa penjelasan di luar JSON) memakai skema persis ini:';
         $lines[] = '{"judul":"...","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
-        $lines[] = 'Field "isi_dokumen": teks UTUH, DETAIL, dan LENGKAP dari awal Judul hingga Tanda Tangan penutup (format teks biasa dengan baris baru; bagian tabel ditulis sebagai teks berkolom memakai pemisah " | "). WAJIB diisi PENUH dan TUNTAS. Bagian H (Langkah Pembelajaran Berdiferensiasi) WAJIB menguraikan SELURUH pertemuan (Pertemuan 1, Pertemuan 2, Pertemuan 3, Pertemuan 4, dst.) tanpa ada yang dilewati satupun. Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) WAJIB diuraikan RINCI dan DETAIL, bukan hanya 1 baris ringkas. DILARANG KERAS berhenti di tengah jalan atau hanya membuat pertemuan 1! Field "deskripsi": ringkasan 1-2 kalimat isi dokumen.';
+        $lines[] = 'Field "isi_dokumen": teks UTUH, DETAIL, dan LENGKAP dari awal Judul hingga Tanda Tangan penutup (format teks biasa dengan baris baru; bagian tabel ditulis sebagai teks berkolom memakai pemisah " | "). WAJIB diisi PENUH dan TUNTAS. Bagian H (Langkah Pembelajaran Berdiferensiasi) WAJIB menguraikan SELURUH pertemuan (Pertemuan 1, Pertemuan 2, Pertemuan 3, Pertemuan 4, dst.) tanpa ada yang dilewati satupun, dan WAJIB ditulis sebagai tabel berkolom: "Tahap Kegiatan | Alokasi Waktu | Uraian Kegiatan Pembelajaran | Diferensiasi". Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) WAJIB diuraikan RINCI dan DETAIL, bukan hanya 1 baris ringkas. DILARANG KERAS berhenti di tengah jalan atau hanya membuat pertemuan 1! Field "deskripsi": ringkasan 1-2 kalimat isi dokumen.';
         return implode("\n", $lines);
     }
 }
@@ -846,9 +851,13 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         if ($jp <= 0) $jp = 12;
         if ($pertemuan <= 0) $pertemuan = 4;
 
+        $jenis_p = trim((string)($in['jenis_perangkat'] ?? 'Modul Ajar'));
+        $label_p = (stripos($jenis_p, 'rpp') !== false) ? 'RPP' : 'MODUL AJAR';
+
         $lines = [];
         $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional madrasah/sekolah Indonesia.';
-        $lines[] = 'Tugas Anda: menulis SATU BAB modul ajar secara SANGAT LENGKAP, RINCI, dan DETAIL (setara dokumen cetak resmi).';
+        $lines[] = 'Tugas Anda: menulis SATU BAB ' . $jenis_p . ' secara SANGAT LENGKAP, RINCI, dan DETAIL (setara dokumen cetak resmi).';
+        $lines[] = 'CATATAN KONSEP: Modul Ajar dan RPP memakai struktur serta kedalaman isi yang SAMA (bagian A-K). Perbedaan hanya pada nama dokumen, sehingga seluruh bagian di bawah ini wajib diikuti untuk keduanya.';
         $lines[] = 'KONTEKS:';
         $lines[] = '- Mata pelajaran: ' . $mapel;
         $lines[] = '- Kelas / Fase: ' . $kelas;
@@ -868,7 +877,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         }
         $lines[] = '';
         $lines[] = 'STRUKTUR WAJIB (tulis berurutan, jangan diringkas, jangan digabung):';
-        $lines[] = 'MODUL AJAR BAB ' . $no . ': ' . $judul_bab;
+        $lines[] = $label_p . ' BAB ' . $no . ': ' . $judul_bab;
         $lines[] = 'A. IDENTITAS MODUL';
         $lines[] = '     - Nama Sekolah / Madrasah, Nama Penyusun, Mata Pelajaran, Kelas/Fase/Semester, Alokasi Waktu (' . $jp . ' JP / ' . $pertemuan . ' pertemuan), Tahun Pelajaran.';
         $lines[] = 'B. IDENTIFIKASI KESIAPAN PESERTA DIDIK';
@@ -893,13 +902,15 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '     - 1. Metode: a. ... b. ... c. ...';
         $lines[] = '     - 2. Teknik: a. ... b. ... c. ...';
         $lines[] = '     - 3. Strategi Pembelajaran Berdiferensiasi (Konten, Proses, Produk).';
-        $lines[] = 'H. LANGKAH-LANGKAH PEMBELAJARAN BERDIFERENSIASI';
+        $lines[] = 'H. LANGKAH-LANGKAH PEMBELAJARAN BERDIFERENSIASI (WAJIB BERBENTUK TABEL)';
         $lines[] = '     WAJIB tulis LENGKAP untuk SELURUH ' . $pertemuan . ' pertemuan (Pertemuan 1 s.d. Pertemuan ' . $pertemuan . '). Setiap pertemuan memuat:';
-        $lines[] = '     - Alokasi (JP & menit) + Topik pertemuan.';
-        $lines[] = '     - Kegiatan Pendahuluan (menit): Pembukaan, Apersepsi (Joyful), Motivasi (Meaningful), Penyampaian Tujuan.';
-        $lines[] = '     - Kegiatan Inti (menit): Aktivitas 1 (Mindful), Aktivitas 2 (Meaningful), Aktivitas 3 (Joyful), Diferensiasi Proses (murid cepat / sedang / perlu bimbingan).';
-        $lines[] = '     - Kegiatan Penutup (menit): Refleksi (Mindful), Rangkuman, Tindak Lanjut, Doa & salam.';
-        $lines[] = '     DILARANG menyingkat dengan "idem", "sama seperti pertemuan sebelumnya", atau berhenti di pertemuan 1.';
+        $lines[] = '     - Baris judul: PERTEMUAN [n] ([..] JP / [..] MENIT) - Topik: [Topik Pertemuan].';
+        $lines[] = '     - Tepat di bawah judul, TABEL dengan pemisah kolom " | " dan kolom persis (urutan WAJIB):';
+        $lines[] = '       No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Diferensiasi | Alokasi Waktu';
+        $lines[] = '       Kolom "No" di paling awal dan kolom "Alokasi Waktu" di PALING AKHIR (mis. 1 | Pertemuan 1 | Pendahuluan | ... | ... | 10 menit).';
+        $lines[] = '     - Isi tepat 3 baris: Pendahuluan (pembukaan, apersepsi Joyful, motivasi Meaningful, penyampaian tujuan), Inti (Aktivitas 1 Mindful, Aktivitas 2 Meaningful, Aktivitas 3 Joyful), Penutup (refleksi Mindful, rangkuman, tindak lanjut, doa & salam).';
+        $lines[] = '     - Kolom Diferensiasi berisi panduan konkret untuk murid cepat, murid sedang, dan murid yang perlu bimbingan.';
+        $lines[] = '     DILARANG menyingkat dengan "idem", "sama seperti pertemuan sebelumnya", berhenti di pertemuan 1, atau menulis langkah sebagai paragraf panjang tanpa tabel.';
         $lines[] = 'I. ASESMEN PEMBELAJARAN BAB (WAJIB RINCI DAN DETAIL — DILARANG HANYA 1 BARIS!)';
         $lines[] = '     Tulis ketiga jenis asesmen berikut dengan uraian lengkap sesuai materi bab ini:';
         $lines[] = '     1. ASESMEN DIAGNOSTIK';
@@ -943,7 +954,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = 'PEDOMAN GAMBAR [GAMBAR: ...]: hanya cantumkan bila perlu; subjek murid madrasah berseragam; istilah ilmiah presisi untuk sains.';
         $lines[] = 'PANJANG MINIMUM: dokumen bab ini WAJIB panjang dan rinci (minimal 150 baris teks). Bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi) masing-masing WAJIB minimal 10 baris dengan tabel lengkap — DILARANG meringkas menjadi 2-3 baris.';
         $lines[] = 'Jawab HANYA JSON valid tanpa markdown:';
-        $lines[] = '{"judul":"Modul Ajar Bab ' . $no . ': ' . $judul_bab . '","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
+        $lines[] = '{"judul":"' . ($label_p === 'RPP' ? 'RPP' : 'Modul Ajar') . ' Bab ' . $no . ': ' . $judul_bab . '","cp":"...","tp":"...","materi":"...","tujuan_pembelajaran":"...","indikator":"...","deskripsi":"...","isi_dokumen":"..."}';
         $lines[] = 'Field "isi_dokumen": seluruh isi bab A-K versi teks utuh (tabel ditulis memakai pemisah " | "). WAJIB lengkap dari judul bab sampai refleksi guru.';
         return implode("\n", $lines);
     }
@@ -1405,10 +1416,128 @@ if (!function_exists('ai_resolve_image_file')) {
     }
 }
 
+if (!function_exists('ai_normalize_langkah_tables')) {
+    // Rapikan bagian "Langkah-Langkah Pembelajaran": format teks lama
+    // (Pertemuan 1 / Kegiatan Pendahuluan ...) diubah menjadi tabel pipa
+    // agar tampil rapi di pratinjau, PDF, Word, dan Excel.
+    function ai_normalize_langkah_tables(string $raw): string
+    {
+        if ($raw === '' || stripos($raw, 'LANGKAH-LANGKAH PEMBELAJARAN') === false) {
+            return $raw;
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', $raw);
+        $out = [];
+        $in_section = false;
+        $rows = [];
+        $current_pertemuan = '';
+        $after_blank = false;
+
+        $flush = function () use (&$out, &$rows) {
+            if (empty($rows)) return;
+            if (count($rows) >= 2) {
+                $out[] = 'No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Alokasi Waktu';
+                $no = 1;
+                foreach ($rows as $r) {
+                    $out[] = $no . ' | ' . ($r['pertemuan'] !== '' ? $r['pertemuan'] : '-')
+                        . ' | ' . $r['label']
+                        . ' | ' . trim((string)$r['uraian'])
+                        . ' | ' . ($r['alokasi'] !== '' ? $r['alokasi'] : '-');
+                    $no++;
+                }
+            } else {
+                foreach ($rows as $r) {
+                    $line = '- ' . $r['label'];
+                    if ($r['alokasi'] !== '') $line .= ' (' . $r['alokasi'] . ')';
+                    $uraian = trim((string)$r['uraian']);
+                    if ($uraian !== '') $line .= ': ' . $uraian;
+                    $out[] = $line;
+                }
+            }
+            $rows = [];
+        };
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+
+            if (!$in_section) {
+                if (preg_match('/^H[\.\)]\s*LANGKAH/i', $trimmed)) {
+                    $in_section = true;
+                    $current_pertemuan = '';
+                }
+                $out[] = $line;
+                continue;
+            }
+
+            // Bagian berikutnya (I. ASESMEN, dst.) menutup bagian H.
+            if (preg_match('/^[I-Z][\.\)]\s+\S/', $trimmed)) {
+                $flush();
+                $in_section = false;
+                $current_pertemuan = '';
+                $out[] = $line;
+                continue;
+            }
+
+            if ($trimmed === '') {
+                if (!empty($rows)) {
+                    $after_blank = true;
+                } else {
+                    $flush();
+                    $out[] = $line;
+                }
+                continue;
+            }
+
+            // Tabel yang sudah disusun AI: lewatkan apa adanya.
+            if (strpos($trimmed, '|') !== false) {
+                $flush();
+                $out[] = $line;
+                continue;
+            }
+
+            // Judul pertemuan: pertahankan sebagai heading, tabel dimulai di bawahnya.
+            if (preg_match('/^[\s*]*(?:#{1,4}\s*)?(?:PERTEMUAN|Pertemuan)\s+[0-9IVX]+/u', $trimmed)) {
+                $flush();
+                $current_pertemuan = trim(preg_replace('/\s+/u', ' ', $trimmed), " \t*");
+                $after_blank = false;
+                $out[] = $current_pertemuan;
+                continue;
+            }
+
+            // Baris tahap kegiatan: [1.] [Kegiatan] Pendahuluan/Inti/Penutup (10 menit): uraian
+            if (preg_match('/^[\s\-•*#]*(?:\d+[\.\)]\s*)?((?:Kegiatan\s+)?(?:Pendahuluan|Inti|Penutup|Kegiatan Awal|Kegiatan Akhir))\b\s*(?:\(([^)]*)\))?\s*(?:[:\-–]\s*)?(.*)$/iu', $trimmed, $m)) {
+                $label = preg_replace('/^Kegiatan\s+/i', '', trim($m[1]));
+                $rows[] = [
+                    'pertemuan' => $current_pertemuan,
+                    'label' => $label,
+                    'alokasi' => trim((string)($m[2] ?? ''), " \t*"),
+                    'uraian' => trim((string)($m[3] ?? ''), " \t*"),
+                ];
+                $after_blank = false;
+                continue;
+            }
+
+            // Lanjutan uraian tahap sebelumnya (mis. rincian Aktivitas 1/2/3).
+            if (!empty($rows) && !$after_blank) {
+                $last = count($rows) - 1;
+                $rows[$last]['uraian'] = trim((string)$rows[$last]['uraian'] . ' ' . $trimmed);
+                continue;
+            }
+
+            $flush();
+            $after_blank = false;
+            $out[] = $line;
+        }
+
+        $flush();
+        return implode("\n", $out);
+    }
+}
+
 if (!function_exists('ai_format_perangkat_html')) {
     // Format teks isi_dokumen perangkat menjadi HTML terstruktur rapi (heading, sub-heading, tabel pipe, box gambar)
     function ai_format_perangkat_html(string $raw, bool $is_pdf = false): string {
-        $raw = trim($raw);
+        $raw = trim(ai_normalize_langkah_tables($raw));
         if ($raw === '') return '(kosong)';
 
         $lines = preg_split('/\r\n|\r|\n/', $raw);
@@ -1513,7 +1642,7 @@ if (!function_exists('ai_format_perangkat_html')) {
             }
 
             // Document main title
-            if (preg_match('/^(MODUL AJAR|PROGRAM TAHUNAN|PROGRAM SEMESTER|ALUR TUJUAN|KRITERIA KETERCAPAIAN|RENCANA PELAKSANAAN|SILABUS|JURNAL MENGAJAR|PEMETAAN KOMPETENSI|LEMBAR KERJA|LKPD|PPT|SLIDE|PRESENTASI|POWERPOINT|MATERI KOKURIKULER|KOKURIKULER|PROJEK)/i', $trimmed)) {
+            if (preg_match('/^(MODUL AJAR|RPP|PROGRAM TAHUNAN|PROGRAM SEMESTER|ALUR TUJUAN|KRITERIA KETERCAPAIAN|RENCANA PELAKSANAAN|SILABUS|JURNAL MENGAJAR|PEMETAAN KOMPETENSI|LEMBAR KERJA|LKPD|PPT|SLIDE|PRESENTASI|POWERPOINT|MATERI KOKURIKULER|KOKURIKULER|PROJEK)/i', $trimmed)) {
                 $title_style = $is_pdf
                     ? 'text-align: center; font-size: 14pt; font-weight: bold; margin: 10px 0 6px; color: #000; text-transform: uppercase;'
                     : 'text-align: center; font-size: 18px; font-weight: 800; margin: 16px 0 10px; color: #0f172a; letter-spacing: 0.5px; text-transform: uppercase;';
@@ -1590,7 +1719,7 @@ if (!function_exists('ai_build_perangkat_docx')) {
         }
 
         $body .= $par('ISI DOKUMEN LENGKAP', true, 24);
-        $isi_raw = trim((string)($dok['isi_dokumen'] ?? ''));
+        $isi_raw = trim(ai_normalize_langkah_tables((string)($dok['isi_dokumen'] ?? '')));
 
         $docx_lines = preg_split('/\r\n|\r|\n/', $isi_raw !== '' ? $isi_raw : '(kosong)');
         $tbl_buf = [];
@@ -1702,6 +1831,8 @@ if (!function_exists('ai_build_perangkat_docx')) {
 
             if (preg_match('/^[A-Z]\.\s+/', $trimmed)) {
                 $body .= $par($trimmed, true, 24);
+            } elseif (preg_match('/^(MODUL AJAR|RPP)\s+BAB\s+/i', $trimmed)) {
+                $body .= $par($trimmed, true, 26);
             } elseif (preg_match('/^\d+\.\s+(Pendahuluan|Inti|Penutup|Kegiatan|Pertemuan|Asesmen|Refleksi|Pengayaan|Remedial)/i', $trimmed)) {
                 $body .= $par($trimmed, true, 22);
             } else {
@@ -1830,7 +1961,7 @@ if (!function_exists('ai_build_perangkat_xlsx')) {
         $sh2->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE);
         $sh2->getPageSetup()->setPaperSize(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::PAPERSIZE_FOLIO);
 
-        $lines = preg_split('/\r\n|\r|\n/', trim((string)($dok['isi_dokumen'] ?? '')));
+        $lines = preg_split('/\r\n|\r|\n/', trim(ai_normalize_langkah_tables((string)($dok['isi_dokumen'] ?? ''))));
         $row_idx = 1;
         $max_col_idx = 1;
 

@@ -202,7 +202,8 @@ if ($aksi === 'generate') {
 
         // Header dokumen + tabel pemetaan bab.
         $judul_full = $jenis . ' ' . $mapel_nama . ' ' . $kelas_nama . ' ' . $scope_label . ' (Lengkap Seluruh Bab)';
-        $header  = "MODUL AJAR KURIKULUM MERDEKA (DEEP LEARNING)\n";
+        $label_jenis = (stripos($jenis, 'rpp') !== false) ? 'RPP (RENCANA PELAKSANAAN PEMBELAJARAN)' : 'MODUL AJAR';
+        $header  = $label_jenis . " KURIKULUM MERDEKA (DEEP LEARNING)\n";
         $header .= "Nama Sekolah       : [Nama Sekolah / Madrasah]\n";
         $header .= "Nama Penyusun      : [Nama Guru]\n";
         $header .= "NIP                : ................................................\n";
@@ -253,7 +254,7 @@ if ($aksi === 'generate') {
                 $chapter_docs[] = trim((string)$data_c['isi_dokumen']);
                 if (trim((string)($data_c['tp'] ?? '')) !== '') $tp_list[] = 'Bab ' . $no_c . ': ' . trim((string)$data_c['tp']);
             } else {
-                $chapter_docs[] = 'MODUL AJAR BAB ' . $no_c . ': ' . trim((string)$c['judul']) . "\n"
+                $chapter_docs[] = $label_jenis . ' BAB ' . $no_c . ': ' . trim((string)$c['judul']) . "\n"
                     . "(Bagian bab ini gagal dibuat otomatis. Silakan generate ulang khusus bab ini.)";
             }
         }
