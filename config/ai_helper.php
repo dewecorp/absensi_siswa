@@ -4094,16 +4094,33 @@ if (!function_exists('ai_test_connection')) {
         }
         $hit_429 = false;
         $hit_overload = false;
+        $hit_network = false;
+        $last_network_err = '';
         foreach ($candidates as $try) {
-            [$code, $body] = ai_http_post_json(
+            [$code, $body, $cerr] = ai_http_post_json(
                 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($try) . ':generateContent?key=' . urlencode($api_key),
                 ['contents' => [['parts' => [['text' => 'Balas tepat dengan kata: OK']]]]],
                 [],
                 30
             );
+            // HTTP 0 = tidak ada respons HTTP (timeout/DNS/SSL/firewall/jaringan).
+            if ($code === 0) {
+                sleep(1);
+                [$code, $body, $cerr] = ai_http_post_json(
+                    'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($try) . ':generateContent?key=' . urlencode($api_key),
+                    ['contents' => [['parts' => [['text' => 'Balas tepat dengan kata: OK']]]]],
+                    [],
+                    45
+                );
+            }
             if ($code === 200) {
                 $akun_info = trim($email) !== '' ? ' (Akun: ' . $email . ')' : '';
                 return [true, 'Koneksi Gemini OK' . $akun_info . ' (model: ' . $try . ').'];
+            }
+            if ($code === 0) {
+                $hit_network = true;
+                $last_network_err = trim((string)$cerr);
+                continue;
             }
             if ($code === 429) {
                 $hit_429 = true;
@@ -4113,7 +4130,7 @@ if (!function_exists('ai_test_connection')) {
             if (in_array($code, [500, 502, 503], true)) {
                 $hit_overload = true;
                 sleep(2);
-                continue; // server sibuk sementara — coba model berikutnya
+                continue; // server sibuk sementara - coba model berikutnya
             }
             if ($code !== 404) {
                 return [false, 'Gemini HTTP ' . $code . ' (model: ' . $try . '): ' . mb_substr($body, 0, 150)];
@@ -4123,7 +4140,11 @@ if (!function_exists('ai_test_connection')) {
             return [false, 'Kuota gratis Gemini habis sementara (429). Tunggu sekitar 1 menit lalu tekan Tes Koneksi lagi. Bila sering terjadi, buat API key baru di aistudio.google.com dengan akun Gmail berbeda.'];
         }
         if ($hit_overload) {
-            return [false, 'Server Gemini sedang overload (503) — lonjakan pemakaian yang biasanya sementara. Tunggu 1–2 menit lalu tekan Tes Koneksi lagi. API key Anda valid, tidak perlu diganti.'];
+            return [false, 'Server Gemini sedang overload (503) - lonjakan pemakaian yang biasanya sementara. Tunggu 1-2 menit lalu tekan Tes Koneksi lagi. API key Anda valid, tidak perlu diganti.'];
+        }
+        if ($hit_network) {
+            $why = $last_network_err !== '' ? $last_network_err : 'timeout/DNS/firewall/SSL server';
+            return [false, 'Tidak bisa menghubungi server Gemini (HTTP 0). Penyebab umum: koneksi internet/DNS bermasalah, firewall/antivirus memblokir, atau SSL/cURL server bermasalah. Detail: ' . mb_substr($why, 0, 160) . '. Coba lagi beberapa saat; bila terus terjadi, cek koneksi internet server/hosting.'];
         }
         return [false, 'Gemini HTTP 404: tidak ada model tersedia. Coba lagi nanti.'];
     }
