@@ -50,6 +50,159 @@ if (!function_exists('kurikulum_ref_ensure_schema')) {
     }
 }
 
+if (!function_exists('kurikulum_ref_pdf_parse_string')) {
+    // Decode PDF literal string "(...)" mulai dari posisi $i (di dalam tanda kurung).
+    function kurikulum_ref_pdf_parse_string(string $s, int &$i): string {
+        $n = strlen($s);
+        $out = '';
+        $i++; // lewati '('
+        while ($i < $n) {
+            $c = $s[$i];
+            if ($c === '\\') {
+                $i++;
+                if ($i >= $n) break;
+                $e = $s[$i];
+                $map = ['n' => "\n", 'r' => "\r", 't' => "\t", 'b' => "\x08", 'f' => "\x0C", '(' => '(', ')' => ')', '\\' => '\\'];
+                if (isset($map[$e])) {
+                    $out .= $map[$e];
+                    $i++;
+                } elseif ($e === "\n") {
+                    $i++;
+                } elseif ($e === "\r") {
+                    $i++;
+                    if ($i < $n && $s[$i] === "\n") $i++;
+                } elseif ($e >= '0' && $e <= '7') {
+                    $oct = '';
+                    $k = 0;
+                    while ($k < 3 && $i < $n && $s[$i] >= '0' && $s[$i] <= '7') {
+                        $oct .= $s[$i];
+                        $i++;
+                        $k++;
+                    }
+                    $out .= chr(octdec($oct) & 0xFF);
+                } else {
+                    $out .= $e;
+                    $i++;
+                }
+            } elseif ($c === ')') {
+                $i++;
+                break;
+            } else {
+                $out .= $c;
+                $i++;
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('kurikulum_ref_pdf_text_ops')) {
+    // Ambil teks dari operator Tj/TJ pada content stream PDF.
+    function kurikulum_ref_pdf_text_ops(string $c): string {
+        $out = '';
+        $n = strlen($c);
+        $i = 0;
+        while ($i < $n) {
+            $ch = $c[$i];
+            if ($ch === '(') {
+                $str = kurikulum_ref_pdf_parse_string($c, $i);
+                $rest = substr($c, $i, 24);
+                if (preg_match('/^\s*(Tj|\'|")/', $rest)) {
+                    $out .= $str . ' ';
+                }
+            } elseif ($ch === '[') {
+                $j = $i + 1;
+                $arr = '';
+                while ($j < $n && $c[$j] !== ']') {
+                    if ($c[$j] === '(') {
+                        $arr .= kurikulum_ref_pdf_parse_string($c, $j);
+                    } else {
+                        $j++;
+                    }
+                }
+                if (preg_match('/^\]\s*TJ/', substr($c, $j, 8))) {
+                    $out .= $arr . ' ';
+                }
+                $i = $j + 1;
+            } elseif (substr($c, $i, 2) === 'Td' || substr($c, $i, 2) === 'TD' || substr($c, $i, 2) === 'T*') {
+                $out .= "\n";
+                $i += 2;
+            } else {
+                $i++;
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('kurikulum_ref_pdf_text_builtin')) {
+    // Ekstraktor PDF mandiri: tanpa shell_exec, tanpa Composer/vendor.
+    // Bekerja untuk PDF bertekstual (bukan hasil scan). FlateDecode via zlib.
+    function kurikulum_ref_pdf_text_builtin(string $file_path): string {
+        if (!is_file($file_path) || !function_exists('gzuncompress')) return '';
+        $data = @file_get_contents($file_path);
+        if ($data === false || $data === '') return '';
+        $text = '';
+        $off = 0;
+        $len = strlen($data);
+        while (($p = strpos($data, 'stream', $off)) !== false) {
+            $start = $p + 6;
+            if ($start + 1 < $len && substr($data, $start, 2) === "\r\n") {
+                $start += 2;
+            } elseif ($start < $len && ($data[$start] === "\n" || $data[$start] === "\r")) {
+                $start++;
+            }
+            $end = strpos($data, 'endstream', $start);
+            if ($end === false) break;
+            $raw = substr($data, $start, $end - $start);
+            $dict_start = strrpos(substr($data, 0, $p), '<<');
+            $dict = $dict_start !== false ? substr($data, $dict_start, $p - $dict_start) : '';
+            $off = $end + 9;
+            // Lewati gambar/objek non-teks.
+            if (stripos($dict, '/Image') !== false || stripos($dict, '/FontFile') !== false) continue;
+            $content = $raw;
+            if (stripos($dict, 'FlateDecode') !== false) {
+                $content = @gzuncompress($raw);
+                if ($content === false) $content = @gzinflate($raw);
+            }
+            if (!is_string($content) || $content === '') continue;
+            if (strpos($content, 'Tj') === false && strpos($content, 'TJ') === false) continue;
+            $text .= kurikulum_ref_pdf_text_ops($content);
+            // Batasi memori: 4 juta karakter sudah lebih dari cukup untuk acuan.
+            if (strlen($text) > 8000000) break;
+        }
+        if ($text !== '' && !mb_check_encoding($text, 'UTF-8')) {
+            $text = mb_convert_encoding($text, 'UTF-8', 'Windows-1252');
+        }
+        return $text;
+    }
+}
+
+if (!function_exists('kurikulum_ref_load_pdfparser')) {
+    // Muat smalot/pdfparser tanpa Composer. Paket disalin ke config/pdfparser/
+    // supaya tetap tersedia di hosting yang tidak punya vendor/ atau shell_exec.
+    function kurikulum_ref_load_pdfparser(): bool {
+        if (class_exists('\\Smalot\\PdfParser\\Parser')) return true;
+        $vendorAutoload = dirname(__DIR__) . '/vendor/autoload.php';
+        if (is_file($vendorAutoload)) {
+            try { require_once $vendorAutoload; } catch (Throwable $e) { /* ignore */ }
+            if (class_exists('\\Smalot\\PdfParser\\Parser')) return true;
+        }
+        $base = __DIR__ . '/pdfparser/Smalot/PdfParser/';
+        if (is_file($base . 'Parser.php')) {
+            spl_autoload_register(static function ($class) use ($base) {
+                $prefix = 'Smalot\\PdfParser\\';
+                if (strncmp($class, $prefix, strlen($prefix)) !== 0) return;
+                $rel = str_replace('\\', '/', substr($class, strlen($prefix)));
+                $file = $base . $rel . '.php';
+                if (is_file($file)) require_once $file;
+            });
+            return class_exists('\\Smalot\\PdfParser\\Parser');
+        }
+        return false;
+    }
+}
+
 if (!function_exists('kurikulum_ref_extract_text')) {
     function kurikulum_ref_extract_text(string $file_path): string {
         $ext = strtolower(pathinfo($file_path, PATHINFO_EXTENSION));
@@ -102,11 +255,7 @@ if (!function_exists('kurikulum_ref_extract_text')) {
             }
             // 2) Fallback pure-PHP (tanpa shell_exec) untuk shared hosting.
             if (trim($text) === '') {
-                $autoload = dirname(__DIR__) . '/vendor/autoload.php';
-                if (!class_exists('\\Smalot\\PdfParser\\Parser') && is_file($autoload)) {
-                    require_once $autoload;
-                }
-                if (class_exists('\\Smalot\\PdfParser\\Parser')) {
+                if (kurikulum_ref_load_pdfparser() && class_exists('\\Smalot\\PdfParser\\Parser')) {
                     try {
                         $parser = new \Smalot\PdfParser\Parser();
                         $pdf = $parser->parseFile($file_path);
@@ -114,6 +263,14 @@ if (!function_exists('kurikulum_ref_extract_text')) {
                     } catch (Throwable $e) {
                         $text = '';
                     }
+                }
+            }
+            // 3) Fallback mandiri (tanpa shell/vendor) untuk hosting terbatas.
+            if (trim($text) === '' && function_exists('kurikulum_ref_pdf_text_builtin')) {
+                try {
+                    $text = (string)kurikulum_ref_pdf_text_builtin($file_path);
+                } catch (Throwable $e) {
+                    $text = '';
                 }
             }
         }
@@ -140,6 +297,33 @@ if (!function_exists('kurikulum_ref_has_column')) {
     }
 }
 
+if (!function_exists('kurikulum_ref_pdf_engine_info')) {
+    // Info diagnostik: mesin mana yang tersedia di server untuk membaca PDF.
+    function kurikulum_ref_pdf_engine_info(): array {
+        $has_lib = kurikulum_ref_load_pdfparser();
+        return [
+            'shell'   => function_exists('shell_exec'),
+            'library' => $has_lib,
+            'bundled' => is_file(__DIR__ . '/pdfparser/Smalot/PdfParser/Parser.php'),
+            'builtin' => function_exists('kurikulum_ref_pdf_text_builtin'),
+            'zip'     => class_exists('ZipArchive'),
+        ];
+    }
+}
+
+if (!function_exists('kurikulum_ref_text_quality_ok')) {
+    // Tolak hasil ekstraksi yang isinya hampir semua newline/karakter rusak.
+    function kurikulum_ref_text_quality_ok(string $text): bool {
+        $len = strlen($text);
+        if ($len < 200) return false;
+        $nl = substr_count($text, "\n");
+        if ($nl / $len > 0.35) return false;
+        $sample = substr($text, 0, 20000);
+        $printable = preg_match_all('/[\x20-\x7E\xA0-\xFF\n\r\t]/', $sample);
+        return ($printable / max(1, strlen($sample))) > 0.85;
+    }
+}
+
 if (!function_exists('kurikulum_ref_extract_safe')) {
     // Ekstraksi aman: tidak pernah fatal, selalu mengembalikan status + pesan.
     function kurikulum_ref_extract_safe(string $file_path): array {
@@ -152,16 +336,14 @@ if (!function_exists('kurikulum_ref_extract_safe')) {
                 return ['ok' => false, 'text' => '', 'error' => 'Ekstensi PHP ZipArchive tidak tersedia di server. Upload TXT/MD atau isi ringkasan manual.'];
             }
             if ($ext === 'pdf') {
-                $autoload = dirname(__DIR__) . '/vendor/autoload.php';
-                $has_parser = class_exists('\\Smalot\\PdfParser\\Parser') || is_file($autoload);
-                if (!function_exists('shell_exec') && !$has_parser) {
-                    return ['ok' => false, 'text' => '', 'error' => 'Ekstraksi PDF butuh shell_exec/pdftotext atau library PDF, tetapi tidak tersedia di hosting. Upload DOCX/TXT atau isi ringkasan manual.'];
-                }
+                // Muat library PDF bawaan. Ekstensi PHP "pdf"/PDFlib tidak dipakai
+                // karena bukan pembaca teks PDF.
+                kurikulum_ref_load_pdfparser();
             }
             $text = kurikulum_ref_extract_text($file_path);
-            if (trim($text) === '') {
+            if (trim($text) === '' || ($ext === 'pdf' && !kurikulum_ref_text_quality_ok($text))) {
                 $msg = $ext === 'pdf'
-                    ? 'PDF tidak mengandung teks yang bisa dibaca (kemungkinan hasil scan/gambar) atau pdftotext tidak tersedia.'
+                    ? 'PDF tidak mengandung teks yang bisa dibaca. Kemungkinan hasil scan/gambar (butuh OCR). Upload DOCX/TXT atau isi ringkasan manual.'
                     : 'Teks tidak bisa diekstrak dari file ini.';
                 return ['ok' => false, 'text' => '', 'error' => $msg];
             }
