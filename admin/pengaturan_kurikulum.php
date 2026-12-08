@@ -11,6 +11,15 @@ $page_title = 'Pengaturan Kurikulum AI';
 $message = null;
 kurikulum_ref_ensure_schema($pdo);
 
+// Hosting sering membatasi post_max_size/upload_max_filesize. Tanpa ini,
+// request yang terlalu besar masuk sebagai POST kosong dan halaman tampak "blank".
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    $message = ['type' => 'danger', 'text' => 'Upload melebihi batas hosting (post_max_size/upload_max_filesize). Perkecil file atau naikkan batas upload di hosting.'];
+}
+if (!empty($_FILES['dokumen']['error']) && in_array((int)$_FILES['dokumen']['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+    $message = ['type' => 'danger', 'text' => 'Ukuran file melebihi batas upload hosting (upload_max_filesize). Perkecil file atau naikkan batasnya.'];
+}
+
 $kurikulum_options = [
     'UMUM' => 'Umum (berlaku semua kurikulum)',
     'CP_BSKAP_046' => 'CP BSKAP 046/H/KR/2025 (Nasional/Merdeka)',
@@ -34,8 +43,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!isset($kurikulum_options[$kurikulum_key])) $kurikulum_key = 'UMUM';
         if ($nama === '') $nama = 'Referensi Kurikulum';
         $file_path_db = null;
+        $file_hash = '';
         $isi_ringkas = '';
         $uploaded_abs = '';
+        $ekstrak_status = 'none';
 
         if (!empty($_FILES['dokumen']['name']) && (int)$_FILES['dokumen']['error'] === UPLOAD_ERR_OK) {
             $tmp = (string)$_FILES['dokumen']['tmp_name'];
@@ -52,9 +63,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $fname = 'kur_' . date('Ymd_His') . '_' . substr(bin2hex(random_bytes(4)), 0, 8) . '_' . substr($safe, 0, 60) . '.' . $ext;
                 $dest = $upload_dir . '/' . $fname;
                 if (@move_uploaded_file($tmp, $dest)) {
-                    $uploaded_abs = $dest;
-                    $file_path_db = 'uploads/kurikulum/' . $fname;
-                    $isi_ringkas = kurikulum_ref_extract_text($dest);
+                    $file_hash = (string)@hash_file('sha256', $dest);
+                    // Cegah dokumen identik tersimpan berkali-kali (upload/refresh berulang).
+                    $dup = null;
+                    if ($file_hash !== '' && kurikulum_ref_has_column($pdo, 'file_hash')) {
+                        try {
+                            $q = $pdo->prepare("SELECT id, nama_dokumen FROM tb_kurikulum_referensi WHERE file_hash=? LIMIT 1");
+                            $q->execute([$file_hash]);
+                            $dup = $q->fetch(PDO::FETCH_ASSOC) ?: null;
+                        } catch (Throwable $e) { $dup = null; }
+                    }
+                    if ($dup) {
+                        @unlink($dest);
+                        $uploaded_abs = '';
+                        $file_path_db = null;
+                        $ekstrak_status = 'none';
+                        $message = ['type' => 'warning', 'text' => 'Dokumen identik sudah ada (ID ' . (int)$dup['id'] . ': ' . $dup['nama_dokumen'] . '). Upload dibatalkan agar tidak duplikat.'];
+                    } else {
+                        $uploaded_abs = $dest;
+                        $file_path_db = 'uploads/kurikulum/' . $fname;
+                        // Jangan ekstrak di request upload (berat/timeout di hosting).
+                        $ekstrak_status = 'pending';
+                    }
                 } else {
                     $message = ['type' => 'danger', 'text' => 'Gagal menyimpan file upload.'];
                 }
@@ -67,12 +97,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $manual = trim((string)($_POST['isi_ringkas_manual'] ?? ''));
                 if ($manual !== '') {
-                    $isi_ringkas = $manual . ($isi_ringkas !== '' ? "\n\n" . $isi_ringkas : '');
+                    $isi_ringkas = $manual;
+                    $ekstrak_status = 'manual';
                 }
                 try {
-                    $st = $pdo->prepare("INSERT INTO tb_kurikulum_referensi (kurikulum_key, nama_dokumen, jenis_dokumen, file_path, sumber_url, isi_ringkas, is_active, created_by) VALUES (?, ?, ?, ?, ?, ?, 1, ?)");
-                    $st->execute([$kurikulum_key, $nama, $jenis, $file_path_db, ($sumber_url !== '' ? $sumber_url : null), ($isi_ringkas !== '' ? $isi_ringkas : null), (int)($_SESSION['user_id'] ?? 0)]);
-                    $message = ['type' => 'success', 'text' => 'Referensi kurikulum berhasil disimpan. Generator AI akan memakainya sebagai acuan.'];
+                    $cols = ['kurikulum_key', 'nama_dokumen', 'jenis_dokumen', 'file_path', 'sumber_url', 'isi_ringkas'];
+                    $vals = [$kurikulum_key, $nama, $jenis, $file_path_db, ($sumber_url !== '' ? $sumber_url : null), ($isi_ringkas !== '' ? $isi_ringkas : null)];
+                    if (kurikulum_ref_has_column($pdo, 'file_hash')) { $cols[] = 'file_hash'; $vals[] = ($file_hash !== '' ? $file_hash : null); }
+                    if (kurikulum_ref_has_column($pdo, 'ekstrak_status')) { $cols[] = 'ekstrak_status'; $vals[] = $ekstrak_status; }
+                    $cols[] = 'is_active'; $vals[] = 1;
+                    $cols[] = 'created_by'; $vals[] = (int)($_SESSION['user_id'] ?? 0);
+                    $ph = implode(',', array_fill(0, count($vals), '?'));
+                    $st = $pdo->prepare("INSERT INTO tb_kurikulum_referensi (" . implode(',', $cols) . ") VALUES ($ph)");
+                    $st->execute($vals);
+                    $message = ['type' => 'success', 'text' => 'Referensi kurikulum berhasil disimpan.' . ($ekstrak_status === 'pending' ? ' Ekstraksi teks akan berjalan otomatis.' : '')];
                 } catch (Throwable $e) {
                     if ($uploaded_abs !== '' && is_file($uploaded_abs)) @unlink($uploaded_abs);
                     $message = ['type' => 'danger', 'text' => 'Gagal menyimpan: ' . $e->getMessage()];
@@ -100,7 +138,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message = ['type' => 'danger', 'text' => 'Data referensi tidak ditemukan.'];
                 } else {
                     $file_path_db = (string)($old['file_path'] ?? '');
+                    $file_hash = (string)($old['file_hash'] ?? '');
                     $isi_ringkas = (string)($old['isi_ringkas'] ?? '');
+                    $ekstrak_status = (string)($old['ekstrak_status'] ?? 'none');
                     $old_file_warning = '';
                     $new_dest = '';
                     $old_file_to_delete = '';
@@ -119,10 +159,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $fname = 'kur_' . date('Ymd_His') . '_' . substr(bin2hex(random_bytes(4)), 0, 8) . '_' . substr($safe, 0, 60) . '.' . $ext;
                             $dest = $upload_dir . '/' . $fname;
                             if (@move_uploaded_file($tmp, $dest)) {
-                                $new_dest = $dest;
-                                $old_file_to_delete = $file_path_db;
-                                $file_path_db = 'uploads/kurikulum/' . $fname;
-                                $isi_ringkas = kurikulum_ref_extract_text($dest);
+                                $new_hash = (string)@hash_file('sha256', $dest);
+                                $dup = null;
+                                if ($new_hash !== '' && kurikulum_ref_has_column($pdo, 'file_hash')) {
+                                    try {
+                                        $q = $pdo->prepare("SELECT id FROM tb_kurikulum_referensi WHERE file_hash=? AND id<>? LIMIT 1");
+                                        $q->execute([$new_hash, $id]);
+                                        $dup = $q->fetchColumn();
+                                    } catch (Throwable $e) { $dup = null; }
+                                }
+                                if ($dup) {
+                                    @unlink($dest);
+                                    $message = ['type' => 'warning', 'text' => 'File yang dipilih identik dengan referensi lain (ID ' . (int)$dup . '). File tidak diganti agar tidak duplikat.'];
+                                } else {
+                                    $new_dest = $dest;
+                                    $file_hash = $new_hash;
+                                    $old_file_to_delete = $file_path_db;
+                                    $file_path_db = 'uploads/kurikulum/' . $fname;
+                                    $isi_ringkas = '';
+                                    $ekstrak_status = 'pending';
+                                }
                             } else {
                                 $message = ['type' => 'danger', 'text' => 'Gagal menyimpan file upload baru.'];
                             }
@@ -131,9 +187,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($message === null) {
                         if ($isi_manual !== '') {
                             $isi_ringkas = $isi_manual; // manual override
+                            $ekstrak_status = 'manual';
                         }
-                        $up = $pdo->prepare("UPDATE tb_kurikulum_referensi SET kurikulum_key=?, nama_dokumen=?, jenis_dokumen=?, file_path=?, sumber_url=?, isi_ringkas=? WHERE id=?");
-                        $up->execute([$kurikulum_key, $nama, $jenis, ($file_path_db !== '' ? $file_path_db : null), ($sumber_url !== '' ? $sumber_url : null), ($isi_ringkas !== '' ? $isi_ringkas : null), $id]);
+                        $sets = ['kurikulum_key=?', 'nama_dokumen=?', 'jenis_dokumen=?', 'file_path=?', 'sumber_url=?', 'isi_ringkas=?'];
+                        $vals = [$kurikulum_key, $nama, $jenis, ($file_path_db !== '' ? $file_path_db : null), ($sumber_url !== '' ? $sumber_url : null), ($isi_ringkas !== '' ? $isi_ringkas : null)];
+                        if (kurikulum_ref_has_column($pdo, 'file_hash')) { $sets[] = 'file_hash=?'; $vals[] = ($file_hash !== '' ? $file_hash : null); }
+                        if (kurikulum_ref_has_column($pdo, 'ekstrak_status')) { $sets[] = 'ekstrak_status=?'; $vals[] = $ekstrak_status; $sets[] = 'ekstrak_error=NULL'; }
+                        $vals[] = $id;
+                        $up = $pdo->prepare("UPDATE tb_kurikulum_referensi SET " . implode(', ', $sets) . " WHERE id=?");
+                        $up->execute($vals);
                         if ($old_file_to_delete !== '' && !kurikulum_ref_delete_file($old_file_to_delete)) {
                             $old_file_warning = 'File lama gagal dihapus dari direktori. Hapus manual: ' . $old_file_to_delete;
                         }
@@ -159,9 +221,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($aksi === 'ekstrak_ulang') {
+        // Hanya menandai antrean; proses berat dijalankan endpoint AJAX terpisah.
         $id = (int)($_POST['id'] ?? 0);
         try {
-            $st = $pdo->prepare("SELECT * FROM tb_kurikulum_referensi WHERE id=? LIMIT 1");
+            $st = $pdo->prepare("SELECT file_path FROM tb_kurikulum_referensi WHERE id=? LIMIT 1");
             $st->execute([$id]);
             $row = $st->fetch(PDO::FETCH_ASSOC);
             if (!$row) {
@@ -169,25 +232,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif (empty($row['file_path'])) {
                 $message = ['type' => 'warning', 'text' => 'Referensi ini tidak punya file upload. Isi teks acuan lewat tombol Edit.'];
             } else {
-                $rel = (string)$row['file_path'];
-                $abs = $rel;
-                if (!preg_match('/^[A-Za-z]:[\\\\\/]|^\//', $abs)) {
-                    $abs = dirname(__DIR__) . '/' . ltrim(str_replace('\\', '/', $rel), '/');
+                if (kurikulum_ref_has_column($pdo, 'ekstrak_status')) {
+                    $pdo->prepare("UPDATE tb_kurikulum_referensi SET ekstrak_status='pending', ekstrak_error=NULL WHERE id=?")->execute([$id]);
                 }
-                if (!is_file($abs)) {
-                    $message = ['type' => 'danger', 'text' => 'File referensi tidak ditemukan di server: ' . $rel];
-                } else {
-                    $isi = kurikulum_ref_extract_text($abs);
-                    if ($isi === '') {
-                        $message = ['type' => 'warning', 'text' => 'Teks tidak bisa diekstrak dari file ini (kemungkinan PDF hasil scan/gambar). Gunakan ringkasan manual lewat Edit.'];
-                    } else {
-                        $pdo->prepare("UPDATE tb_kurikulum_referensi SET isi_ringkas=?, updated_at=NOW() WHERE id=?")->execute([$isi, $id]);
-                        $message = ['type' => 'success', 'text' => 'Ekstraksi ulang selesai. Teks acuan: ' . number_format(mb_strlen($isi), 0, ',', '.') . ' karakter.'];
-                    }
-                }
+                $message = ['type' => 'success', 'text' => 'Ekstraksi teks diantrekan dan akan diproses otomatis.'];
             }
         } catch (Throwable $e) {
-            $message = ['type' => 'danger', 'text' => 'Gagal ekstrak ulang: ' . $e->getMessage()];
+            $message = ['type' => 'danger', 'text' => 'Gagal memproses ekstraksi: ' . $e->getMessage()];
+        }
+    }
+
+    if ($aksi === 'bersihkan_duplikat') {
+        try {
+            $has_hash = kurikulum_ref_has_column($pdo, 'file_hash');
+            $rows = $pdo->query("SELECT id, file_path, " . ($has_hash ? "file_hash" : "NULL AS file_hash") . ", is_active FROM tb_kurikulum_referensi ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $groups = [];
+            foreach ($rows as $row) {
+                $rel = (string)($row['file_path'] ?? '');
+                if ($rel === '') continue;
+                $abs = kurikulum_ref_abs_path($rel);
+                if (!is_file($abs)) continue;
+                $hash = (string)($row['file_hash'] ?? '');
+                if ($hash === '') $hash = (string)@hash_file('sha256', $abs);
+                if ($hash === '') continue;
+                if ($has_hash && $hash !== (string)($row['file_hash'] ?? '')) {
+                    try { $pdo->prepare("UPDATE tb_kurikulum_referensi SET file_hash=? WHERE id=?")->execute([$hash, (int)$row['id']]); } catch (Throwable $e) { /* ignore */ }
+                }
+                $groups[$hash][] = $row;
+            }
+            $deleted_rows = 0;
+            $deleted_files = 0;
+            foreach ($groups as $list) {
+                if (count($list) < 2) continue;
+                usort($list, static function ($a, $b) {
+                    $aa = (int)($a['is_active'] ?? 0); $bb = (int)($b['is_active'] ?? 0);
+                    if ($aa !== $bb) return $bb <=> $aa; // aktif dulu
+                    return (int)$a['id'] <=> (int)$b['id']; // lalu paling lama
+                });
+                array_shift($list); // sisakan satu
+                foreach ($list as $dup) {
+                    if (!empty($dup['file_path']) && kurikulum_ref_delete_file((string)$dup['file_path'])) $deleted_files++;
+                    $pdo->prepare("DELETE FROM tb_kurikulum_referensi WHERE id=?")->execute([(int)$dup['id']]);
+                    $deleted_rows++;
+                }
+            }
+            $message = ['type' => 'success', 'text' => "Pembersihan selesai. {$deleted_rows} baris duplikat dan {$deleted_files} file dihapus."];
+        } catch (Throwable $e) {
+            $message = ['type' => 'danger', 'text' => 'Gagal membersihkan duplikat: ' . $e->getMessage()];
         }
     }
 
@@ -215,9 +306,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+// POST -> Redirect -> GET: cegah upload/ekstrak terulang saat halaman di-refresh.
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if ($message !== null) {
+        $_SESSION['flash_kurikulum'] = $message;
+    }
+    header('Location: pengaturan_kurikulum.php');
+    exit;
+}
+if (!empty($_SESSION['flash_kurikulum'])) {
+    $message = $_SESSION['flash_kurikulum'];
+    unset($_SESSION['flash_kurikulum']);
+}
+
 $rows = [];
 try {
-    $rows = $pdo->query("SELECT * FROM tb_kurikulum_referensi ORDER BY is_active DESC, kurikulum_key ASC, updated_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    // Jangan ambil isi_ringkas penuh (bisa jutaan karakter) untuk halaman daftar.
+    $status_select = kurikulum_ref_has_column($pdo, 'ekstrak_status')
+        ? "ekstrak_status, ekstrak_error"
+        : "'none' AS ekstrak_status, NULL AS ekstrak_error";
+    $rows = $pdo->query("SELECT id, kurikulum_key, nama_dokumen, jenis_dokumen, file_path, sumber_url,
+        CHAR_LENGTH(isi_ringkas) AS isi_chars, $status_select, is_active, created_at, updated_at
+        FROM tb_kurikulum_referensi
+        ORDER BY is_active DESC, kurikulum_key ASC, updated_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
 } catch (Throwable $e) {
     $rows = [];
 }
@@ -244,10 +355,88 @@ document.addEventListener('submit', function(e) {
     cancelButtonText: 'Batal'
   }).then(function(res){ if (res.isConfirmed) f.submit(); });
 });
+var fileKur = document.getElementById('fileKurikulum');
+if (fileKur) {
+  fileKur.addEventListener('change', function(){
+    if (this.files && this.files[0] && this.files[0].size > 15 * 1024 * 1024) {
+      Swal.fire({icon:'warning', title:'File terlalu besar', text:'Maksimal 15 MB. Perkecil file atau naikkan batas upload hosting.'});
+      this.value = '';
+    }
+  });
+}
+document.addEventListener('submit', function(e){
+  var f = e.target;
+  if (!f.querySelector || !f.querySelector('#fileKurikulum')) return;
+  if (!fileKur || !fileKur.files || !fileKur.files[0]) return;
+  Swal.fire({title:'Mengunggah file...', text:'File disimpan dulu; ekstraksi teks berjalan setelah upload.', allowOutsideClick:false, allowEscapeKey:false, didOpen:function(){ Swal.showLoading(); }});
+});
+function ekstrakKurikulum(id) {
+  return fetch('ajax_ekstrak_kurikulum.php', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'},
+    body: 'id=' + encodeURIComponent(id)
+  }).then(function(r){ return r.json(); });
+}
+function setEkstrakInfo(id, html) {
+  var tr = document.querySelector('tr[data-kur-id="' + id + '"]');
+  if (!tr) return;
+  var el = tr.querySelector('.ekstrak-info');
+  if (el) el.innerHTML = html;
+}
+function prosesAntreanEkstrak() {
+  var rows = Array.prototype.slice.call(document.querySelectorAll('tr[data-ekstrak-status="pending"]'));
+  if (!rows.length) return;
+  Swal.fire({
+    title: 'Mengekstrak dokumen...',
+    html: 'Memproses ' + rows.length + ' dokumen. Jangan tutup halaman ini.',
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    didOpen: function(){ Swal.showLoading(); }
+  });
+  var i = 0;
+  function next() {
+    if (i >= rows.length) {
+      Swal.fire({icon:'success', title:'Ekstraksi selesai', text:'Teks acuan sudah diperbarui.', timer:1500, showConfirmButton:false})
+        .then(function(){ location.reload(); });
+      return;
+    }
+    var tr = rows[i++];
+    var id = tr.getAttribute('data-kur-id');
+    var nama = (tr.querySelector('.font-weight-600') || {}).textContent || ('ID ' + id);
+    setEkstrakInfo(id, '<i class="fas fa-spinner fa-spin mr-1"></i>Sedang mengekstrak teks...');
+    ekstrakKurikulum(id).then(function(j){
+      if (!j.ok) throw new Error(j.error || 'Gagal ekstrak');
+      setEkstrakInfo(id, '<i class="fas fa-check-circle mr-1"></i>Teks acuan: ' + Number(j.chars || 0).toLocaleString('id-ID') + ' karakter');
+      tr.setAttribute('data-ekstrak-status', 'done');
+    }).catch(function(err){
+      setEkstrakInfo(id, '<i class="fas fa-times-circle mr-1"></i>Ekstraksi gagal: ' + String(err.message || err));
+      tr.setAttribute('data-ekstrak-status', 'error');
+    }).then(next);
+  }
+  next();
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', prosesAntreanEkstrak);
+} else {
+  prosesAntreanEkstrak();
+}
 document.addEventListener('submit', function(e) {
   var f = e.target;
-  if (!f.classList || !f.classList.contains('form-ekstrak-kurikulum')) return;
+  if (!f || f.id !== 'formBersihkanDuplikat') return;
   e.preventDefault();
+  Swal.fire({
+    title: 'Bersihkan dokumen duplikat?',
+    text: 'Dokumen dengan isi file identik akan disisakan satu (yang aktif dan paling lama). Baris dan file duplikat dihapus permanen.',
+    icon: 'warning',
+    showCancelButton: true,
+    confirmButtonText: 'Ya, bersihkan',
+    cancelButtonText: 'Batal'
+  }).then(function(res){ if (res.isConfirmed) { Swal.fire({title:'Membersihkan...', allowOutsideClick:false, allowEscapeKey:false, didOpen:function(){ Swal.showLoading(); }}); f.submit(); } });
+});
+document.addEventListener('click', function(e) {
+  var b = e.target.closest ? e.target.closest('.btn-ekstrak-kurikulum') : null;
+  if (!b) return;
+  var id = b.getAttribute('data-id');
   Swal.fire({
     title: 'Ekstrak ulang teks?',
     text: 'Teks acuan akan dibaca ulang dari file dan menggantikan teks yang tersimpan sekarang. Proses bisa beberapa detik untuk file besar.',
@@ -255,7 +444,17 @@ document.addEventListener('submit', function(e) {
     showCancelButton: true,
     confirmButtonText: 'Ya, ekstrak ulang',
     cancelButtonText: 'Batal'
-  }).then(function(res){ if (res.isConfirmed) f.submit(); });
+  }).then(function(res){
+    if (!res.isConfirmed) return;
+    Swal.fire({title:'Mengekstrak dokumen...', allowOutsideClick:false, allowEscapeKey:false, didOpen:function(){ Swal.showLoading(); }});
+    ekstrakKurikulum(id).then(function(j){
+      if (!j.ok) throw new Error(j.error || 'Gagal ekstrak');
+      Swal.fire({icon:'success', title:'Ekstraksi selesai', text:'Teks acuan: ' + Number(j.chars || 0).toLocaleString('id-ID') + ' karakter', timer:1600, showConfirmButton:false})
+        .then(function(){ location.reload(); });
+    }).catch(function(err){
+      Swal.fire({icon:'error', title:'Ekstraksi gagal', text:String(err.message || err)});
+    });
+  });
 });
 document.addEventListener('click', function(e) {
   var b = e.target.closest ? e.target.closest('.btn-edit-kurikulum') : null;
@@ -341,8 +540,8 @@ require_once '../templates/sidebar.php';
               <div class="col-md-12">
                 <div class="form-group">
                   <label>File Dokumen (PDF/DOCX/TXT/MD, maks 15MB)</label>
-                  <input type="file" name="dokumen" class="form-control" accept=".pdf,.docx,.txt,.md">
-                  <small class="form-text text-muted">Teks akan diekstrak otomatis sebagai acuan generator.</small>
+                  <input type="file" name="dokumen" id="fileKurikulum" class="form-control" accept=".pdf,.docx,.txt,.md">
+                  <small class="form-text text-muted">File disimpan dulu, lalu teks diekstrak terpisah dengan indikator proses. Untuk PDF besar, jangan tutup halaman sampai ekstraksi selesai. Jika hosting tidak mendukung ekstraksi PDF, gunakan DOCX/TXT atau isi ringkasan manual.</small>
                 </div>
               </div>
               <div class="col-md-12">
@@ -358,8 +557,12 @@ require_once '../templates/sidebar.php';
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <h4>Daftar Referensi Kurikulum</h4>
+        <div class="card-header d-flex justify-content-between align-items-center">
+          <h4 class="mb-0">Daftar Referensi Kurikulum</h4>
+          <form method="post" class="mb-0" id="formBersihkanDuplikat">
+            <input type="hidden" name="aksi" value="bersihkan_duplikat">
+            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="fas fa-broom mr-1"></i>Bersihkan Duplikat</button>
+          </form>
         </div>
         <div class="card-body">
           <div class="table-responsive">
@@ -379,8 +582,8 @@ require_once '../templates/sidebar.php';
                       <tr>
                         <td colspan="6" class="text-center text-muted py-4">Belum ada referensi. Generator akan memakai acuan bawaan.</td>
                       </tr>
-                    <?php else: $no = 1; foreach ($rows as $r): ?>
-                      <tr>
+                    <?php else: $no = 1; foreach ($rows as $r): $ekstrak_status = (string)($r['ekstrak_status'] ?? 'none'); ?>
+                      <tr data-kur-id="<?= (int)$r['id'] ?>" data-ekstrak-status="<?= htmlspecialchars($ekstrak_status, ENT_QUOTES) ?>">
                         <td class="text-center"><?= $no++ ?></td>
                         <td><?= htmlspecialchars($kurikulum_options[$r['kurikulum_key']] ?? $r['kurikulum_key']) ?></td>
                         <td style="word-break:break-word;">
@@ -395,10 +598,15 @@ require_once '../templates/sidebar.php';
                           <?php else: ?>
                             <span class="text-muted small">Ringkasan manual</span>
                           <?php endif; ?>
-                          <?php if (!empty($r['isi_ringkas'])): ?>
-                            <div class="small text-success mt-1"><i class="fas fa-check-circle mr-1"></i>Teks acuan: <?= number_format(mb_strlen((string)$r['isi_ringkas']), 0, ',', '.') ?> karakter</div>
+                          <?php if ($ekstrak_status === 'pending' || $ekstrak_status === 'processing'): ?>
+                            <div class="small text-warning mt-1 ekstrak-info"><i class="fas fa-spinner fa-spin mr-1"></i>Sedang mengekstrak teks...</div>
+                          <?php elseif ((int)($r['isi_chars'] ?? 0) > 0): ?>
+                            <div class="small text-success mt-1 ekstrak-info"><i class="fas fa-check-circle mr-1"></i>Teks acuan: <?= number_format((int)$r['isi_chars'], 0, ',', '.') ?> karakter<?= $ekstrak_status === 'manual' ? ' (manual)' : '' ?></div>
                           <?php else: ?>
-                            <div class="small text-warning mt-1"><i class="fas fa-exclamation-circle mr-1"></i>Belum ada teks acuan</div>
+                            <div class="small text-warning mt-1 ekstrak-info"><i class="fas fa-exclamation-circle mr-1"></i>Belum ada teks acuan</div>
+                          <?php endif; ?>
+                          <?php if ($ekstrak_status === 'error' && !empty($r['ekstrak_error'])): ?>
+                            <div class="small text-danger mt-1" title="<?= htmlspecialchars((string)$r['ekstrak_error'], ENT_QUOTES) ?>"><i class="fas fa-times-circle mr-1"></i>Ekstraksi gagal: <?= htmlspecialchars(mb_substr((string)$r['ekstrak_error'], 0, 120)) ?></div>
                           <?php endif; ?>
                           <div class="small text-muted mt-1">Update: <?= htmlspecialchars(date('d/m/Y H:i', strtotime((string)($r['updated_at'] ?? $r['created_at'] ?? 'now')))) ?></div>
                         </td>
@@ -416,15 +624,11 @@ require_once '../templates/sidebar.php';
                             data-nama="<?= htmlspecialchars((string)$r['nama_dokumen'], ENT_QUOTES) ?>"
                             data-jenis="<?= htmlspecialchars((string)$r['jenis_dokumen'], ENT_QUOTES) ?>"
                             data-url="<?= htmlspecialchars((string)($r['sumber_url'] ?? ''), ENT_QUOTES) ?>"
-                            data-chars="<?= (int)mb_strlen((string)($r['isi_ringkas'] ?? '')) ?>"
+                            data-chars="<?= (int)($r['isi_chars'] ?? 0) ?>"
                             data-file="<?= htmlspecialchars(!empty($r['file_path']) ? basename((string)$r['file_path']) : '', ENT_QUOTES) ?>"
                             title="Edit"><i class="fas fa-edit"></i></button>
                           <?php if (!empty($r['file_path'])): ?>
-                          <form method="post" class="d-inline-block mb-0 form-ekstrak-kurikulum">
-                            <input type="hidden" name="aksi" value="ekstrak_ulang">
-                            <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
-                            <button class="btn btn-sm btn-primary" type="submit" title="Ekstrak ulang teks dari file"><i class="fas fa-sync-alt"></i></button>
-                          </form>
+                          <button type="button" class="btn btn-sm btn-primary btn-ekstrak-kurikulum" data-id="<?= (int)$r['id'] ?>" title="Ekstrak ulang teks dari file"><i class="fas fa-sync-alt"></i></button>
                           <?php endif; ?>
                           <form method="post" class="d-inline-block mb-0">
                             <input type="hidden" name="aksi" value="toggle">
