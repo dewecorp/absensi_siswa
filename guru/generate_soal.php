@@ -557,14 +557,14 @@ include '../templates/sidebar.php';
                                 <input type="text" name="sub_topik" id="ai_sub_topik" class="form-control" placeholder="Contoh: Tahapan pupa">
                             </div>
                             <div class="col-md-4 form-group">
-                                <label>Upload Materi <span class="text-muted">(opsional, .docx/.txt maks 2MB)</span></label>
-                                <input type="file" name="materi_file" id="ai_file" class="form-control-file" accept=".docx,.txt">
+                                <label>Upload Materi <span class="text-muted">(opsional, .pdf/.docx/.txt, ebook PDF didukung, maks 20MB)</span></label>
+                                <input type="file" name="materi_file" id="ai_file" class="form-control-file" accept=".pdf,.docx,.txt">
                             </div>
                             <div class="col-12 form-group">
                                 <label class="font-weight-bold">2. Paket Bentuk Soal <small class="text-muted">(centang + isi jumlah per bentuk)</small></label>
                                 <div class="row" id="aiPaketWrap">
                                     <?php foreach (['Pilihan Ganda', 'Pilihan Ganda Kompleks', 'Menjodohkan', 'Isian Singkat', 'Uraian'] as $idx => $js): ?>
-                                        <?php $def_jml = ['Pilihan Ganda' => 5, 'Pilihan Ganda Kompleks' => 0, 'Menjodohkan' => 0, 'Isian Singkat' => 0, 'Uraian' => 2][$js] ?? 0; ?>
+                                        <?php $def_jml = ['Pilihan Ganda' => 10, 'Pilihan Ganda Kompleks' => 5, 'Menjodohkan' => 0, 'Isian Singkat' => 5, 'Uraian' => 5][$js] ?? 0; ?>
                                         <div class="col-md-4 mb-2">
                                             <div class="border rounded p-2 d-flex align-items-center">
                                                 <div class="custom-control custom-checkbox mr-2">
@@ -576,7 +576,7 @@ include '../templates/sidebar.php';
                                         </div>
                                     <?php endforeach; ?>
                                 </div>
-                                <small class="text-muted">Total paket: <b id="aiTotalPaket">7</b> butir.</small>
+                                <small class="text-muted">Total paket: <b id="aiTotalPaket">25</b> butir. Komposisi minimum: 10 Pilihan Ganda, 5 Pilihan Ganda Kompleks, 5 Isian Singkat, 5 Uraian. Skor nilai maksimal <b>100</b>.</small>
                             </div>
 
                             <div class="col-12 form-group">
@@ -586,7 +586,7 @@ include '../templates/sidebar.php';
                                         <div class="col-md-4 mb-2">
                                             <div class="border rounded p-2 d-flex align-items-center bg-light">
                                                 <div class="font-weight-bold small mr-2"><?= $dl ?></div>
-                                                <input type="number" name="kesulitan_dist[<?= explode(' ', $dl)[0] ?>]" class="form-control form-control-sm ml-auto ai-kesulitan-num" style="width:90px;" value="<?= $idx === 1 ? 7 : 0 ?>" min="0">
+                                                <input type="number" name="kesulitan_dist[<?= explode(' ', $dl)[0] ?>]" class="form-control form-control-sm ml-auto ai-kesulitan-num" style="width:90px;" value="<?= $idx === 1 ? 25 : 0 ?>" min="0">
                                             </div>
                                         </div>
                                     <?php endforeach; ?>

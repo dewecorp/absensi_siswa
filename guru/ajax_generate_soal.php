@@ -1,5 +1,5 @@
 <?php
-// Endpoint Generate Soal AI untuk guru: generate (upload materi Word/TXT + textarea),
+// Endpoint Generate Soal AI untuk guru: generate (upload materi PDF/Word/TXT + textarea),
 // simpan batch ke tb_bank_soal, unduh PDF/XLSX. Konektor milik tiap guru (profil).
 @set_time_limit(300);
 @ini_set('memory_limit', '512M');
@@ -44,48 +44,35 @@ if (!is_string($aksi) || $aksi === '') {
     $aksi = 'generate';
 }
 
-// Ambil teks materi dari upload Word (.docx)/TXT + textarea manual.
+// Ambil teks materi dari upload (.pdf/.docx/.txt) + textarea manual.
 function ai_extract_materi_text(): array {
     $manual = trim((string)($_POST['materi'] ?? ''));
     $from_file = '';
-    if (!empty($_FILES['materi_file']) && (int)$_FILES['materi_file']['error'] === UPLOAD_ERR_OK) {
+    if (!empty($_FILES['materi_file']) && (int)$_FILES['materi_file']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $err_upload = (int)$_FILES['materi_file']['error'];
+        if ($err_upload !== UPLOAD_ERR_OK) {
+            if ($err_upload === UPLOAD_ERR_INI_SIZE || $err_upload === UPLOAD_ERR_FORM_SIZE) {
+                return ['', 'File materi melebihi batas upload server. Perbesar upload_max_filesize/post_max_size di php.ini atau unggah file yang lebih kecil.'];
+            }
+            return ['', 'Upload materi gagal (kode ' . $err_upload . '). Coba lagi atau gunakan file lain.'];
+        }
         $tmp = (string)$_FILES['materi_file']['tmp_name'];
         $name = strtolower((string)$_FILES['materi_file']['name']);
         $size = (int)$_FILES['materi_file']['size'];
-        if ($size > 2 * 1024 * 1024) {
-            return ['', 'Ukuran file materi maksimal 2 MB.'];
+        if ($size > 20 * 1024 * 1024) {
+            return ['', 'Ukuran file materi maksimal 20 MB.'];
         }
-        if (substr($name, -4) === '.txt') {
-            $from_file = trim((string)@file_get_contents($tmp));
-        } elseif (substr($name, -5) === '.docx') {
-            if (!class_exists('ZipArchive')) {
-                return ['', 'Ekstensi ZipArchive tidak aktif, tidak bisa membaca .docx.'];
-            }
-            $zip = new ZipArchive();
-            if ($zip->open($tmp) === true) {
-                $xml = $zip->getFromName('word/document.xml');
-                $zip->close();
-                if ($xml !== false) {
-                    $xml = preg_replace('/<w:p[^>]*>/i', "\n", (string)$xml);
-                    $xml = preg_replace('/<[^>]+>/', ' ', $xml);
-                    $from_file = trim(html_entity_decode($xml, ENT_QUOTES | ENT_XML1, 'UTF-8'));
-                    $from_file = preg_replace("/[ \t]+/", ' ', $from_file);
-                }
-            }
-            if ($from_file === '') {
-                return ['', 'Gagal membaca file .docx. Simpan sebagai .docx Word modern atau .txt.'];
-            }
-        } elseif (substr($name, -4) === '.doc') {
-            return ['', 'Format .doc lama tidak didukung. Simpan ulang sebagai .docx atau .txt.'];
-        } else {
-            return ['', 'Format file harus .docx atau .txt.'];
+        [$from_file, $err_file] = ai_extract_document_text($tmp, $name);
+        if ($err_file !== '') {
+            return ['', $err_file];
         }
     }
     $gabung = trim($manual . ($from_file !== '' ? "\n\n" . $from_file : ''));
-    // Batasi agar prompt tidak kepanjangan (~8000 karakter).
-    if (mb_strlen($gabung) > 8000) {
-        $gabung = mb_substr($gabung, 0, 8000);
-    }
+    // Ebook/PDF panjang: ambil potongan relevan sesuai topik, bukan hanya awal file.
+    $kw_raw = trim((string)($_POST['topik'] ?? '')) . ' ' . trim((string)($_POST['sub_topik'] ?? ''));
+    $keywords = preg_split('/\s+/', mb_strtolower($kw_raw)) ?: [];
+    $keywords = array_values(array_filter($keywords, function ($w) { return mb_strlen((string)$w) >= 4; }));
+    $gabung = ai_materi_potong_relevan($gabung, $keywords, 20000);
     return [$gabung, ''];
 }
 
@@ -572,6 +559,12 @@ if ($aksi === 'generate') {
         }
         $paket = [$bentuk => max(1, (int)($_POST['jumlah'] ?? 5))];
     }
+    // Komposisi MINIMUM asesmen: 10 PG, 5 PG Kompleks, 5 Isian, 5 Uraian.
+    foreach (['Pilihan Ganda' => 10, 'Pilihan Ganda Kompleks' => 5, 'Isian Singkat' => 5, 'Uraian' => 5] as $b_min => $n_min) {
+        if ((int)($paket[$b_min] ?? 0) < $n_min) {
+            $paket[$b_min] = $n_min;
+        }
+    }
     $total_minta = array_sum($paket);
     if ($total_minta < 1) {
         echo json_encode(['ok' => false, 'msg' => 'Pilih minimal 1 bentuk soal dengan jumlah minimal 1.']);
@@ -843,9 +836,17 @@ if ($aksi === 'generate') {
                 $it['tabel'] = $tb;
             }
         }
+        // Paksa bentuk sesuai isi butir: kalimat titik-titik = Isian Singkat,
+        // tanpa opsi = bukan Pilihan Ganda, tabel pasangan = Menjodohkan.
+        $it['bentuk'] = ai_coerce_soal_bentuk($it, $b);
+        // Kunci + pembahasan wajib lengkap untuk semua jenis soal.
+        [$it['kunci'], $it['pembahasan']] = ai_soal_sync_kunci($it);
     }
     unset($it);
+    // Skor nilai maksimal 100: bobot seluruh butir diskalakan tepat 100.
+    $soal = ai_soal_normalize_bobot($soal, 100);
     $kisi = is_array($data['kisi_kisi'] ?? null) ? $data['kisi_kisi'] : [];
+    $sync_bentuk_kisi = count($kisi) === count($soal) && count($soal) > 0;
     foreach ($kisi as $i => &$k) {
         if (!is_array($k)) {
             $k = [];
@@ -853,6 +854,10 @@ if ($aksi === 'generate') {
         $b = trim((string)($k['bentuk'] ?? ''));
         if (!in_array($b, $bentuk_allow, true)) {
             $b = $expected[$i] ?? $expected[0] ?? 'Pilihan Ganda';
+        }
+        // Jenis soal di kisi WAJIB sama dengan wujud butir soal sebenarnya.
+        if ($sync_bentuk_kisi && in_array($soal[$i]['bentuk'] ?? '', $bentuk_allow, true)) {
+            $b = $soal[$i]['bentuk'];
         }
         $k['bentuk'] = $b;
         $k['no'] = $i + 1;
@@ -882,7 +887,9 @@ if ($aksi === 'generate') {
         } elseif (!empty($k['karakteristik']) && empty($soal[$i]['karakteristik'])) {
             $soal[$i]['karakteristik'] = $k['karakteristik'];
         }
-        $k['bobot'] = (float)($k['bobot'] ?? ($soal[$i]['bobot'] ?? 1));
+        $k['bobot'] = $sync_bentuk_kisi && isset($soal[$i]['bobot'])
+            ? (float)$soal[$i]['bobot']
+            : (float)($k['bobot'] ?? ($soal[$i]['bobot'] ?? 1));
 
         // Sinkronisasi CP dan TP ke soal
         if (isset($soal[$i])) {
@@ -944,6 +951,16 @@ if ($aksi === 'simpan') {
         }
     }
     $status = in_array($payload['status'] ?? '', ['Draft', 'Aktif', 'Arsip'], true) ? $payload['status'] : 'Aktif';
+    // Skor nilai maksimal 100: bobot seluruh butir diskalakan tepat 100.
+    $items_valid = [];
+    foreach ($items as $it_chk) {
+        if (is_array($it_chk) && trim((string)($it_chk['pertanyaan'] ?? '')) !== '') {
+            $items_valid[] = $it_chk;
+        }
+    }
+    if ($items_valid) {
+        $items = ai_soal_normalize_bobot($items_valid, 100);
+    }
 
     $tersimpan = 0;
     try {
@@ -959,7 +976,7 @@ if ($aksi === 'simpan') {
                 pilihan_jawaban, jawaban_benar, pembahasan, status
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        foreach ($items as $it) {
+        foreach ($items as $idx => $it) {
             if (!is_array($it)) {
                 continue;
             }
@@ -971,6 +988,10 @@ if ($aksi === 'simpan') {
             if (!in_array($bentuk_item, $bentuk_allow, true)) {
                 $bentuk_item = $bentuk_default;
             }
+            // Label jenis soal dipaksa sesuai isi butir (anti salah label).
+            $bentuk_item = ai_coerce_soal_bentuk($it, $bentuk_item);
+            // Kunci + pembahasan wajib lengkap untuk semua jenis soal.
+            [$it['kunci'], $it['pembahasan']] = ai_soal_sync_kunci(array_merge($it, ['bentuk' => $bentuk_item]));
             $opsi = null;
             if (!empty($it['opsi']) && is_array($it['opsi'])) {
                 $opsi = json_encode([

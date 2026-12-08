@@ -421,8 +421,8 @@ include '../templates/sidebar.php';
                                 <input type="text" name="sub_topik" id="ai_sub_topik" class="form-control" placeholder="Contoh: Organ pencernaan">
                             </div>
                             <div class="col-md-4 form-group" id="wrapper_ai_file">
-                                <label>Upload Materi <span class="text-muted">(opsional, .docx/.txt maks 2MB)</span></label>
-                                <input type="file" name="materi_file" id="ai_file" class="form-control-file" accept=".docx,.txt">
+                                <label>Upload Materi <span class="text-muted">(opsional, .pdf/.docx/.txt, ebook PDF didukung, maks 20MB)</span></label>
+                                <input type="file" name="materi_file" id="ai_file" class="form-control-file" accept=".pdf,.docx,.txt">
                             </div>
                             <div class="col-md-6 form-group" id="wrapper_ai_materi">
                                 <label class="font-weight-bold">Materi Detail <span class="text-muted small font-weight-normal">(opsional — ketik manual / tempel materi)</span></label>

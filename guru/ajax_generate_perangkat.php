@@ -2,6 +2,8 @@
 // Endpoint Generate Perangkat Pembelajaran AI (pola sama seperti ajax_generate_soal.php):
 // generate (form + upload materi), simpan ke tb_perangkat_pembelajaran,
 // detail (JSON 1 perangkat), unduh_paket (PDF/DOCX/XLSX), unduh (dari preview).
+@set_time_limit(300);
+@ini_set('memory_limit', '512M');
 ob_start();
 require_once '../config/database.php';
 require_once '../config/functions.php';
@@ -43,45 +45,34 @@ if (!is_string($aksi) || $aksi === '') {
     $aksi = 'generate';
 }
 
-// Ambil teks materi dari upload Word (.docx)/TXT + textarea manual (maks 2MB, potong 8000 karakter).
+// Ambil teks materi dari upload (.pdf/.docx/.txt) + textarea manual (maks 20MB).
 function ai_perangkat_extract_materi(): array {
     $manual = trim((string)($_POST['materi'] ?? ''));
     $from_file = '';
-    if (!empty($_FILES['materi_file']) && (int)$_FILES['materi_file']['error'] === UPLOAD_ERR_OK) {
+    if (!empty($_FILES['materi_file']) && (int)$_FILES['materi_file']['error'] !== UPLOAD_ERR_NO_FILE) {
+        $err_upload = (int)$_FILES['materi_file']['error'];
+        if ($err_upload !== UPLOAD_ERR_OK) {
+            if ($err_upload === UPLOAD_ERR_INI_SIZE || $err_upload === UPLOAD_ERR_FORM_SIZE) {
+                return ['', 'File materi melebihi batas upload server. Perbesar upload_max_filesize/post_max_size di php.ini atau unggah file yang lebih kecil.'];
+            }
+            return ['', 'Upload materi gagal (kode ' . $err_upload . '). Coba lagi atau gunakan file lain.'];
+        }
         $tmp = (string)$_FILES['materi_file']['tmp_name'];
         $name = strtolower((string)$_FILES['materi_file']['name']);
         $size = (int)$_FILES['materi_file']['size'];
-        if ($size > 2 * 1024 * 1024) {
-            return ['', 'Ukuran file materi maksimal 2 MB.'];
+        if ($size > 20 * 1024 * 1024) {
+            return ['', 'Ukuran file materi maksimal 20 MB.'];
         }
-        if (substr($name, -4) === '.txt') {
-            $from_file = trim((string)@file_get_contents($tmp));
-        } elseif (substr($name, -5) === '.docx') {
-            if (!class_exists('ZipArchive')) {
-                return ['', 'Ekstensi ZipArchive tidak aktif, tidak bisa membaca .docx.'];
-            }
-            $zip = new ZipArchive();
-            if ($zip->open($tmp) === true) {
-                $xml = $zip->getFromName('word/document.xml');
-                $zip->close();
-                if ($xml !== false) {
-                    $xml = preg_replace('/<w:p[^>]*>/i', "\n", (string)$xml);
-                    $xml = preg_replace('/<[^>]+>/', ' ', $xml);
-                    $from_file = trim(html_entity_decode($xml, ENT_QUOTES | ENT_XML1, 'UTF-8'));
-                    $from_file = preg_replace("/[ \t]+/", ' ', $from_file);
-                }
-            }
-            if ($from_file === '') {
-                return ['', 'Gagal membaca file .docx.'];
-            }
-        } else {
-            return ['', 'Format file materi harus .docx atau .txt.'];
+        [$from_file, $err_file] = ai_extract_document_text($tmp, $name);
+        if ($err_file !== '') {
+            return ['', $err_file];
         }
     }
     $gabung = trim($manual . ($from_file !== '' ? "\n\n" . $from_file : ''));
-    if (mb_strlen($gabung) > 8000) {
-        $gabung = mb_substr($gabung, 0, 8000);
-    }
+    $kw_raw = trim((string)($_POST['topik'] ?? '')) . ' ' . trim((string)($_POST['sub_topik'] ?? ''));
+    $keywords = preg_split('/\s+/', mb_strtolower($kw_raw)) ?: [];
+    $keywords = array_values(array_filter($keywords, function ($w) { return mb_strlen((string)$w) >= 4; }));
+    $gabung = ai_materi_potong_relevan($gabung, $keywords, 20000);
     return [$gabung, ''];
 }
 
