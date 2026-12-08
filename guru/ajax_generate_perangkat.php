@@ -347,8 +347,10 @@ if ($aksi === 'generate') {
         echo json_encode([
             'ok' => true,
             'provider' => $cfg['provider'],
+            'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
             'jenis_perangkat' => $jenis,
             'dokumen' => $data,
+            'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.',
         ]);
         exit;
     }
@@ -394,8 +396,10 @@ if ($aksi === 'generate') {
     echo json_encode([
         'ok' => true,
         'provider' => $cfg['provider'],
+        'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
         'jenis_perangkat' => $jenis,
         'dokumen' => $data,
+        'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.',
     ]);
     exit;
 }

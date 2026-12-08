@@ -126,13 +126,22 @@ $('#formGeneratePerangkat').on('submit', function(e) {
             return;
         }
         aiLastDoc = res.dokumen || {};
-        $('#aiJudulHasil').text((res.jenis_perangkat || 'Perangkat') + ' — ' + (aiLastDoc.judul || ''));
+        $('#aiJudulHasil').text((res.jenis_perangkat || 'Perangkat') + ' - ' + (aiLastDoc.judul || ''));
         var fields = [
             ['CP', aiLastDoc.cp], ['TP', aiLastDoc.tp], ['Materi', aiLastDoc.materi],
             ['Tujuan Pembelajaran', aiLastDoc.tujuan_pembelajaran], ['Indikator', aiLastDoc.indikator],
             ['Deskripsi', aiLastDoc.deskripsi]
         ];
         var html = '';
+        var meta = [];
+        if (res.provider) meta.push('Provider: ' + $('<div>').text(res.provider).html());
+        if (res.model) meta.push('Model: ' + $('<div>').text(res.model).html());
+        meta.push('Acuan CP: BSKAP 046/H/KR/2025');
+        html += '<div class="alert alert-warning py-2 px-3 mb-2" style="font-size:12.5px;">'
+            + '<div><i class="fas fa-info-circle mr-1"></i><strong>Catatan akurasi:</strong> ' + $('<div>').text(res.catatan || 'Pemetaan bab/semester adalah usulan ATP berdasarkan CP BSKAP 046/2025 dan buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.').html() + '</div>'
+            + '<div class="mt-1 text-muted">' + meta.join(' &bull; ') + '</div>'
+            + '<div class="mt-1 text-muted">Agar hasil konsisten, isi <b>Materi pokok/Topik</b> atau upload acuan buku/ATP saat generate. BSKAP menetapkan CP, bukan daftar bab per semester.</div>'
+            + '</div>';
         fields.forEach(function(f) {
             if (f[1] && (f[1] + '').trim() !== '') {
                 html += '<h6 class="font-weight-bold mt-3 mb-1 text-primary">' + $('<div>').text(f[0]).html() + '</h6>'

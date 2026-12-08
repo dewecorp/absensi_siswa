@@ -310,6 +310,7 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $lines[] = '   - Regulasi Payung: Permendikdasmen Nomor 10 Tahun 2025 (Standar Kompetensi Lulusan - 8 Dimensi Profil Lulusan), Permendikdasmen Nomor 12 Tahun 2025 (Standar Isi), dan Permendikdasmen Nomor 13 Tahun 2025 (Pedoman Kurikulum).';
         if ($is_kma) {
             $lines[] = '   - Khusus Madrasah: KMA Nomor 1503 Tahun 2025 tentang Kurikulum Berbasis Cinta (KBC) untuk Madrasah (diselaraskan dengan Kepka BSKAP 046/H/KR/2025).';
+            $lines[] = '   - Panduan implementasi: Panduan Kurikulum Berbasis Cinta (KBC) Kemenag (rujukan terbaru yang ditetapkan madrasah).';
         }
         $lines[] = '2. LARANGAN KERAS MENGGUNAKAN MATERI & CP LAMA:';
         $lines[] = '   - Kepka BSKAP Nomor 046/H/KR/2025 secara tegas MENCABUT DAN MENYATAKAN TIDAK BERLAKU:';
@@ -322,7 +323,13 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $lines[] = '   - Target Pembelajaran Saat Ini: ' . $fase . '.';
         $lines[] = '   - Terapkan 8 Dimensi Profil Lulusan (DPL): Keimanan dan Ketakwaan terhadap Tuhan YME, Kewarganegaraan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.';
         if ($is_kma) {
-            $lines[] = '   - Terapkan Panca Cinta KBC: Cinta Allah Swt. dan Rasul-Nya, Cinta Ilmu, Cinta Diri dan Sesama, Cinta Lingkungan, Cinta Tanah Air.';
+            $lines[] = '   - Terapkan Panca Cinta KBC (wajib, pilih yang relevan dengan materi):';
+            $lines[] = '     1) Cinta Allah dan Rasul-Nya: keimanan/ketakwaan, Asmaul Husna, ibadah (salat/doa/zikir/Al-Qur\'an), syukur, sirah & keteladanan Rasulullah saw., akhlak mulia.';
+            $lines[] = '     2) Cinta Ilmu: niat menuntut ilmu, tekun/tawakal/syukur, literasi, pembelajar sepanjang hayat, adab kepada guru, pemanfaatan teknologi, penalaran kritis, ilmu menuntun keseimbangan hidup.';
+            $lines[] = '     3) Cinta Lingkungan: Islam rahmatan lil \'alamin, adab pada alam, larangan merusak (fasad), menjaga kebersihan/thaharah, hemat energi/anti israf, kepedulian makhluk hidup.';
+            $lines[] = '     4) Cinta Diri dan Sesama: akhlak terpuji (tawakal, ikhtiar, syukur, sabar, qanaah, kreatif), jaga kesehatan/kebersihan/keselamatan diri, ukhuwah Islamiyah/insaniyah, ta\'awun/tafahum/tasamuh/tawadhu/husnuzan, hindari ghibah/fitnah/namimah/ananiah.';
+            $lines[] = '     5) Cinta Tanah Air: ukhuwah wathaniyah, hubbul wathan minal iman, hormat perbedaan suku/budaya/agama, musyawarah/syura, moderat/tawasuth, kontribusi untuk kemajuan bangsa.';
+            $lines[] = '   - Integrasi KBC harus alami pada tujuan, kegiatan, asesmen, dan nilai karakter; jangan sekadar menempel label.';
         }
         $lines[] = '4. ELEMEN & MATERI ESENSIAL RESMI BSKAP 046/H/KR/2025:';
 
@@ -340,9 +347,12 @@ if (!function_exists('ai_curriculum_knowledge')) {
             $lines[] = '   [BAHASA INDONESIA CP 046/2025 - 4 ELEMEN: Menyimak, Membaca dan Memirsa, Berbicara dan Mempresentasikan, Menulis]';
             $lines[] = '   * Fokus CP 046: Memahami teks sastra dan nonsastra multimodal (teks aural yang dibacakan/didengarkan, cetak, elektronik, dan tayangan dipirsa); membaca kata fasih, memahami ide pokok, ide pendukung, pesan, dan informasi; menyajikan pendapat dengan gestur & intonasi santun; menanggapi diskusi secara aktif; menulis berbagai tipe teks sederhana/majemuk dengan kalimat beragam serta kaidah kebahasaan baku kontekstual.';
         } elseif (strpos($mLower, 'ipas') !== false || strpos($mLower, 'alam dan sosial') !== false) {
-            $lines[] = '   [IPAS SD/MI CP 046/2025 - 2 ELEMEN: Pemahaman IPAS dan Keterampilan Proses]';
-            $lines[] = '   * Fase B (Kelas 3-4): Bentuk & fungsi pancaindra; siklus hidup makhluk hidup & pelestariannya; solusi masalah pelestarian SDA sebagai mitigasi perubahan iklim; menyimpulkan proses perubahan wujud zat; bentuk energi dan perubahannya; membedakan gaya dan pengaruhnya; interaksi sosial di sekitar; peta kab/kota dan provinsi konvensional/digital; bentang alam & profesi; keragaman budaya lokal; literasi keuangan dasar (nilai uang dan pengelolaan bijak).';
-            $lines[] = '   * Fase C (Kelas 5-6): Sistem organ tubuh pernapasan, pencernaan, dan peredaran darah manusia serta pemeliharaannya; interaksi antarmakhluk hidup dalam rantai makanan dan ekosistem; sifat gelombang cahaya dan bunyi; kelistrikan dan kemagnetan ramah lingkungan; tata surya, rotasi-revolusi bumi, dan mitigasi bencana alam; kenampakan alam dan kondisi geografis Indonesia; sejarah pergerakan nasional dan kemerdekaan; kegiatan ekonomi masyarakat nusantara serta pengelolaan keuangan keluarga secara bijak.';
+            $lines[] = '   [IPAS SD/MI CP 046/H/KR/2025 (Acuan: Keputusan Kepala BSKAP 046/H/KR/2025, Lampiran) - 2 ELEMEN: Pemahaman IPAS dan Keterampilan Proses]';
+            $lines[] = '   * Fase B (Kelas 3-4) Pemahaman IPAS: mengidentifikasi ragam hewan/tumbuhan sesuai habitatnya; menjelaskan fungsi pancaindra; mendemonstrasikan siklus hidup makhluk hidup dan pelestariannya; mengidentifikasi masalah pelestarian SDA sebagai upaya mitigasi perubahan iklim; mendemonstrasikan perubahan wujud zat; mengidentifikasi bentuk energi dan perubahannya; mendeskripsikan gaya dan pengaruhnya; menjelaskan interaksi sosial; membuat peta lingkungan sekitar (kab/kota/provinsi) konvensional/digital; menjelaskan bentang alam & profesi masyarakat; menjelaskan keragaman budaya lokal; memahami peran diri dan anggota keluarga, mengenal nilai uang sebagai alat tukar, serta praktik jual beli.';
+            $lines[] = '   * Fase B Keterampilan Proses: mengamati; mempertanyakan & memprediksi; merencanakan & melakukan penyelidikan; memproses/menganalisis data; mengevaluasi & refleksi; mengomunikasikan hasil.';
+            $lines[] = '   * Fase C (Kelas 5-6) Pemahaman IPAS (sesuai CP 046/2025): merefleksikan sistem organ tubuh manusia yang dikaitkan dengan cara menjaga kesehatan tubuhnya; menganalisis hubungan antar komponen biotik dan abiotik, serta pengaruhnya terhadap ekosistem; menjelaskan fenomena gelombang bunyi dan cahaya dalam kehidupan sehari-hari; menghasilkan upaya penghematan energi, serta pemanfaatan sumber energi alternatif dari sumber daya yang ada di sekitarnya sebagai upaya mitigasi perubahan iklim; menjelaskan sistem tata surya, serta kaitannya dengan rotasi dan revolusi bumi; menjelaskan letak dan kondisi geografis negara Indonesia dengan menggunakan peta konvensional/digital; meninjau sejarah perjuangan para pahlawan di lingkungan sekitar tempat tinggalnya; menemukan keragaman budaya nasional dalam konteks kebhinekaan berdasarkan pemahaman terhadap nilai-nilai kearifan lokal yang berlaku di wilayah tempat tinggal; serta menerapkan kegiatan ekonomi masyarakat di lingkungan sekitar.';
+            $lines[] = '   * Fase C Keterampilan Proses: mengamati; mempertanyakan & memprediksi; merencanakan & melakukan penyelidikan; memproses/menganalisis data & informasi; mengevaluasi & refleksi; mengomunikasikan hasil secara utuh dengan argumen.';
+            $lines[] = '   * CATATAN PENTING: CP di atas adalah kompetensi/capaian, bukan daftar bab per semester. Pembagian bab/semester harus mengikuti buku teks IPAS resmi Kemendikdasmen yang dipakai madrasah/sekolah. Jangan menukar bab Semester 1 dan Semester 2.';
         } elseif (strpos($mLower, 'ipa') !== false) {
             $lines[] = '   [IPA CP 046/2025]: Pemahaman sains dan Keterampilan Proses ilmiah (pengukuran, zat materi dan wujudnya, gerak & gaya, energi & usaha, suhu & kalor, sel s.d. sistem organ, pewarisan sifat, bioteknologi, ekologi, bumi & antariksa).';
         } elseif (strpos($mLower, 'ips') !== false) {
@@ -581,6 +591,16 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines = [];
         $lines[] = 'Anda adalah penyusun perangkat pembelajaran profesional untuk madrasah/sekolah di Indonesia.';
         $lines[] = 'Buatkan 1 dokumen "' . $jenis . '" yang lengkap, rapi, dan siap pakai beserta kunci/penjelasan bila relevan.';
+        $lines[] = '';
+        $lines[] = 'ATURAN AKURASI & KONSISTENSI (WAJIB, TIDAK BOLEH DILANGGAR):';
+        $lines[] = '- Ini dokumen untuk mengajar siswa nyata. DILARANG mengarang fakta kurikulum, regulasi, atau materi.';
+        $lines[] = '- Acuan kompetensi utama: Capaian Pembelajaran (CP) BSKAP Nomor 046/H/KR/2025 untuk fase/kelas terkait. BSKAP 046/2025 menetapkan CP (kompetensi), BUKAN daftar nama bab per semester.';
+        $lines[] = '- Daftar bab/materi per semester harus merupakan penjabaran yang wajar dari CP BSKAP 046/2025 dan selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk mapel PAI/madrasah) yang berlaku untuk mapel/kelas tersebut.';
+        $lines[] = '- JANGAN mengarang judul bab yang tidak lazim/tidak ada di buku teks resmi. Gunakan nama topik resmi/umum yang dapat diverifikasi.';
+        $lines[] = '- Jika guru mengisi "Materi pokok/Topik" atau "Materi detail/acuan buku", itu adalah ACUAN UTAMA. Susun bab/urutan berdasarkan acuan itu, jangan mengganti dengan bab lain.';
+        $lines[] = '- Untuk input yang sama (mapel, kelas, semester, topik, materi), hasil harus stabil/konsisten: urutan bab, ruang lingkup, dan istilah tidak boleh berubah-ubah.';
+        $lines[] = '- Bila pembagian semester tidak ditetapkan eksplisit oleh BSKAP (karena BSKAP hanya CP), tulis pemetaan sebagai usulan ATP berdasarkan CP BSKAP 046/2025 + buku teks resmi, dan jangan mengklaim sebagai "ketetapan resmi BSKAP untuk pembagian semester".';
+        $lines[] = '- Gunakan istilah murid, fase, capaian pembelajaran, tujuan pembelajaran sesuai CP 046/2025.';
 
         // Update Pengetahuan CP BSKAP 046/2025 & Kurikulum
         $curriculum_info = ai_curriculum_knowledge($in);
@@ -619,8 +639,9 @@ if (!function_exists('ai_build_perangkat_prompt')) {
                 }
                 $lines[] = '- CAKUPAN BAB MATERI (MUTLAK WAJIB MENYUSUN SEMUA BAB DALAM SATU DOKUMEN UTUH):';
                 $lines[] = '  * Guru memilih: ' . $cakupan_label . '.';
-                $lines[] = '  * ' . $cakupan_mandat . ' untuk mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' kelas ' . trim((string)($in['kelas'] ?? '')) . ' berpedoman pada urutan Capaian Pembelajaran (CP) resmi BSKAP 046/2025.';
+                $lines[] = '  * ' . $cakupan_mandat . ' untuk mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' kelas ' . trim((string)($in['kelas'] ?? '')) . ' berpedoman pada Capaian Pembelajaran (CP) resmi BSKAP 046/2025 dan buku teks resmi yang berlaku.';
                 $lines[] = '  * DILARANG KERAS HANYA MEMBUAT 1 BAB! Guru membutuhkan dokumen modul ajar komprehensif yang memuat seluruh bab secara utuh dan tidak terpisah-pisah.';
+                $lines[] = '  * Nama bab/topik harus selaras dengan buku teks resmi Kemendikdasmen/Kemenag untuk mapel dan kelas tersebut. Jangan mengarang judul bab. Jika guru memberikan daftar materi/bab, gunakan daftar itu persis.';
                 $lines[] = '  * Judul dokumen ("judul"): "' . $jenis . ' ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . ' ' . $cakupan_label . ' (Lengkap Seluruh Bab)"';
             } else {
                 $lines[] = '- Cakupan Materi: Seluruh capaian pembelajaran / ruang lingkup materi mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' untuk ' . trim((string)($in['kelas'] ?? '')) . (!empty($in['semester']) ? ' ' . trim((string)$in['semester']) : ' (1 Tahun Ajaran Penuh)') . ' sesuai regulasi kurikulum.';
@@ -848,11 +869,15 @@ if (!function_exists('ai_build_chapter_list_prompt')) {
         $lines[] = '- Kurikulum: ' . (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA'
             ? 'KMA 1503 Tahun 2025 (KBC Madrasah)'
             : 'Capaian Pembelajaran (CP) resmi Kepka BSKAP No. 046/H/KR/2025');
-        $lines[] = 'ATURAN:';
-        $lines[] = '1. Daftarkan SEMUA bab secara berurutan sesuai urutan CP resmi (jangan ada yang terlewat).';
-        $lines[] = '2. Jika cakupan 1 semester: daftarkan bab semester tersebut saja (umumnya 4-6 bab).';
-        $lines[] = '3. Jika cakupan 1 tahun: daftarkan bab Semester 1 LALU Semester 2 secara berurutan (umumnya 8-12 bab).';
-        $lines[] = '4. Setiap bab memuat: nomor urut, judul bab yang konkret, ringkasan CP elemen, perkiraan JP, dan jumlah pertemuan.';
+        $curriculum_info = ai_curriculum_knowledge($in);
+        $lines = array_merge($lines, $curriculum_info);
+        $lines[] = 'ATURAN AKURASI (WAJIB):';
+        $lines[] = '1. CP BSKAP 046/H/KR/2025 adalah acuan kompetensi, BUKAN daftar nama bab. Nama bab/topik harus selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk PAI/madrasah) yang berlaku untuk mapel/kelas tersebut. JANGAN mengarang judul bab.';
+        $lines[] = '2. Daftarkan SEMUA bab secara berurutan dan konsisten. Untuk input yang sama, daftar bab harus sama.';
+        $lines[] = '3. Jika cakupan 1 semester: daftarkan bab semester tersebut saja (umumnya 4-6 bab). Jika cakupan 1 tahun: daftarkan bab Semester 1 LALU Semester 2 secara berurutan (umumnya 8-12 bab).';
+        $lines[] = '4. Jika guru memberikan materi/bab acuan, gunakan persis acuan itu.';
+        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi), ringkasan CP elemen BSKAP 046/2025 yang relevan, perkiraan JP, dan jumlah pertemuan.';
+        $lines[] = '6. Jangan mencampur materi semester lain ke semester yang dipilih.';
         $lines[] = 'Jawab HANYA JSON valid tanpa markdown memakai skema persis:';
         $lines[] = '{"judul":"Daftar Bab ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . '","chapters":[{"no":1,"judul":"Judul Bab 1","cp":"ringkasan CP elemen bab 1","jp":12,"pertemuan":4},{"no":2,"judul":"Judul Bab 2","cp":"ringkasan CP elemen bab 2","jp":10,"pertemuan":3}]}';
         return implode("\n", $lines);
@@ -901,10 +926,15 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '- Bab: Bab ' . $no . ' — ' . $judul_bab;
         $lines[] = '- Ringkasan CP elemen: ' . $cp_bab;
         $lines[] = '- Alokasi: ' . $jp . ' JP (' . $pertemuan . ' kali pertemuan)';
-        $lines[] = 'DASAR KURIKULUM:';
-        $lines[] = '- CP mengacu KEPUTUSAN KEPALA BSKAP NOMOR 046/H/KR/2025 (ditetapkan 16 Juli 2025).';
+        $curriculum_info = ai_curriculum_knowledge($in);
+        $lines = array_merge($lines, $curriculum_info);
+        $lines[] = '';
+        $lines[] = 'DASAR KURIKULUM & AKURASI:';
+        $lines[] = '- Acuan kompetensi: CP BSKAP Nomor 046/H/KR/2025 (ditetapkan 16 Juli 2025). BSKAP 046/2025 menetapkan CP, bukan nama bab per semester.';
+        $lines[] = '- Nama bab/topik harus selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk PAI/madrasah) yang berlaku. Jangan mengarang judul bab.';
         $lines[] = '- DILARANG memakai CP lama (SK BSKAP 032/2024, 033/2022) atau KI/KD Kurikulum 2013.';
         $lines[] = '- Gunakan istilah resmi "Murid".';
+        $lines[] = '- Isi harus faktual untuk mengajar siswa. Jangan mengisi materi ngawur/di luar acuan.';
         if (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA') {
             $lines[] = '- Madrasah: integrasikan Kurikulum Berbasis Cinta (KMA 1503/2025) dan Panca Cinta.';
         } else {
@@ -2957,10 +2987,11 @@ if (!function_exists('ai_generate_perangkat')) {
             [$code, $body] = ai_http_post_json($url, [
                 'model' => $model,
                 'messages' => [
-                    ['role' => 'system', 'content' => 'Jawab hanya JSON valid sesuai skema yang diminta.'],
+                    ['role' => 'system', 'content' => 'Jawab hanya JSON valid sesuai skema yang diminta. Jawaban harus konsisten, faktual sesuai kurikulum, dan tidak mengarang materi di luar acuan resmi.'],
                     ['role' => 'user', 'content' => $prompt],
                 ],
-                'temperature' => 0.7,
+                'temperature' => 0.2,
+                'top_p' => 0.9,
                 'max_tokens' => 16384,
                 'response_format' => ['type' => 'json_object'],
             ], ['Authorization: Bearer ' . $api_key]);
@@ -3009,7 +3040,9 @@ if (!function_exists('ai_generate_perangkat')) {
             $payload = [
                 'contents' => [['parts' => [['text' => $prompt]]]],
                 'generationConfig' => [
-                    'temperature' => 0.7,
+                    'temperature' => 0.2,
+                    'topP' => 0.9,
+                    'topK' => 40,
                     'maxOutputTokens' => 16384,
                     'responseMimeType' => 'application/json'
                 ],
@@ -3250,7 +3283,9 @@ if (!function_exists('ai_generate_soal')) {
             $payload = [
                 'contents' => [['parts' => [['text' => $prompt]]]],
                 'generationConfig' => [
-                    'temperature' => 0.7,
+                    'temperature' => 0.2,
+                    'topP' => 0.9,
+                    'topK' => 40,
                     'responseMimeType' => 'application/json',
                     'maxOutputTokens' => 65536,
                 ],
