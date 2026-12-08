@@ -1093,7 +1093,7 @@ if (!function_exists('ai_parse_soal_json')) {
             if (is_array($arr_alt) && array_is_list($arr_alt)) {
                 $data = ['kisi_kisi' => [], 'soal' => $arr_alt];
             } else {
-                $errMsg = 'Format respons dari model AI tidak dapat dibaca sebagai naskah soal. Hal ini biasanya terjadi jika jumlah butir terlalu banyak sehingga respons terpotong. Silakan coba kurangi jumlah soal atau klik Generate ulang.';
+                $errMsg = 'Format respons dari model tidak dapat dibaca sebagai naskah soal. Hal ini biasanya terjadi jika jumlah butir terlalu banyak sehingga respons terpotong. Silakan coba kurangi jumlah soal atau klik Generate ulang.';
                 return [false, $errMsg, $errMsg];
             }
         }
@@ -1184,7 +1184,7 @@ if (!function_exists('ai_parse_perangkat_json')) {
         }
         $data = json_decode($t, true);
         if (!is_array($data) || trim((string)($data['judul'] ?? '')) === '') {
-            return [false, null, 'Respons AI bukan JSON perangkat yang valid (judul kosong).'];
+            return [false, null, 'Respons bukan JSON perangkat yang valid (judul kosong).'];
         }
         foreach (['judul', 'cp', 'tp', 'materi', 'tujuan_pembelajaran', 'indikator', 'deskripsi', 'isi_dokumen'] as $f) {
             if (!isset($data[$f]) || !is_string($data[$f])) {
@@ -1579,13 +1579,31 @@ if (!function_exists('ai_normalize_langkah_tables')) {
         $flush = function () use (&$out, &$rows) {
             if (empty($rows)) return;
             if (count($rows) >= 2) {
-                $out[] = 'No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Alokasi Waktu';
+                // Jika semua baris untuk pertemuan yang sama, kolom Pertemuan tidak perlu (sudah ada heading).
+                $same_pertemuan = true;
+                $first_p = (string)($rows[0]['pertemuan'] ?? '');
+                foreach ($rows as $r) {
+                    if ((string)($r['pertemuan'] ?? '') !== $first_p) { $same_pertemuan = false; break; }
+                }
+                $show_pertemuan_col = !($same_pertemuan && $first_p !== '');
+
+                if ($show_pertemuan_col) {
+                    $out[] = 'No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Alokasi Waktu';
+                } else {
+                    $out[] = 'No | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Alokasi Waktu';
+                }
                 $no = 1;
                 foreach ($rows as $r) {
-                    $out[] = $no . ' | ' . ($r['pertemuan'] !== '' ? $r['pertemuan'] : '-')
-                        . ' | ' . $r['label']
-                        . ' | ' . trim((string)$r['uraian'])
-                        . ' | ' . ($r['alokasi'] !== '' ? $r['alokasi'] : '-');
+                    if ($show_pertemuan_col) {
+                        $out[] = $no . ' | ' . ($r['pertemuan'] !== '' ? $r['pertemuan'] : '-')
+                            . ' | ' . $r['label']
+                            . ' | ' . trim((string)$r['uraian'])
+                            . ' | ' . ($r['alokasi'] !== '' ? $r['alokasi'] : '-');
+                    } else {
+                        $out[] = $no . ' | ' . $r['label']
+                            . ' | ' . trim((string)$r['uraian'])
+                            . ' | ' . ($r['alokasi'] !== '' ? $r['alokasi'] : '-');
+                    }
                     $no++;
                 }
             } else {
@@ -1604,7 +1622,7 @@ if (!function_exists('ai_normalize_langkah_tables')) {
             $trimmed = trim($line);
 
             if (!$in_section) {
-                if (preg_match('/^H[\.\)]\s*LANGKAH/i', $trimmed)) {
+                if (preg_match('/^[A-Z][\.\)]\s*(LANGKAH|KEGIATAN)\s*[- ]?\s*(LANGKAH\s*)?PEMBELAJARAN/i', $trimmed)) {
                     $in_section = true;
                     $current_pertemuan = '';
                 }
@@ -1612,8 +1630,8 @@ if (!function_exists('ai_normalize_langkah_tables')) {
                 continue;
             }
 
-            // Bagian berikutnya (I. ASESMEN, dst.) menutup bagian H.
-            if (preg_match('/^[I-Z][\.\)]\s+\S/', $trimmed)) {
+            // Bagian berikutnya (I. ASESMEN, dst.) menutup bagian langkah.
+            if (preg_match('/^[A-Z][\.\)]\s+\S/', $trimmed) && !preg_match('/^[A-Z][\.\)]\s*(LANGKAH|KEGIATAN)\s*[- ]?\s*(LANGKAH\s*)?PEMBELAJARAN/i', $trimmed)) {
                 $flush();
                 $in_section = false;
                 $current_pertemuan = '';
@@ -1639,11 +1657,22 @@ if (!function_exists('ai_normalize_langkah_tables')) {
             }
 
             // Judul pertemuan: pertahankan sebagai heading, tabel dimulai di bawahnya.
-            if (preg_match('/^[\s*]*(?:#{1,4}\s*)?(?:PERTEMUAN|Pertemuan)\s+[0-9IVX]+/u', $trimmed)) {
+            // Mendukung format: "Pertemuan 1 ...", "- Pertemuan 1 ...", "* Pertemuan 1 ...", "### Pertemuan 1 ...".
+            if (preg_match('/^[\s\-\*•#]*(?:Pertemuan|PERTEMUAN)\s+[0-9IVX]+/u', $trimmed)) {
                 $flush();
-                $current_pertemuan = trim(preg_replace('/\s+/u', ' ', $trimmed), " \t*");
+                $current_pertemuan = trim(preg_replace('/\s+/u', ' ', $trimmed), " \t-*•#");
                 $after_blank = false;
                 $out[] = $current_pertemuan;
+                continue;
+            }
+
+            // Topik/subjudul yang muncul tepat setelah heading pertemuan.
+            if ($current_pertemuan !== '' && empty($rows) && !$after_blank && preg_match('/^(Topik|Materi|Sub\s*Tema|Tema|Fokus)\s*[:\-]/iu', $trimmed)) {
+                $lastOut = count($out) - 1;
+                if ($lastOut >= 0) {
+                    $out[$lastOut] = rtrim((string)$out[$lastOut]) . ' — ' . $trimmed;
+                    $current_pertemuan = (string)$out[$lastOut];
+                }
                 continue;
             }
 
@@ -1793,7 +1822,7 @@ if (!function_exists('ai_identity_colon_pair')) {
             'nama penyusun', 'nama guru', 'nip', 'nip/nuptk', 'nuptk',
             'mata pelajaran', 'fase / kelas', 'fase/kelas', 'kelas / fase', 'kelas/fase',
             'semester', 'tahun pelajaran', 'tahun ajaran', 'alokasi waktu',
-            'materi pokok', 'topik', 'guru mata pelajaran',
+            'guru mata pelajaran',
             'kelas / fase / semester', 'kelas/fase/semester', 'fase / kelas / semester', 'fase/kelas/semester',
             'kelas', 'fase',
         ];
@@ -1879,7 +1908,7 @@ if (!function_exists('ai_identity_table_html')) {
         }
         $fs = $is_pdf ? '10pt' : '14px';
         $pad = $is_pdf ? '2px 0' : '3px 0';
-        $html = '<table style="width: 100%; max-width: 860px; border-collapse: collapse; border: none; margin: 4px 0 10px; font-size: ' . $fs . '; color: #111;">';
+        $html = '<table class="identitas-table" style="width: 100%; max-width: 860px; border-collapse: collapse; border: none; margin: 4px 0 10px; font-size: ' . $fs . '; color: #111;">';
         foreach ($pairs as $pair) {
             $label = (string)($pair[0] ?? '');
             $value = (string)($pair[1] ?? '');
@@ -3009,7 +3038,7 @@ if (!function_exists('ai_generate_perangkat')) {
             }
         }
         if ($api_key === '') {
-            return [false, 'Belum ada kunci AI yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
+            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
             $model = ai_openai_pick_model($api_key, $model);
@@ -3246,7 +3275,7 @@ if (!function_exists('ai_generate_soal')) {
             }
         }
         if ($api_key === '') {
-            return [false, 'Belum ada kunci AI yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
+            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
             $model = ai_openai_pick_model($api_key, $model);
@@ -3417,7 +3446,7 @@ if (!function_exists('ai_test_connection')) {
     // Tes koneksi ringan per provider milik guru.
     function ai_test_connection(string $provider, string $api_key, string $model, string $email = ''): array {
         if ($api_key === '') {
-            return [false, 'Belum ada kunci AI yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
+            return [false, 'Belum ada kunci yang bisa dipakai. Pilih salah satu: (1) isi email Kemenag saja — pastikan operator sudah memasang kunci server; atau (2) isi API key pribadi (gratis di aistudio.google.com).'];
         }
         if ($provider === 'openai') {
             [$code, $body] = ai_http_get('https://api.openai.com/v1/models', ['Authorization: Bearer ' . $api_key], 30);

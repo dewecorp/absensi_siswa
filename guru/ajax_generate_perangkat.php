@@ -260,7 +260,7 @@ if ($aksi === 'generate') {
             return is_array($c) && trim((string)($c['judul'] ?? '')) !== '';
         }));
         if (count($chapters) === 0) {
-            echo json_encode(['ok' => false, 'msg' => 'AI tidak mengembalikan daftar bab. Coba lagi.']);
+            echo json_encode(['ok' => false, 'msg' => 'Tidak dapat mengembalikan daftar bab. Coba lagi.']);
             exit;
         }
         if (count($chapters) > 16) {
@@ -445,7 +445,7 @@ if ($aksi === 'simpan') {
     $deskripsi = trim((string)($doc['deskripsi'] ?? ''));
     $isi = trim((string)($doc['isi_dokumen'] ?? ''));
     if ($deskripsi === '') {
-        $deskripsi = 'Dokumen ' . $jenis . ' hasil Generate AI.';
+        $deskripsi = 'Dokumen ' . $jenis . ' hasil generate otomatis.';
     }
 
     try {

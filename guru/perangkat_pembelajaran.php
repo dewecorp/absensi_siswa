@@ -1005,7 +1005,7 @@ include '../templates/sidebar.php';
                             <i class="fas fa-plus mr-1"></i> Tambah Perangkat
                         </button>
                         <a href="generate_perangkat.php<?= isset($_GET['session_type']) ? '?session_type=' . urlencode((string)$_GET['session_type']) : '' ?>" class="btn btn-success px-3 shadow-sm font-weight-bold" style="border-radius: 8px;">
-                            <i class="fas fa-magic mr-1"></i> Generate AI
+                            <i class="fas fa-magic mr-1"></i> Buat Otomatis
                         </a>
                     </div>
                     <?php endif; ?>
@@ -1015,7 +1015,7 @@ include '../templates/sidebar.php';
                         <div class="text-center py-5 bg-white rounded shadow-sm border">
                             <i class="fas fa-folder-open fa-3x text-muted mb-3"></i>
                             <h5 class="text-muted font-weight-bold">Belum ada perangkat pembelajaran</h5>
-                            <p class="text-muted small mb-0">Silakan tambahkan perangkat baru atau buat otomatis dengan fitur Generate AI.</p>
+                            <p class="text-muted small mb-0">Silakan tambahkan perangkat baru atau buat otomatis.</p>
                         </div>
                     <?php else: ?>
                         <div class="row" style="row-gap: 16px;">
@@ -1082,7 +1082,7 @@ include '../templates/sidebar.php';
                                                         </span>
                                                     <?php else: ?>
                                                         <span class="badge badge-light border text-success font-weight-bold px-1.5 py-0.5" style="border-radius: 4px; font-size: 10.5px;">
-                                                            <i class="fas fa-robot mr-0.5"></i> AI Generated
+                                                            <i class="fas fa-robot mr-0.5"></i> Otomatis
                                                         </span>
                                                     <?php endif; ?>
                                                 </div>

@@ -589,7 +589,7 @@ include '../templates/sidebar.php';
                                         <input type="text" name="cbt_token" id="inp_cbt_token" class="form-control form-control-sm" value="CBT-<?= rand(1000,9999) ?>">
                                     </div>
                                 </div>
-                                <small class="text-muted d-block">Siswa memerlukan token di atas untuk memulai ujian CBT. Laman bank soal & generator AI dapat diakses setelah tugas ini dibuat.</small>
+                                <small class="text-muted d-block">Siswa memerlukan token di atas untuk memulai ujian CBT. Laman bank soal & pembuat soal otomatis dapat diakses setelah tugas ini dibuat.</small>
                             </div>
                         </div>
                         <div class="col-12 form-group" id="container_lampiran_berkas">

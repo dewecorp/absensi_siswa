@@ -343,7 +343,7 @@ function ai_build_soal_docx(array $items, array $payload): string {
     $kur = ($payload['kurikulum'] ?? '') === 'KMA_1503_KBC' ? 'KMA 1503 + KBC 2025' : 'CP BSKAP 046/2025';
     $judul = trim((string)($payload['jenis_asesmen'] ?? ''));
     if ($judul === '') {
-        $judul = 'Hasil Generate Soal AI (Paket Soal)';
+        $judul = 'Hasil Generate Soal (Paket Soal)';
     }
     $media_files = [];
     $image_rels = [];
@@ -670,7 +670,7 @@ if ($aksi === 'generate') {
     if (!$ok) {
         $errMsg = is_string($data) && $data !== '' ? $data : (string)($res_ai[2] ?? '');
         if ($errMsg === '') {
-            $errMsg = 'Model AI tidak dapat mengembalikan naskah soal. Silakan klik tombol Generate kembali.';
+            $errMsg = 'Model tidak dapat mengembalikan naskah soal. Silakan klik tombol Generate kembali.';
         }
         $dbg = 'provider=' . $cfg['provider']
             . ' model=' . ($cfg['provider'] === 'openai' ? $cfg['openai_model'] : $cfg['gemini_model'])
@@ -940,7 +940,7 @@ if ($aksi === 'simpan') {
         } elseif ($fb !== '') {
             $topik_simpan = mb_substr(preg_replace('/\s+/', ' ', $fb), 0, 255);
         } else {
-            $topik_simpan = 'Hasil Generate AI';
+            $topik_simpan = 'Hasil Generate Otomatis';
         }
     }
     $status = in_array($payload['status'] ?? '', ['Draft', 'Aktif', 'Arsip'], true) ? $payload['status'] : 'Aktif';

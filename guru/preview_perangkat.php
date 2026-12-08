@@ -174,6 +174,20 @@ $page_title = 'Baca: ' . htmlspecialchars($perangkat['judul']);
             background: #f1f5f9;
             font-weight: 700;
         }
+        /* Tabel identitas: label : nilai, tanpa garis */
+        .document-paper table.identitas-table,
+        .document-paper table.identitas-table th,
+        .document-paper table.identitas-table td {
+            border: none !important;
+            background: transparent !important;
+            padding: 3px 0 !important;
+            font-size: 14px;
+        }
+        .document-paper table.identitas-table {
+            width: 100%;
+            max-width: 860px;
+            margin: 4px 0 10px;
+        }
         .pdf-canvas {
             display: block;
             margin: 0 auto 16px;

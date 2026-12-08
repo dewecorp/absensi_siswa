@@ -297,12 +297,12 @@ $('#formGenerateAI').on('submit', function(e) {
         $('#aiHasilWrap').show();
         Swal.fire({ icon: 'success', title: 'Selesai', text: totalButir + ' butir (1 paket) berhasil dibuat.', timer: 1800, showConfirmButton: false });
         } catch (renderErr) {
-            console.error('Error saat merender hasil soal AI:', renderErr);
+            console.error('Error saat merender hasil soal:', renderErr);
             Swal.fire({
                 icon: 'warning',
                 title: 'Data Berhasil Dibuat, Tampilan Terkendala',
                 html: '<div style="text-align:left;line-height:1.6;font-size:13px;">'
-                    + '<p>Soal berhasil diterima dari server AI, namun ada kendala saat menampilkan di layar.</p>'
+                    + '<p>Soal berhasil diterima dari server, namun ada kendala saat menampilkan di layar.</p>'
                     + '<p class="text-muted small">Detail: ' + $('<div>').text(renderErr.message || renderErr).html() + '</p>'
                     + '<p class="small">Silakan coba klik <b>Generate Soal</b> sekali lagi.</p>'
                     + '</div>',
@@ -311,13 +311,13 @@ $('#formGenerateAI').on('submit', function(e) {
         }
     }).fail(function(xhr, status, error) {
         var errTitle = 'Generate Belum Berhasil';
-        var errMsg = 'Terjadi kendala saat memproses permintaan ke server AI.';
+        var errMsg = 'Terjadi kendala saat memproses permintaan ke server.';
         var errSaran = 'Silakan coba beberapa saat lagi atau kurangi jumlah butir soal jika kuota/koneksi padat.';
         var debugInfo = '';
 
         if (status === 'timeout') {
             errTitle = 'Waktu Permintaan Habis';
-            errMsg = 'Server AI membutuhkan waktu lebih dari 3 menit untuk memproses soal ini.';
+            errMsg = 'Server membutuhkan waktu lebih dari 3 menit untuk memproses soal ini.';
             errSaran = 'Coba kurangi jumlah butir soal, atau pilih lebih sedikit karakteristik agar waktu proses lebih cepat.';
         } else if (xhr.responseText) {
             try {
@@ -410,7 +410,7 @@ function aiUnduh(format) {
             var fname = '';
             var m = /filename="([^"]+)"/.exec(disp);
             if (m) { fname = m[1]; }
-            if (!fname) { fname = format === 'xlsx' ? 'soal-ai.xlsx' : (format === 'docx' ? 'soal-ai.docx' : 'soal-ai.pdf'); }
+            if (!fname) { fname = format === 'xlsx' ? 'soal.xlsx' : (format === 'docx' ? 'soal.docx' : 'soal.pdf'); }
             return r.blob().then(function(b) { return { blob: b, fname: fname }; });
         })
         .then(function(o) {
@@ -702,7 +702,7 @@ include '../templates/sidebar.php';
                 <i class="fas fa-magic" style="font-size:22px;color:#6366f1;"></i>
             </div>
         </div>
-        <div style="font-size:17px;font-weight:700;color:#1e293b;margin-bottom:6px;" id="aiOverlayTitle">Memproses dengan AI</div>
+        <div style="font-size:17px;font-weight:700;color:#1e293b;margin-bottom:6px;" id="aiOverlayTitle">Sedang memproses</div>
         <div style="font-size:13px;color:#64748b;min-height:36px;line-height:1.5;" id="aiOverlayMsg">Menyusun kisi-kisi soal...</div>
         <div class="ai-dots-wrap" style="margin-top:18px;">
             <span class="ai-dot"></span><span class="ai-dot"></span><span class="ai-dot"></span>

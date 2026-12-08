@@ -683,7 +683,7 @@ switch ($user_level) {
                 'active' => $current_page === 'pengaturan_endpoint.php'
             ],
             [
-                'title' => 'Kurikulum AI',
+                'title' => 'Referensi Kurikulum',
                 'icon' => 'fas fa-book-open',
                 'url' => '../admin/pengaturan_kurikulum.php',
                 'active' => $current_page === 'pengaturan_kurikulum.php'

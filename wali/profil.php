@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/ai_helper.php';
@@ -117,12 +117,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_konektor_ai']))
             $stmt = $pdo->prepare("UPDATE tb_guru SET ai_provider=?, ai_openai_email=?, ai_openai_key=?, ai_openai_model=NULL WHERE id_guru=?");
             $stmt->execute(['openai', ($oemail !== '' ? $oemail : null), ($okey !== '' ? $okey : null), $teacher['id_guru']]);
         }
-        $message = ['type' => 'success', 'text' => 'Konektor AI berhasil disimpan.'];
+        $message = ['type' => 'success', 'text' => 'Konektor berhasil disimpan.'];
         $stmt = $pdo->prepare("SELECT * FROM tb_guru WHERE id_guru = ?");
         $stmt->execute([$teacher['id_guru']]);
         $teacher = $stmt->fetch(PDO::FETCH_ASSOC);
     } catch (Exception $e) {
-        $message = ['type' => 'danger', 'text' => 'Gagal menyimpan konektor AI: ' . $e->getMessage()];
+        $message = ['type' => 'danger', 'text' => 'Gagal menyimpan konektor: ' . $e->getMessage()];
     }
 }
 
@@ -294,17 +294,17 @@ include '../templates/user_header.php';
                     <?php $ai_cfg = ai_guru_config($pdo, (int)$teacher['id_guru']); ?>
                     <div class="card shadow-sm">
                         <div class="card-header">
-                            <h4><i class="fas fa-robot mr-2"></i>Konektor AI (Akun Saya)</h4>
+                            <h4><i class="fas fa-robot mr-2"></i>Konektor (Akun Saya)</h4>
                             <div class="card-header-action">
                                 <span class="badge badge-info"><?= htmlspecialchars($ai_cfg['provider'] === 'openai' ? 'ChatGPT' : 'Gemini') ?></span>
                             </div>
                         </div>
                         <div class="card-body">
-                            <p class="text-muted small">Setiap guru/wali cukup <strong>memilih salah satu penyedia AI</strong> (tidak wajib mengisi keduanya).</p>
+                            <p class="text-muted small">Setiap guru/wali cukup <strong>memilih salah satu penyedia</strong> (tidak wajib mengisi keduanya).</p>
                             <form method="POST" action="">
                                 <div class="row">
                                     <div class="col-md-12 mb-3">
-                                        <label class="font-weight-bold d-block">Pilih Penyedia AI yang Ingin Digunakan:</label>
+                                        <label class="font-weight-bold d-block">Pilih Penyedia yang Ingin Digunakan:</label>
                                         <div class="custom-control custom-radio custom-control-inline mr-4">
                                             <input type="radio" id="prov_gemini" name="ai_provider" value="gemini" class="custom-control-input" <?= $ai_cfg['provider'] === 'gemini' ? 'checked' : '' ?>>
                                             <label class="custom-control-label font-weight-bold text-success" for="prov_gemini">
@@ -335,7 +335,7 @@ include '../templates/user_header.php';
                                         <div class="col-md-12 form-group">
                                             <label class="small font-weight-bold mb-1">Gemini API Key: <span class="text-danger">*</span></label>
                                             <input type="password" name="ai_gemini_key" class="form-control" value="<?= htmlspecialchars($ai_cfg['gemini_key_pribadi'] ?? '') ?>" placeholder="AIzaSy..." autocomplete="new-password">
-                                            <small class="text-muted d-block mt-1">Belum punya API key? Buat gratis di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><i class="fas fa-external-link-alt fa-xs mr-1"></i>Google AI Studio &raquo;</a></small>
+                                            <small class="text-muted d-block mt-1">Belum punya API key? Buat gratis di <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener"><i class="fas fa-external-link-alt fa-xs mr-1"></i>Buat API Key &raquo;</a></small>
                                         </div>
                                     </div>
                                 </div>
@@ -489,18 +489,18 @@ include '../templates/user_header.php';
                         </div>
                     </div>
 
-                    <!-- Konektor AI Collapsible Card -->
+                    <!-- Konektor Collapsible Card -->
                     <div class="profile-section-card">
                         <div class="profile-section-header" style="cursor:pointer;" onclick="$('#collapseAiMobile').slideToggle(200);">
                             <span class="profile-section-title">
-                                <i class="fas fa-robot text-info"></i> Konektor AI Madrasah
+                                <i class="fas fa-robot text-info"></i> Konektor
                             </span>
                             <span class="badge badge-info"><?= htmlspecialchars($ai_cfg['provider'] === 'openai' ? 'ChatGPT' : 'Gemini') ?> <i class="fas fa-chevron-down ml-1"></i></span>
                         </div>
                         <div id="collapseAiMobile" style="display:none; padding:16px;">
                             <form method="POST" action="">
                                 <div class="form-group mb-2">
-                                    <label class="small font-weight-bold">Penyedia AI:</label>
+                                    <label class="small font-weight-bold">penyedia:</label>
                                     <div class="d-flex" style="gap:10px;">
                                         <div class="custom-control custom-radio">
                                             <input type="radio" id="prov_gemini_m" name="ai_provider" value="gemini" class="custom-control-input" <?= $ai_cfg['provider'] === 'gemini' ? 'checked' : '' ?> onchange="$('input[name=ai_provider][value=gemini]').prop('checked', true).trigger('change');">
@@ -720,3 +720,4 @@ $(document).ready(function() {
 
 include '../templates/user_footer.php';
 ?>
+

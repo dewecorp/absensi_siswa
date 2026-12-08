@@ -466,7 +466,7 @@ include '../templates/sidebar.php';
                 <i class="fas fa-magic" style="font-size:22px;color:#6366f1;"></i>
             </div>
         </div>
-        <div style="font-size:17px;font-weight:700;color:#1e293b;margin-bottom:6px;">Memproses dengan AI</div>
+        <div style="font-size:17px;font-weight:700;color:#1e293b;margin-bottom:6px;">Sedang memproses</div>
         <div style="font-size:13px;color:#64748b;min-height:36px;line-height:1.5;" id="aiOverlayMsg">Menyusun perangkat pembelajaran...</div>
         <div class="ai-dots-wrap" style="margin-top:18px;">
             <span class="ai-dot"></span><span class="ai-dot"></span><span class="ai-dot"></span>

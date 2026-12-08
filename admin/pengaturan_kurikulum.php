@@ -7,7 +7,7 @@ if (!isAuthorized(['admin'])) {
     redirect('../login.php');
 }
 
-$page_title = 'Pengaturan Kurikulum AI';
+$page_title = 'Pengaturan Referensi Kurikulum';
 $message = null;
 kurikulum_ref_ensure_schema($pdo);
 
@@ -479,10 +479,10 @@ require_once '../templates/sidebar.php';
 <div class="main-content">
   <section class="section">
     <div class="section-header">
-      <h1><i class="fas fa-book-open mr-2"></i>Pengaturan Kurikulum AI</h1>
+      <h1><i class="fas fa-book-open mr-2"></i>Pengaturan Referensi Kurikulum</h1>
       <div class="section-header-breadcrumb">
         <div class="breadcrumb-item"><a href="dashboard.php">Dashboard</a></div>
-        <div class="breadcrumb-item active">Kurikulum AI</div>
+        <div class="breadcrumb-item active">Referensi Kurikulum</div>
       </div>
     </div>
 

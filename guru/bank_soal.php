@@ -787,7 +787,7 @@ include '../templates/sidebar.php';
                         <div class="text-center py-5 bg-white rounded shadow-sm border">
                             <i class="fas fa-folder-open fa-3x text-muted mb-3"></i>
                             <h5 class="text-muted font-weight-bold">Belum Ada Paket Soal</h5>
-                            <p class="text-muted small mb-0">Silakan buat paket soal baru, generate dengan AI, atau sesuaikan filter di atas.</p>
+                            <p class="text-muted small mb-0">Silakan buat paket soal baru, buat otomatis, atau sesuaikan filter di atas.</p>
                         </div>
                     <?php else: ?>
                         <div class="row" id="container-kartu-soal" style="row-gap: 16px;">
@@ -824,7 +824,7 @@ include '../templates/sidebar.php';
                                                         <div class="d-flex flex-wrap align-items-center small text-muted mt-1" style="gap: 6px;">
                                                             <?php if ($is_gen): ?>
                                                                 <span class="badge badge-success px-2 py-0.5 font-weight-bold" style="border-radius: 4px; font-size: 10px;">
-                                                                    <i class="fas fa-magic mr-1"></i>GENERATOR AI
+                                                                    <i class="fas fa-magic mr-1"></i>BUAT SOAL OTOMATIS
                                                                 </span>
                                                             <?php elseif ($is_upl): ?>
                                                                 <span class="badge badge-warning text-white px-2 py-0.5 font-weight-bold" style="border-radius: 4px; font-size: 10px;">
