@@ -309,8 +309,8 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $lines[] = '   - Dokumen Regulasi Utama: KEPUTUSAN KEPALA BADAN STANDAR, KURIKULUM, DAN ASESMEN PENDIDIKAN (BSKAP) KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH REPUBLIK INDONESIA NOMOR 046/H/KR/2025 TENTANG CAPAIAN PEMBELAJARAN PADA PAUD, JENJANG PENDIDIKAN DASAR, DAN JENJANG PENDIDIKAN MENENGAH (Ditetapkan 16 Juli 2025).';
         $lines[] = '   - Regulasi Payung: Permendikdasmen Nomor 10 Tahun 2025 (Standar Kompetensi Lulusan - 8 Dimensi Profil Lulusan), Permendikdasmen Nomor 12 Tahun 2025 (Standar Isi), dan Permendikdasmen Nomor 13 Tahun 2025 (Pedoman Kurikulum).';
         if ($is_kma) {
-            $lines[] = '   - Khusus Madrasah: KMA Nomor 1503 Tahun 2025 tentang Kurikulum Berbasis Cinta (KBC) untuk Madrasah (diselaraskan dengan Kepka BSKAP 046/H/KR/2025).';
-            $lines[] = '   - Panduan implementasi: Panduan Kurikulum Berbasis Cinta (KBC) Kemenag (rujukan terbaru yang ditetapkan madrasah).';
+            $lines[] = '   - Khusus Madrasah: KMA Nomor 1503 Tahun 2025 (Pedoman Implementasi Kurikulum Madrasah) tentang KBC + Pembelajaran Mendalam, diselaraskan dengan Kepka BSKAP 046/H/KR/2025.';
+            $lines[] = '   - Panduan KBC: SK Dirjen Pendis Nomor 6077 Tahun 2025 tentang Panduan Kurikulum Berbasis Cinta di Madrasah (rujukan implementasi terbaru).';
         }
         $lines[] = '2. LARANGAN KERAS MENGGUNAKAN MATERI & CP LAMA:';
         $lines[] = '   - Kepka BSKAP Nomor 046/H/KR/2025 secara tegas MENCABUT DAN MENYATAKAN TIDAK BERLAKU:';
@@ -323,12 +323,13 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $lines[] = '   - Target Pembelajaran Saat Ini: ' . $fase . '.';
         $lines[] = '   - Terapkan 8 Dimensi Profil Lulusan (DPL): Keimanan dan Ketakwaan terhadap Tuhan YME, Kewarganegaraan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.';
         if ($is_kma) {
-            $lines[] = '   - Terapkan Panca Cinta KBC (wajib, pilih yang relevan dengan materi):';
-            $lines[] = '     1) Cinta Allah dan Rasul-Nya: keimanan/ketakwaan, Asmaul Husna, ibadah (salat/doa/zikir/Al-Qur\'an), syukur, sirah & keteladanan Rasulullah saw., akhlak mulia.';
-            $lines[] = '     2) Cinta Ilmu: niat menuntut ilmu, tekun/tawakal/syukur, literasi, pembelajar sepanjang hayat, adab kepada guru, pemanfaatan teknologi, penalaran kritis, ilmu menuntun keseimbangan hidup.';
-            $lines[] = '     3) Cinta Lingkungan: Islam rahmatan lil \'alamin, adab pada alam, larangan merusak (fasad), menjaga kebersihan/thaharah, hemat energi/anti israf, kepedulian makhluk hidup.';
-            $lines[] = '     4) Cinta Diri dan Sesama: akhlak terpuji (tawakal, ikhtiar, syukur, sabar, qanaah, kreatif), jaga kesehatan/kebersihan/keselamatan diri, ukhuwah Islamiyah/insaniyah, ta\'awun/tafahum/tasamuh/tawadhu/husnuzan, hindari ghibah/fitnah/namimah/ananiah.';
-            $lines[] = '     5) Cinta Tanah Air: ukhuwah wathaniyah, hubbul wathan minal iman, hormat perbedaan suku/budaya/agama, musyawarah/syura, moderat/tawasuth, kontribusi untuk kemajuan bangsa.';
+            $lines[] = '   - Kerangka KBC (KMA 1503/2025 & SK Dirjen Pendis 6077/2025) 5-5-5:';
+            $lines[] = '     * 5 Tujuan: insan humanis, nasionalis, naturalis, toleran, dan penuh cinta (menuju Madrasah Penuh Cinta).';
+            $lines[] = '     * 5 Panca Cinta (pilih relevan, integrasikan alami): 1) Cinta Allah dan Rasul-Nya (keimanan/ketakwaan, Asmaul Husna, ibadah salat/doa/zikir/Al-Qur\'an, syukur, sirah & keteladanan Rasulullah saw.); 2) Cinta Ilmu (niat, tekun/tawakal/syukur, literasi, pembelajar sepanjang hayat, adab kepada guru, teknologi, penalaran kritis); 3) Cinta Lingkungan (rahmatan lil \'alamin, adab pada alam, larangan merusak/fasad, thaharah, hemat energi/anti israf); 4) Cinta Diri dan Sesama (self-compassion, jaga kesehatan/kebersihan/keselamatan diri, SES/kesehatan mental, ukhuwah Islamiyah/insaniyah/wathaniyah, ta\'awun/tafahum/tasamuh/tawadhu/husnuzan, hindari ghibah/fitnah/namimah); 5) Cinta Tanah Air (hubbul wathan minal iman, hormat perbedaan, musyawarah/syura, moderat/tawasuth, kontribusi untuk bangsa).';
+            $lines[] = '     * 5 Lingkungan Belajar: aman, nyaman, ramah, menyenangkan, dan sejahtera.';
+            $lines[] = '   - Prinsip KBC: pendidikan berbasis nilai, pengembangan karakter, keteladanan, pendekatan holistik, keterlibatan komunitas.';
+            $lines[] = '   - Metode KBC: pembelajaran berbasis pengalaman, Pembelajaran Mendalam (mindful/berkesadaran, meaningful/bermakna, joyful/menggembirakan), pembelajaran kreatif-inovatif, reflektif, kolaboratif.';
+            $lines[] = '   - Pembelajaran Mendalam (KMA 1503/2025): olah pikir, olah hati, olah rasa, olah raga; pengalaman belajar memahami-mengaplikasi-merefleksi; 8 dimensi profil lulusan.';
             $lines[] = '   - Integrasi KBC harus alami pada tujuan, kegiatan, asesmen, dan nilai karakter; jangan sekadar menempel label.';
         }
         $lines[] = '4. ELEMEN & MATERI ESENSIAL RESMI BSKAP 046/H/KR/2025:';
