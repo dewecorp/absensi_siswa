@@ -10,7 +10,6 @@ if (!isAuthorized(['admin'])) {
 $page_title = 'Pengaturan Kurikulum AI';
 $message = null;
 kurikulum_ref_ensure_schema($pdo);
-$pdf_engine = kurikulum_ref_pdf_engine_info();
 
 // Hosting sering membatasi post_max_size/upload_max_filesize. Tanpa ini,
 // request yang terlalu besar masuk sebagai POST kosong dan halaman tampak "blank".
@@ -369,7 +368,7 @@ document.addEventListener('submit', function(e){
   var f = e.target;
   if (!f.querySelector || !f.querySelector('#fileKurikulum')) return;
   if (!fileKur || !fileKur.files || !fileKur.files[0]) return;
-  Swal.fire({title:'Mengunggah file...', text:'File disimpan dulu; ekstraksi teks berjalan setelah upload.', allowOutsideClick:false, allowEscapeKey:false, didOpen:function(){ Swal.showLoading(); }});
+  Swal.fire({title:'Mengunggah file...', allowOutsideClick:false, allowEscapeKey:false, didOpen:function(){ Swal.showLoading(); }});
 });
 function ekstrakKurikulum(id) {
   return fetch('ajax_ekstrak_kurikulum.php', {
@@ -542,15 +541,6 @@ require_once '../templates/sidebar.php';
                 <div class="form-group">
                   <label>File Dokumen (PDF/DOCX/TXT/MD, maks 15MB)</label>
                   <input type="file" name="dokumen" id="fileKurikulum" class="form-control" accept=".pdf,.docx,.txt,.md">
-                  <small class="form-text text-muted">File disimpan dulu, lalu teks diekstrak terpisah dengan indikator proses. Untuk PDF besar, jangan tutup halaman sampai ekstraksi selesai.</small>
-                  <div class="small mt-1">
-                    Mesin ekstraksi PDF:
-                    <?php if (!empty($pdf_engine['shell'])): ?><span class="badge badge-success mr-1">pdftotext</span><?php endif; ?>
-                    <?php if (!empty($pdf_engine['library'])): ?><span class="badge badge-success mr-1">library PDF<?= !empty($pdf_engine['bundled']) ? ' (bawaan)' : '' ?></span><?php endif; ?>
-                    <?php if (!empty($pdf_engine['builtin'])): ?><span class="badge badge-secondary mr-1">fallback</span><?php endif; ?>
-                    <?php if (empty($pdf_engine['shell']) && empty($pdf_engine['library'])): ?><span class="badge badge-danger mr-1">tidak ada</span><?php endif; ?>
-                    <span class="text-muted">Ekstensi PHP <code>pdf</code>/PDFlib bukan pembaca teks PDF; tidak dipakai.</span>
-                  </div>
                 </div>
               </div>
               <div class="col-md-12">
