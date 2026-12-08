@@ -263,6 +263,7 @@ if ($aksi === 'generate') {
 
     if ($use_chunked) {
         @set_time_limit(0);
+        $t_branch = microtime(true);
         $scope_label = ai_chapter_scope_label($in_base);
 
         // Tahap 1: daftar bab. Bila guru mengetik daftar bab EKSPLISIT pada kolom
@@ -388,10 +389,13 @@ if ($aksi === 'generate') {
         }
         if ($still && count($still) <= 4) {
             foreach ($still as $idx) {
-                sleep(2);
-                [$ok3, $d3] = $call_ai($chapter_prompts[$idx] . $reinforce);
-                if ($ok3 && is_array($d3) && trim((string)($d3['isi_dokumen'] ?? '')) !== '') {
-                    $chapter_results[$idx] = [$ok3, $d3];
+                for ($try3 = 1; $try3 <= 2; $try3++) {
+                    sleep($try3 === 1 ? 2 : 4);
+                    [$ok3, $d3] = $call_ai($chapter_prompts[$idx] . $reinforce);
+                    if ($ok3 && is_array($d3) && trim((string)($d3['isi_dokumen'] ?? '')) !== '') {
+                        $chapter_results[$idx] = [$ok3, $d3];
+                        break;
+                    }
                 }
             }
         }
@@ -414,11 +418,42 @@ if ($aksi === 'generate') {
             }
         }
 
-        // Bila SEMUA bab gagal, tampilkan alasan sebenarnya agar guru tahu penyebabnya
-        // (kuota habis / kunci salah / jaringan) dan tidak melihat dokumen kosong.
-        if (count($fail_msgs) === count($chapters)) {
-            echo json_encode(['ok' => false, 'msg' => 'Semua bab gagal dibuat. ' . mb_substr(implode(' | ', $fail_msgs), 0, 400)]);
-            exit;
+        // Bila masih ada bab gagal, jangan hampir gagal: hosting tertentu memblokir
+        // banyak koneksi paralel. Coba SATU panggilan biasa (pola lama yang terbukti
+        // sukses untuk 4 bab) selama waktu masih memungkinkan.
+        if ($fail_msgs && (microtime(true) - $t_branch) < 200) {
+            $in_one = $in_base;
+            $in_one['topik'] = implode(', ', array_map(function ($c) {
+                return 'Bab ' . (int)$c['no'] . ' - ' . trim((string)$c['judul']);
+            }, $chapters));
+            [$ok_f, $data_f] = $call_ai(ai_build_perangkat_prompt($in_one));
+            if (!$ok_f && is_string($data_f)) {
+                // Ulangi sekali dengan peringatan rinci (materi minimum tetap terbaca).
+                [$ok_f, $data_f] = $call_ai(ai_build_perangkat_prompt($in_one) . $reinforce);
+            }
+            if ($ok_f && is_array($data_f) && trim((string)($data_f['isi_dokumen'] ?? '')) !== '') {
+                foreach (['judul', 'cp', 'tp', 'materi', 'tujuan_pembelajaran', 'indikator', 'deskripsi', 'isi_dokumen'] as $f) {
+                    if (isset($data_f[$f]) && is_string($data_f[$f])) {
+                        $data_f[$f] = $fix_identity($data_f[$f]);
+                    }
+                }
+                $data_f['isi_dokumen'] = $fix_identity(ai_rewrite_signature_block((string)$data_f['isi_dokumen'], $identitas_resmi));
+                echo json_encode([
+                    'ok' => true,
+                    'provider' => $cfg['provider'],
+                    'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
+                    'jenis_perangkat' => $jenis,
+                    'dokumen' => $data_f,
+                    'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
+                        . ' Catatan sistem: dokumen dibuat dalam satu proses agar seluruh bab lengkap.',
+                ]);
+                exit;
+            }
+            if (count($fail_msgs) === count($chapters)) {
+                $fail_msgs[] = is_string($data_f) ? $data_f : '';
+                echo json_encode(['ok' => false, 'msg' => 'Semua bab gagal dibuat. ' . mb_substr(implode(' | ', array_filter($fail_msgs)), 0, 400)]);
+                exit;
+            }
         }
 
         $signature = ai_signature_canonical_text($identitas_resmi);

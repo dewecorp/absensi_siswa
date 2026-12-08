@@ -4022,61 +4022,82 @@ if (!function_exists('ai_generate_perangkat')) {
             }
             return [false, $last_err];
         }
-        // Default: Gemini â€” model terkini dulu (2.5-flash sudah pensiun untuk akun baru).
+        // Default: Gemini â€” model & rollback ditentukan API, tanpa daftar versi tetap.
         $candidates = ai_gemini_model_candidates($api_key, $model);
         $last_err = 'Tidak ada model Gemini yang bisa dipakai.';
         $hit_429 = false;
         foreach ($candidates as $try) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($try) . ':generateContent?key=' . urlencode($api_key);
-            $payload = [
-                'contents' => [['parts' => [['text' => $prompt]]]],
-                'generationConfig' => [
+            // Percobaan 1: konfigurasi lengkap. Percobaan 2: konfigurasi minimal
+            // (sebagian model baru menolak responseMimeType/topK -> HTTP 400).
+            $configs = [
+                [
                     'temperature' => 0.2,
                     'topP' => 0.9,
                     'topK' => 40,
                     'maxOutputTokens' => 16384,
-                    'responseMimeType' => 'application/json'
+                    'responseMimeType' => 'application/json',
+                ],
+                [
+                    'temperature' => 0.3,
+                    'maxOutputTokens' => 16384,
                 ],
             ];
-            [$code, $body, $cerr] = ai_http_post_json($url, $payload);
-            if ($code === 0) {
-                sleep(2);
-                [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 150);
-            }
-            if (in_array($code, [500, 502, 503], true)) {
-                sleep(3);
-                [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 150);
-            }
-            if ($code === 429) {
-                $hit_429 = true;
-                $last_err = 'Kuota';
-                sleep(2);
-                continue;
-            }
-            if ($code >= 200 && $code < 300) {
-                $j = json_decode($body, true);
-                $text = $j['candidates'][0]['content']['parts'][0]['text'] ?? '';
-                if ($text === '') {
-                    return [false, 'Respons Gemini kosong (model: ' . $try . ').'];
+            foreach ($configs as $gc) {
+                $payload = [
+                    'contents' => [['parts' => [['text' => $prompt]]]],
+                    'generationConfig' => $gc,
+                ];
+                [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 120);
+                if ($code === 0) {
+                    sleep(1);
+                    [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 150);
                 }
-                return ai_parse_perangkat_json($text);
-            }
-            if ($code === 0) {
-                $why = $cerr !== '' ? $cerr : 'timeout/DNS/firewall server';
-                $last_err = 'Koneksi ke Gemini gagal (' . $why . '). Coba lagi beberapa saat.';
-                break;
-            }
-            if (in_array($code, [500, 502, 503], true)) {
-                $last_err = 'Server Gemini sibuk (' . $code . ', model: ' . $try . '). Sudah dicoba model lain, silakan coba lagi beberapa saat.';
-                continue;
-            }
-            if ($code === 400 && stripos($body, 'not supported') !== false) {
-                sleep(1);
-                continue;
-            }
-            $last_err = 'Gemini HTTP ' . $code . ' (model: ' . $try . '): ' . mb_substr($body, 0, 200);
-            if ($code !== 404) {
-                break;
+                if (in_array($code, [500, 502, 503], true)) {
+                    sleep(2);
+                    [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 150);
+                }
+                if ($code === 0) {
+                    $why = $cerr !== '' ? $cerr : 'timeout/DNS/firewall server';
+                    $last_err = 'Koneksi ke Gemini gagal (' . $why . '). Coba lagi beberapa saat.';
+                    break 2;
+                }
+                if ($code === 429) {
+                    $hit_429 = true;
+                    $last_err = 'Kuota';
+                    continue 2;
+                }
+                if ($code >= 200 && $code < 300) {
+                    $j = json_decode($body, true);
+                    $text = '';
+                    $parts = $j['candidates'][0]['content']['parts'] ?? [];
+                    if (is_array($parts)) {
+                        foreach ($parts as $part) {
+                            $text .= (string)($part['text'] ?? '');
+                        }
+                    }
+                    if ($text !== '') {
+                        [$ok_p, $data_p] = ai_parse_perangkat_json($text);
+                        if ($ok_p) {
+                            ai_remember_model('gemini', $try);
+                            return [true, $data_p];
+                        }
+                        $last_err = is_string($data_p) ? $data_p : 'Format JSON tidak valid.';
+                    } else {
+                        $last_err = 'Respons Gemini kosong (model: ' . $try . ').';
+                    }
+                    continue; // coba konfigurasi minimal / model berikutnya
+                }
+                $last_err = 'Gemini HTTP ' . $code . ' (model: ' . $try . '): ' . mb_substr($body, 0, 200);
+                // 404 = model pensiun, 400 = konfigurasi/model tidak didukung.
+                // Selain itu (403/401/5xx) tidak akan tertolong model lain.
+                if (!in_array($code, [400, 404, 500, 502, 503], true)) {
+                    break 2;
+                }
+                if (in_array($code, [500, 502, 503], true)) {
+                    continue 2;
+                }
+                break; // 400/404: coba model berikutnya
             }
         }
         if ($hit_429 && ($last_err === 'Kuota' || stripos($last_err, 'Tidak ada model') !== false)) {
@@ -4086,15 +4107,44 @@ if (!function_exists('ai_generate_perangkat')) {
     }
 }
 
+if (!function_exists('ai_remember_model')) {
+    // Simpan model yang terbukti berhasil di sesi, supaya permintaan berikutnya
+    // langsung memakai model itu (tanpa mengulang percobaan model yang pensiun).
+    function ai_remember_model(string $provider, string $model): void
+    {
+        if ($model === '' || session_status() !== PHP_SESSION_ACTIVE) {
+            return;
+        }
+        if (!isset($_SESSION['ai_model_ok']) || !is_array($_SESSION['ai_model_ok'])) {
+            $_SESSION['ai_model_ok'] = [];
+        }
+        $_SESSION['ai_model_ok'][$provider] = $model;
+    }
+}
+
+if (!function_exists('ai_recall_model')) {
+    function ai_recall_model(string $provider): string
+    {
+        if (session_status() !== PHP_SESSION_ACTIVE) {
+            return '';
+        }
+        return trim((string)($_SESSION['ai_model_ok'][$provider] ?? ''));
+    }
+}
+
 if (!function_exists('ai_gemini_model_candidates')) {
-    // Daftar model kandidat diambil LANGSUNG dari API Gemini (bukan daftar tetap),
-    // supaya model baru otomatis terpakai dan model yang pensiun otomatis terlewati.
-    // Urutan mengikuti API; model yang dipilih pengguna ditaruh paling depan.
+    // Daftar model kandidat diambil dari API Gemini (bukan daftar versi tetap),
+    // jadi model baru otomatis terpakai dan model pensiun otomatis terlewati.
+    // Urutan: model yang terakhir berhasil (sesi) -> pilihan guru -> daftar API.
     function ai_gemini_model_candidates(string $api_key, string $model): array
     {
         $c = [];
+        $recalled = ai_recall_model('gemini');
+        if ($recalled !== '') {
+            $c[] = $recalled;
+        }
         $want = ai_normalize_gemini_model($model);
-        if ($want !== '') {
+        if ($want !== '' && !in_array($want, $c, true)) {
             $c[] = $want;
         }
         // Model non-teks (gambar/audio/embedding/riset) tidak bisa menjawab JSON teks.
@@ -4111,6 +4161,11 @@ if (!function_exists('ai_gemini_model_candidates')) {
             if (!$skip && $m !== '' && !in_array($m, $c, true)) {
                 $c[] = $m;
             }
+        }
+        // Darurat: bila pendaftaran model gagal (jaringan/filter hosting), pakai alias
+        // dinamis milik Google yang selalu menunjuk model Flash terbaru.
+        if (!$c) {
+            $c[] = 'gemini-flash-latest';
         }
         return $c;
     }
@@ -4457,63 +4512,73 @@ if (!function_exists('ai_generate_soal')) {
         $hit_429 = false;
         foreach ($candidates as $try) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($try) . ':generateContent?key=' . urlencode($api_key);
-            $payload = [
-                'contents' => [['parts' => [['text' => $prompt]]]],
-                'generationConfig' => [
+            $configs = [
+                [
                     'temperature' => 0.2,
                     'topP' => 0.9,
                     'topK' => 40,
                     'responseMimeType' => 'application/json',
                     'maxOutputTokens' => 65536,
                 ],
+                [
+                    'temperature' => 0.4,
+                    'maxOutputTokens' => 32768,
+                ],
             ];
-            [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 180);
-            // HTTP 0 = koneksi putus (timeout/DNS/firewall): retry sekali sebelum beralih
-            if ($code === 0) {
-                sleep(1);
-                [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 240);
-            }
-            // Overload server (500/502/503): retry sekali
-            if (in_array($code, [500, 502, 503], true)) {
-                sleep(1);
-                [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 240);
-            }
-            // Jika limit rate / kuota (429): jangan berhenti, otomatis lompat ke model fallback berikutnya
-            if ($code === 429) {
-                $hit_429 = true;
-                $last_err = 'Batas laju pemanggilan API (429) tercapai pada model ' . $try . '. Beralih ke model lain...';
-                continue;
-            }
-            // Jika model tidak ditemukan (404) atau tidak didukung (400): langsung coba model lain di list
-            if ($code === 404 || ($code === 400 && (stripos($body, 'not supported') !== false || stripos($body, 'not found') !== false))) {
-                continue;
-            }
-            if ($code >= 200 && $code < 300) {
-                $j = json_decode($body, true);
-                $text = $j['candidates'][0]['content']['parts'][0]['text'] ?? '';
-                if ($text === '') {
-                    // Coba model berikutnya bila respons teks kosong
-                    continue;
+            foreach ($configs as $gc) {
+                $payload = [
+                    'contents' => [['parts' => [['text' => $prompt]]]],
+                    'generationConfig' => $gc,
+                ];
+                [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 180);
+                if ($code === 0) {
+                    sleep(1);
+                    [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 240);
                 }
-                $parsed = ai_parse_soal_json($text);
-                // Jika parsing JSON valid, return langsung
-                if ($parsed[0]) {
-                    return $parsed;
+                if (in_array($code, [500, 502, 503], true)) {
+                    sleep(2);
+                    [$code, $body, $cerr] = ai_http_post_json($url, $payload, [], 240);
                 }
-                // Jika JSON dari model ini terpotong parah, coba model berikutnya
-                $last_err = $parsed[1] ?? 'Format JSON tidak valid.';
-                continue;
+                if ($code === 0) {
+                    $why = $cerr !== '' ? $cerr : 'timeout/DNS/firewall server';
+                    $last_err = 'Koneksi ke Gemini gagal (' . $why . '). Coba lagi beberapa saat.';
+                    break 2;
+                }
+                if ($code === 429) {
+                    $hit_429 = true;
+                    $last_err = 'Batas laju pemanggilan API (429) tercapai pada model ' . $try . '. Beralih ke model lain...';
+                    continue 2;
+                }
+                if ($code >= 200 && $code < 300) {
+                    $j = json_decode($body, true);
+                    $text = '';
+                    $parts = $j['candidates'][0]['content']['parts'] ?? [];
+                    if (is_array($parts)) {
+                        foreach ($parts as $part) {
+                            $text .= (string)($part['text'] ?? '');
+                        }
+                    }
+                    if ($text !== '') {
+                        $parsed = ai_parse_soal_json($text);
+                        if (!empty($parsed[0])) {
+                            ai_remember_model('gemini', $try);
+                            return $parsed;
+                        }
+                        $last_err = $parsed[1] ?? 'Format JSON tidak valid.';
+                    } else {
+                        $last_err = 'Respons Gemini kosong (model: ' . $try . ').';
+                    }
+                    continue; // coba konfigurasi minimal / model berikutnya
+                }
+                $last_err = 'Gemini HTTP ' . $code . ' (model: ' . $try . '): ' . mb_substr($body, 0, 200);
+                if (!in_array($code, [400, 404, 500, 502, 503], true)) {
+                    break 2;
+                }
+                if (in_array($code, [500, 502, 503], true)) {
+                    continue 2;
+                }
+                break; // 400/404: coba model berikutnya
             }
-            if ($code === 0) {
-                $why = $cerr !== '' ? $cerr : 'timeout/DNS/firewall server';
-                $last_err = 'Koneksi ke Gemini gagal (' . $why . '). Coba lagi beberapa saat.';
-                continue;
-            }
-            if (in_array($code, [500, 502, 503], true)) {
-                $last_err = 'Server Gemini sibuk (' . $code . ', model: ' . $try . '). Sedang dicoba model lain...';
-                continue;
-            }
-            $last_err = 'Gemini HTTP ' . $code . ' (model: ' . $try . '): ' . mb_substr($body, 0, 200);
         }
         if ($hit_429 && ($last_err === 'Kuota' || stripos($last_err, 'Tidak ada model') !== false)) {
             return [false, 'Kuota gratis Gemini habis sementara (429). Tunggu sekitar 1 menit, lalu coba lagi dengan jumlah soal lebih sedikit (misal 5 butir dulu). Model hemat kuota (Flash) sudah dicoba otomatis. Cek kuota di https://aistudio.google.com/apikey bila sering terjadi.'];
