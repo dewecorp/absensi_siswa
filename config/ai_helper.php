@@ -278,7 +278,7 @@ if (!function_exists('ai_zip_stored')) {
 if (!function_exists('ai_curriculum_knowledge')) {
     // Pengetahuan resmi terpusat Capaian Pembelajaran (CP) BSKAP No. 046/H/KR/2025
     // dan KMA No. 1503 Tahun 2025 (KBC Madrasah).
-    function ai_curriculum_knowledge(array $in): array {
+    function ai_curriculum_knowledge(array $in, $pdo = null): array {
         $kurikulum_raw = $in['kurikulum'] ?? '';
         $is_kma = strtoupper((string)$kurikulum_raw) === 'KMA' || $kurikulum_raw === 'KMA_1503_KBC';
         $mapel = trim((string)($in['mapel'] ?? ''));
@@ -305,6 +305,35 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $lines = [];
         $lines[] = '=======================================================';
         $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — BSKAP 046/2025:';
+
+        // Referensi kurikulum yang diupload admin (prioritas tertinggi).
+        $ref_block = ['lines' => [], 'sources' => [], 'has_upload' => false];
+        if (!($pdo instanceof PDO) && isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
+            $pdo = $GLOBALS['pdo'];
+        }
+        if ($pdo instanceof PDO) {
+            $helper = dirname(__DIR__) . '/config/kurikulum_helper.php';
+            if (!function_exists('kurikulum_ref_prompt_block') && is_file($helper)) {
+                require_once $helper;
+            }
+            if (function_exists('kurikulum_ref_prompt_block')) {
+                $ref_block = kurikulum_ref_prompt_block($pdo, (string)$kurikulum_raw, $mapel, $kelas);
+            }
+        }
+        if (!empty($ref_block['has_upload'])) {
+            $lines[] = '0. REFERENSI RESMI YANG DIUNGGAH ADMIN (PRIORITAS UTAMA, WAJIB DIPAKAI):';
+            $lines[] = '   - Gunakan dokumen referensi berikut sebagai acuan utama. Jika ada perbedaan dengan ingatan model, ikuti dokumen referensi admin ini.';
+            foreach (($ref_block['sources'] ?? []) as $src) {
+                $lines[] = '   - Sumber: ' . $src;
+            }
+            $lines[] = '   - Isi/ringkasan referensi:';
+            $lines = array_merge($lines, array_map(static function ($l) { return '     ' . $l; }, $ref_block['lines'] ?? []));
+        } else {
+            $lines[] = '0. STATUS REFERENSI ADMIN: BELUM ADA DOKUMEN KURIKULUM DIUNGGAH ADMIN.';
+            $lines[] = '   - WAJIB gunakan regulasi/kurikulum resmi TERBARU yang berlaku (BSKAP/Kemendikdasmen/Kemenag).';
+            $lines[] = '   - Jangan mengarang nama regulasi/nomor/tahun. Jika ragu, pakai acuan resmi yang sudah disebut di bawah dan beri catatan "perlu verifikasi dokumen terbaru dari admin".';
+        }
+
         $lines[] = '1. RUJUKAN YURIDIS RESMI (WAJIB PATUH 100%):';
         $lines[] = '   - Dokumen Regulasi Utama: KEPUTUSAN KEPALA BADAN STANDAR, KURIKULUM, DAN ASESMEN PENDIDIKAN (BSKAP) KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH REPUBLIK INDONESIA NOMOR 046/H/KR/2025 TENTANG CAPAIAN PEMBELAJARAN PADA PAUD, JENJANG PENDIDIKAN DASAR, DAN JENJANG PENDIDIKAN MENENGAH (Ditetapkan 16 Juli 2025).';
         $lines[] = '   - Regulasi Payung: Permendikdasmen Nomor 10 Tahun 2025 (Standar Kompetensi Lulusan - 8 Dimensi Profil Lulusan), Permendikdasmen Nomor 12 Tahun 2025 (Standar Isi), dan Permendikdasmen Nomor 13 Tahun 2025 (Pedoman Kurikulum).';
