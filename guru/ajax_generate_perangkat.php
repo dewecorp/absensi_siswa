@@ -492,9 +492,10 @@ if ($aksi === 'generate') {
             }
         }
 
-        $signature = ai_signature_canonical_text($identitas_resmi);
+        $is_lkpd = (stripos($jenis, 'lkpd') !== false || stripos($jenis, 'lembar kerja') !== false);
+        $signature = $is_lkpd ? '' : ai_signature_canonical_text($identitas_resmi);
 
-        $isi = $fix_identity($header . "\n\n" . implode("\n\n", $chapter_docs) . "\n\n" . $signature);
+        $isi = $fix_identity($header . "\n\n" . implode("\n\n", $chapter_docs) . ($signature !== '' ? "\n\n" . $signature : ''));
         $data = [
             'judul' => $judul_full,
             'cp' => $cp_text_global !== '' ? $cp_text_global : implode("\n", $cp_list),
@@ -548,12 +549,15 @@ if ($aksi === 'generate') {
                 $data[$f] = $fix_identity($data[$f]);
             }
         }
-        if (isset($data['isi_dokumen']) && is_string($data['isi_dokumen']) && $data['isi_dokumen'] !== '') {
+        $is_lkpd = (stripos($jenis, 'lkpd') !== false || stripos($jenis, 'lembar kerja') !== false);
+        if (!$is_lkpd) {
             $data['isi_dokumen'] = ai_rewrite_signature_block($data['isi_dokumen'], $identitas_resmi);
             if (($jenis === 'Modul Ajar' || $jenis === 'RPP' || preg_match('/Modul|RPP/i', $jenis))
                 && stripos($data['isi_dokumen'], 'Mengetahui') === false) {
                 $data['isi_dokumen'] = rtrim($data['isi_dokumen']) . "\n\n" . ai_signature_canonical_text($identitas_resmi);
             }
+        } else {
+            $data['isi_dokumen'] = ai_remove_signature_block($data['isi_dokumen']);
         }
     }
     echo json_encode([

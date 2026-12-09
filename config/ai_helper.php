@@ -1059,8 +1059,8 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '2. KESESUAIAN JENJANG & SUBJEK DIDIK (SANGAT PENTING):';
         $lines[] = '   - Bila konteks materi/kegiatan adalah madrasah/sekolah (MI/SD, MTs, MA): Subjek yang digambarkan WAJIB adalah PESERTA DIDIK / MURID MADRASAH (anak-anak usia sekolah berseragam sekolah rapi di lingkungan madrasah/kelas).';
         $lines[] = '   - DILARANG KERAS mendeskripsikan warga masyarakat dewasa, orang kampung, atau petani jika konteksnya adalah kegiatan murid madrasah.';
-        $lines[] = '   - Contoh BENAR: [GAMBAR: Peserta didik madrasah ibtidaiyah berseragam sekolah sedang memilah sampah plastik di tempat sampah daur ulang madrasah didampingi guru]';
-        $lines[] = '   - Contoh SALAH: [GAMBAR: Warga desa sedang kerja bakti membersihkan rumput di kebun]';
+        $lines[] = '   - WAJIB buat ilustrasi visual KONKRET yang sangat spesifik dan relevan dengan materi bab/topik yang sedang dibahas. DILARANG KERAS membuat ilustrasi generik/kosong/asal.';
+        $lines[] = '   - Format wajib: [GAMBAR: Uraian deskripsi visual yang detail dan akurat sesuai materi, misal objek sejarah, diagram sains, peta, atau aktivitas belajar siswa madrasah terkait topik bab ini]';
         $lines[] = '3. MATERI SAINS / DIAGRAM / ANATOMI:';
         $lines[] = '   - Jika materi sains (anatomi tubuh manusia, organ pencernaan, pernapasan, tata surya, siklus air, tumbuhan, metamorfosis): Tuliskan istilah ilmiah dan bagian spesifiknya dengan presisi.';
         $lines[] = '   - Contoh BENAR: [GAMBAR: Diagram sistem pencernaan manusia dengan label organ mulut, kerongkongan, lambung, usus halus, usus besar, anus]';
@@ -1742,7 +1742,40 @@ if (!function_exists('ai_builtin_diagram_svg')) {
                 . '</svg>';
         }
 
-        // 12. Generic Card Diagram Pendidikan (Fallback Bersih)
+        // 12. PAI / SKI: Wayang Kulit / Wali Sanga / Dakwah Nusantara
+        if (strpos($clean, 'wayang') !== false || strpos($clean, 'sunan') !== false || strpos($clean, 'wali') !== false || strpos($clean, 'dakwah') !== false) {
+            return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 370" font-family="Arial, sans-serif">'
+                . '<rect width="580" height="370" fill="#fffbeb"/>'
+                . '<rect x="15" y="15" width="550" height="340" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="2.5"/>'
+                . '<rect x="35" y="30" width="510" height="42" rx="6" fill="#b45309"/>'
+                . '<text x="280" y="57" font-size="15" font-weight="bold" text-anchor="middle" fill="#ffffff">ILUSTRASI MATERI: ' . htmlspecialchars(mb_strtoupper(mb_substr($desc, 0, 42))) . '</text>'
+                . '<!-- Panggung / Kelir Wayang -->'
+                . '<rect x="70" y="90" width="440" height="195" rx="4" fill="#fef3c7" stroke="#92400e" stroke-width="2"/>'
+                . '<!-- Siluet Tokoh Wayang (Pusat) -->'
+                . '<path d="M 280 110 C 275 110 270 118 273 125 C 278 135 282 145 280 160 C 275 175 260 190 250 210 C 245 220 255 235 265 240 L 265 270 C 265 275 275 275 275 270 L 275 245 C 280 245 285 245 290 245 L 290 270 C 290 275 300 275 300 270 L 300 240 C 310 235 320 220 315 210 C 305 190 290 175 285 160 C 283 145 287 135 292 125 C 295 118 290 110 280 110 Z" fill="#78350f"/>'
+                . '<circle cx="280" cy="102" r="10" fill="#78350f"/>'
+                . '<path d="M 245 155 Q 280 170 315 155" fill="none" stroke="#78350f" stroke-width="3" stroke-linecap="round"/>'
+                . '<!-- Murid Menyimak (Kiri & Kanan) -->'
+                . '<circle cx="130" cy="180" r="14" fill="#1e3a8a"/><path d="M 110 240 Q 130 195 150 240 Z" fill="#1e3a8a"/>'
+                . '<circle cx="450" cy="180" r="14" fill="#1e3a8a"/><path d="M 430 240 Q 450 195 470 240 Z" fill="#1e3a8a"/>'
+                . '<text x="280" y="315" font-size="13" font-weight="bold" text-anchor="middle" fill="#78350f">' . htmlspecialchars($desc) . '</text>'
+                . '<text x="280" y="338" font-size="11" fill="#475569" text-anchor="middle">Media Pembelajaran Kontekstual Madrasah Ibtidaiyah / Sekolahan</text>'
+                . '</svg>';
+        }
+
+        // 13. Generic Card Diagram Pendidikan (Fallback Bersih - Menampilkan deskripsi persis)
+        $title = htmlspecialchars(mb_strtoupper(mb_substr($desc, 0, 52), 'UTF-8'));
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 350" font-family="Arial, sans-serif">'
+            . '<rect width="580" height="350" fill="#f8fafc"/>'
+            . '<rect x="15" y="15" width="550" height="320" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="2"/>'
+            . '<rect x="30" y="30" width="520" height="42" rx="6" fill="#1e40af"/>'
+            . '<text x="280" y="56" font-size="14" font-weight="bold" text-anchor="middle" fill="#ffffff">ILUSTRASI &amp; STIMULUS PEMBELAJARAN</text>'
+            . '<rect x="40" y="90" width="500" height="150" rx="6" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>'
+            . '<text x="280" y="145" font-size="15" font-weight="bold" text-anchor="middle" fill="#1e3a8a" width="460">' . $title . '</text>'
+            . '<text x="280" y="185" font-size="13" fill="#334155" text-anchor="middle" font-style="italic">"Stimulus Visual / Kasus Kontekstual untuk Diskusi Peserta Didik"</text>'
+            . '<rect x="40" y="260" width="500" height="50" rx="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1"/>'
+            . '<text x="280" y="291" font-size="12" font-weight="bold" text-anchor="middle" felil="#475569">Amati ilustrasi di atas dan diskusikan bersama kelompok belajar Anda!</text>'
+            . '</svg>';
         $title = htmlspecialchars(mb_strtoupper(mb_substr($clean, 0, 48), 'UTF-8'));
         return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 340" font-family="Arial, sans-serif">'
             . '<rect width="540" height="340" fill="#f8fafc"/>'
@@ -3467,27 +3500,24 @@ if (!function_exists('ai_format_perangkat_html')) {
             // Real Image rendering
             if (preg_match('/^\[GAMBAR:\s*(.*?)\]$/i', $trimmed, $m)) {
                 $desc = trim($m[1]);
-                [$filePath, $imgData] = ai_resolve_image_file($desc);
+                [$filePath, $svgContent] = ai_resolve_image_file($desc);
                 $imgHash = md5($desc);
 
                 if ($is_pdf) {
-                    if ($imgData !== '') {
-                        $b64 = base64_encode($imgData);
+                    if ($svgContent !== '') {
+                        $svgB64 = base64_encode($svgContent);
                         $out[] = '<div style="text-align: center; margin: 12px 0;">'
-                            . '<img src="data:image/jpeg;base64,' . $b64 . '" style="width: 480px; max-height: 280px; border-radius: 4px; border: 1px solid #777;">'
-                            . '<div style="font-size: 8pt; color: #444; font-style: italic; margin-top: 4px;">Gambar: ' . htmlspecialchars($desc) . '</div>'
+                            . '<img src="data:image/svg+xml;base64,' . $svgB64 . '" style="width: 520px; max-height: 320px; border-radius: 4px; border: 1px solid #cbd5e1;">'
+                            . '<div style="font-size: 8pt; color: #475569; font-style: italic; margin-top: 4px;">Ilustrasi Pembelajaran: ' . htmlspecialchars($desc) . '</div>'
                             . '</div>';
                     } else {
                         $out[] = '<div style="border: 1px solid #d97706; background: #fffbeb; padding: 6px 10px; margin: 8px 0; font-size: 8.5pt; color: #92400e;"><strong>[GAMBAR: ' . htmlspecialchars($desc) . ']</strong></div>';
                     }
                 } else {
-                    $pollUrl = 'https://image.pollinations.ai/prompt/' . rawurlencode($desc) . '?width=650&height=380&nologo=true';
-                    $localUrl = '../uploads/ai_images/img_' . $imgHash . '.jpg';
-                    $src = is_file($filePath) ? $localUrl : $pollUrl;
-
-                    $out[] = '<div class="my-3 text-center p-2 bg-white rounded border" style="max-width: 650px; margin-left: auto; margin-right: auto; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">'
-                        . '<img src="' . $src . '" alt="' . htmlspecialchars($desc) . '" style="max-width: 100%; height: auto; max-height: 360px; border-radius: 4px;" onerror="this.onerror=null;this.src=\'' . $pollUrl . '\';">'
-                        . '<div class="mt-2 text-muted small font-italic"><i class="fas fa-image mr-1"></i>Gambar: ' . htmlspecialchars($desc) . '</div>'
+                    $svgDataUri = 'data:image/svg+xml;charset=utf-8,' . rawurlencode($svgContent);
+                    $out[] = '<div class="my-3 text-center p-3 bg-white rounded border" style="max-width: 680px; margin-left: auto; margin-right: auto; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">'
+                        . '<img src="' . $svgDataUri . '" alt="' . htmlspecialchars($desc) . '" style="max-width: 100%; height: auto; max-height: 380px; border-radius: 6px; display: block; margin: 0 auto;" />'
+                        . '<div class="mt-2 text-muted small font-italic"><i class="fas fa-image mr-1 text-primary"></i>Ilustrasi Pembelajaran Kontekstual: ' . htmlspecialchars($desc) . '</div>'
                         . '</div>';
                 }
                 continue;
