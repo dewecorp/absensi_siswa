@@ -822,10 +822,10 @@ window.bulkEdit = function() {
             var cells = row.find('td');
             selectedTeachers.push({
                 id: id,
-                nama: cells.eq(3).text().trim(),
-                kode_guru: cells.eq(4).text().trim(),
-                nuptk: cells.eq(5).text().trim(),
-                jenis_kelamin: cells.eq(7).text().trim()
+                nama: row.find('.person-name').text().trim() || cells.eq(3).text().trim(),
+                kode_guru: row.find('[data-label=\"Kode Guru\"]').text().trim() || cells.eq(4).text().trim(),
+                nuptk: row.find('[data-label=\"NUPTK\"]').text().trim() || cells.eq(5).text().trim(),
+                jenis_kelamin: row.find('[data-label=\"Jenis Kelamin\"]').text().trim() || cells.eq(7).text().trim()
             });
         }
     });
@@ -959,8 +959,13 @@ $(document).ready(function() {
         var visibleChecked = visibleCheckboxes.filter(':checked').length;
         var allVisibleChecked = visibleCheckboxes.length > 0 && visibleChecked === visibleCheckboxes.length;
         
-        $('#bulk-edit-btn').prop('disabled', checkedCount === 0);
-        $('#bulk-delete-btn').prop('disabled', checkedCount === 0);
+        if (checkedCount > 0) {
+            $('#bulk-edit-btn, #bulk-delete-btn').prop('disabled', false).removeClass('disabled');
+            $('#bulk-edit-btn-mobile, #bulk-delete-btn-mobile').removeClass('disabled').attr('aria-disabled', 'false');
+        } else {
+            $('#bulk-edit-btn, #bulk-delete-btn').prop('disabled', true).addClass('disabled');
+            $('#bulk-edit-btn-mobile, #bulk-delete-btn-mobile').addClass('disabled').attr('aria-disabled', 'true');
+        }
         
         // Update select all checkbox state based on visible checkboxes
         $('#checkbox-all, #checkbox-all-card').prop('checked', allVisibleChecked && totalCount > 0);
@@ -1076,7 +1081,6 @@ $(document).ready(function() {
                     });
                     // Update bulk buttons after table redraw
                     setTimeout(updateBulkButtons, 100);
-                }
                 }
             });
             console.log('DataTables initialized successfully');
@@ -1425,7 +1429,7 @@ $(document).ready(function() {
     $js_page[] = $js_content;
 
     // Add the import function separately
-    $js_page[] = "<script>
+    $js_page[] = "
 function setImportType(type) {
     $('#importModal input[name=\"import_type\"]').val(type);
     var templateUrl = (type === 'guru')
@@ -1434,8 +1438,7 @@ function setImportType(type) {
     var dl = document.getElementById('downloadTemplateLink');
     if (dl) { dl.setAttribute('href', templateUrl); dl.removeAttribute('target'); dl.removeAttribute('download'); }
     try { $('#importModal #downloadTemplateLink').attr('href', templateUrl); } catch (e) {}
-}
-</script>";
+}";
 
                 // Include the import modal
             include '../templates/import_modal.php';
@@ -1744,6 +1747,9 @@ function setImportType(type) {
             
             // Add JavaScript for initializing Select2 elements and auto-calculate masa bakti
             echo '<script>
+            window.addEventListener("DOMContentLoaded", function() {
+            var $ = window.jQuery;
+            if (!$) return;
             function hitungMasaBakti(tmtDate) {
                 if (!tmtDate) return \'\';
                 var parts = tmtDate.split(\'-\');
@@ -1818,7 +1824,7 @@ function setImportType(type) {
                     rd.readAsDataURL(this.files[0]);
                 });
             });
-            </script>';
+            });</script>';
             
             // Add Bulk Edit Modal
             echo '<!-- Bulk Edit Modal -->
