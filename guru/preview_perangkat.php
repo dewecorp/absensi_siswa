@@ -356,7 +356,7 @@ $page_title = 'Baca: ' . htmlspecialchars($perangkat['judul']);
                         <span style="font-size:11px;color:#94a3b8;font-weight:600;">Hasil Generate</span>
                     </div>
                     <div style="padding:18px 20px;font-size:14px;line-height:1.7;color:#0f172a;background:#ffffff;">
-                        <?= ai_format_perangkat_html($isi_raw, false, $identity_perangkat) ?>
+                        <?= ai_format_perangkat_html($isi_raw, false, $identity_perangkat, $perangkat['jenis_perangkat'] ?? '') ?>
                     </div>
                 </div>
             </div>

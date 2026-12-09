@@ -2327,7 +2327,8 @@ if (!function_exists('ai_identity_table_html')) {
 }
 
 if (!function_exists('ai_signature_block_start')) {
-    function ai_signature_block_start(string $t): bool {
+    function ai_signature_block_start(string $t, bool $is_lkpd = false): bool {
+        if ($is_lkpd) return false;
         if (preg_match('/^Mengetahui\b/iu', $t)) {
             return true;
         }
@@ -3336,9 +3337,13 @@ if (!function_exists('ai_format_cp_html')) {
 
 if (!function_exists('ai_format_perangkat_html')) {
     // Format teks isi_dokumen perangkat menjadi HTML terstruktur rapi (heading, sub-heading, tabel pipe, box gambar)
-    function ai_format_perangkat_html(string $raw, bool $is_pdf = false, array $identity = []): string {
+    function ai_format_perangkat_html(string $raw, bool $is_pdf = false, array $identity = [], string $jenis_perangkat = ''): string {
+        $is_lkpd = (stripos($jenis_perangkat, 'lkpd') !== false || stripos($jenis_perangkat, 'lembar kerja') !== false);
         $raw = ai_apply_identity_placeholders($raw, $identity);
         $raw = trim(ai_fix_placeholder_tables(ai_normalize_langkah_tables(ai_normalize_escaped_text($raw))));
+        if ($is_lkpd) {
+            $raw = ai_remove_signature_block($raw);
+        }
         $raw = ai_fix_asesmen_question_types($raw);
         if ($raw === '') return '(kosong)';
 
@@ -3434,8 +3439,8 @@ if (!function_exists('ai_format_perangkat_html')) {
                 $flush_table();
             }
 
-            // Blok tanda tangan: render 2 kolom rapi (kepala kiri, guru kanan).
-            if (ai_signature_block_start($trimmed)) {
+            // Blok tanda tangan: render 2 kolom rapi (kepala kiri, guru kanan) - kecuali LKPD.
+            if (!$is_lkpd && ai_signature_block_start($trimmed, $is_lkpd)) {
                 $block = ai_signature_collect($lines, $li);
                 if (!empty($block)) {
                     $out[] = ai_signature_html($block, $identity, $is_pdf);
