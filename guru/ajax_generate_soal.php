@@ -35,6 +35,7 @@ require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
 require_once '../config/ai_helper.php';
+require_once '../config/kurikulum_helper.php';
 
 ensure_learning_schema($pdo);
 ai_helper_schema($pdo);

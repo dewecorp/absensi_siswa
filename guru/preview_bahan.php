@@ -65,7 +65,7 @@ if (getUserLevel() === 'siswa') {
     
     <!-- CSS & FontAwesome -->
     <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css">
-    <link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.7.2/css/all.css">
+    <link rel="stylesheet" href="../assets/css/all.css">
 
     <!-- Renderers: PDF.js, SheetJS, Mammoth.js for DOCX -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>

@@ -280,7 +280,7 @@ if (!empty($submission)) {
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Kerjakan <?= htmlspecialchars($tugas['jenis_tugas']) ?> | SIMAD</title>
 <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css">
-<link rel="stylesheet" href="https://use.fontawesome.com/releases/v5.7.2/css/all.css">
+<link rel="stylesheet" href="../assets/css/all.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Nunito:400,600,700&display=swap">
 <style>
 *{box-sizing:border-box}
