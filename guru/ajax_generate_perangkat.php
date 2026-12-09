@@ -2,9 +2,41 @@
 // Endpoint Generate Perangkat Pembelajaran AI (pola sama seperti ajax_generate_soal.php):
 // generate (form + upload materi), simpan ke tb_perangkat_pembelajaran,
 // detail (JSON 1 perangkat), unduh_paket (PDF/DOCX/XLSX), unduh (dari preview).
-@set_time_limit(300);
+@set_time_limit(0);
 @ini_set('memory_limit', '512M');
+@ini_set('display_errors', '0');
+@ini_set('html_errors', '0');
 ob_start();
+
+// Jaring pengaman JSON: bila ada warning/fatal error dari hosting, tetap balas
+// JSON valid agar jQuery tidak menampilkan pesan generik "Gagal generate perangkat."
+$GLOBALS['ai_json_guard'] = true;
+register_shutdown_function(function () {
+    if (empty($GLOBALS['ai_json_guard'])) return;
+    $buf = ob_get_level() > 0 ? (string)ob_get_contents() : '';
+    $last = error_get_last();
+    $fatal = $last && in_array((int)$last['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true);
+    $json = null;
+    $pos = strpos($buf, '{"ok"');
+    if ($pos !== false) {
+        $json = ltrim(substr($buf, $pos));
+    }
+    if ($json === null && !$fatal && trim($buf) === '') {
+        return;
+    }
+    if ($json === null) {
+        if ($fatal) {
+            $msg = 'Kesalahan server: ' . $last['message'] . ' (' . basename((string)$last['file']) . ':' . (int)$last['line'] . ')';
+        } else {
+            $clean = trim(preg_replace('/\s+/', ' ', strip_tags($buf)));
+            $msg = 'Respons server tidak valid' . ($clean !== '' ? ': ' . mb_substr($clean, 0, 300) : '.');
+        }
+        $json = json_encode(['ok' => false, 'msg' => $msg]);
+    }
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    if (!headers_sent()) { header('Content-Type: application/json; charset=utf-8'); }
+    echo $json;
+});
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
@@ -51,6 +83,9 @@ if ($aksi === null) {
 if (!is_string($aksi) || $aksi === '') {
     $aksi = 'generate';
 }
+// Hanya endpoint JSON yang dijaga oleh shutdown handler (unduhan biner dibiarkan).
+$GLOBALS['ai_json_guard'] = in_array($aksi, ['generate', 'simpan', 'detail', 'resolve_image'], true);
+$stage = trim((string)($_POST['stage'] ?? ''));
 
 // Ambil teks materi dari upload (.pdf/.docx/.txt) + textarea manual (maks 20MB).
 function ai_perangkat_extract_materi(): array {
@@ -275,6 +310,44 @@ if ($aksi === 'generate') {
         ? 'Acuan kompetensi: SK Dirjen Pendis 9941/2025 (CP PAI & Bahasa Arab Madrasah).'
         : 'Acuan kompetensi: CP BSKAP 046/H/KR/2025.';
 
+    // ===== Mode bertahap (anti-timeout hosting): satu bab per permintaan HTTP =====
+    // Klien memanggil stage=plan sekali, lalu stage=bab untuk tiap bab secara berurutan.
+    if ($stage === 'bab') {
+        @set_time_limit(0);
+        $c_b = [
+            'no' => (int)($_POST['bab_no'] ?? 1),
+            'judul' => trim((string)($_POST['bab_judul'] ?? '')),
+            'cp' => trim((string)($_POST['bab_cp'] ?? '')),
+            'jp' => (int)($_POST['bab_jp'] ?? 12),
+            'pertemuan' => (int)($_POST['bab_pertemuan'] ?? 4),
+        ];
+        if ($c_b['judul'] === '') {
+            echo json_encode(['ok' => false, 'msg' => 'Judul bab kosong.']);
+            exit;
+        }
+        $scope_b = ai_chapter_scope_label($in_base);
+        $in_chapter = $in_base;
+        $in_chapter['topik'] = $c_b['judul'];
+        $prompt_b = ai_build_single_chapter_prompt($in_chapter, $c_b, $scope_b);
+        $reinforce_b = "\n\nPERINGATAN TAMBAHAN DARI SISTEM: Hasil sebelumnya TERLALU SINGKAT pada bagian I (Asesmen), J (Remedial & Pengayaan), dan K (Refleksi), dan/atau soal Pilihan Ganda tidak disertai pilihan jawaban. Tulis ULANG secara RINCI: tabel rubrik 4 level, tabel program remedial, tabel program pengayaan, tabel refleksi murid 5-7 butir, tabel pemetaan kemampuan murid, dan tabel evaluasi strategi guru. Setiap soal Pilihan Ganda WAJIB ditulis LENGKAP dengan opsi A., B., C., D. lalu kunci 1 huruf.";
+        [$ok_b, $data_b] = $call_ai($prompt_b);
+        if (!$ok_b || !is_array($data_b) || trim((string)($data_b['isi_dokumen'] ?? '')) === '') {
+            [$ok_b, $data_b] = $call_ai($prompt_b . $reinforce_b);
+        }
+        if (!$ok_b || !is_array($data_b) || trim((string)($data_b['isi_dokumen'] ?? '')) === '') {
+            echo json_encode(['ok' => false, 'msg' => 'Bab ' . $c_b['no'] . ' gagal: ' . (is_string($data_b) ? $data_b : 'respons kosong')]);
+            exit;
+        }
+        $doc_b = trim($fix_identity(ai_remove_signature_block(ai_normalize_escaped_text((string)$data_b['isi_dokumen']))));
+        echo json_encode([
+            'ok' => true,
+            'no' => $c_b['no'],
+            'doc' => $doc_b,
+            'tp' => trim((string)($data_b['tp'] ?? '')),
+        ]);
+        exit;
+    }
+
     if ($use_chunked) {
         @set_time_limit(0);
         $t_branch = microtime(true);
@@ -361,6 +434,31 @@ if ($aksi === 'generate') {
                 . $cp_cell . "\n";
             $materi_list[] = 'Bab ' . (int)$c['no'] . ': ' . trim((string)$c['judul']);
             if (trim((string)($c['cp'] ?? '')) !== '') $cp_list[] = 'Bab ' . (int)$c['no'] . ': ' . trim((string)$c['cp']);
+        }
+
+        // Tahap 1 selesai: kembalikan rencana (daftar bab + header) agar klien dapat
+        // memanggil stage=bab satu per satu tanpa melampaui batas waktu hosting.
+        if ($stage === 'plan') {
+            $is_lkpd_p = (stripos($jenis, 'lkpd') !== false || stripos($jenis, 'lembar kerja') !== false);
+            echo json_encode([
+                'ok' => true,
+                'plan' => [
+                    'jenis' => $jenis,
+                    'judul' => $judul_full,
+                    'mapel' => $mapel_nama,
+                    'kelas' => $kelas_nama,
+                    'scope_label' => $scope_label,
+                    'header' => $header,
+                    'chapters' => $chapters,
+                    'materi_list' => $materi_list,
+                    'cp_list' => $cp_list,
+                    'cp_text_global' => $cp_text_global,
+                    'signature' => $is_lkpd_p ? '' : ai_signature_canonical_text($identitas_resmi),
+                    'materi_text' => $materi,
+                    'catatan' => $acuan_catatan . ' Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.',
+                ],
+            ]);
+            exit;
         }
 
         // Tahap 2: tulis setiap bab secara lengkap (1 panggilan per bab, retry bila gagal/kurang rinci).
@@ -515,6 +613,12 @@ if ($aksi === 'generate') {
             'catatan' => $acuan_catatan . ' Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
                 . ($fail_msgs ? ' Catatan sistem: ' . mb_substr(implode(' | ', $fail_msgs), 0, 300) : ''),
         ]);
+        exit;
+    }
+
+    if ($stage === 'plan') {
+        // Jenis perangkat ini tidak memakai mode per-bab; klien akan memakai mode normal.
+        echo json_encode(['ok' => false, 'plan_unavailable' => true]);
         exit;
     }
 

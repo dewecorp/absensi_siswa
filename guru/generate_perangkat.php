@@ -90,6 +90,7 @@ $(document).ready(function() {
 
 $('#formGeneratePerangkat').on('submit', function(e) {
     e.preventDefault();
+    var formEl = this;
     var jenis = $('#ai_jenis').val() || '';
     var isMakro = isPerangkatMakro(jenis);
     var isModulRpp = isPerangkatModulRpp(jenis);
@@ -97,13 +98,11 @@ $('#formGeneratePerangkat').on('submit', function(e) {
         Swal.fire({ icon: 'warning', title: 'Topik kosong', text: 'Topik / materi pokok wajib diisi.' });
         return;
     }
-    var fd = new FormData(this);
-    fd.append('aksi', 'generate');
-    $('#btnProsesAI').prop('disabled', true);
     var mapelText = $('#ai_mapel option:selected').text() || '';
     if (mapelText.indexOf('--') !== -1) mapelText = '';
     var kelasText = $('#ai_kelas option:selected').text() || '';
     if (kelasText.indexOf('--') !== -1) kelasText = '';
+    $('#btnProsesAI').prop('disabled', true);
     if (typeof aiShowOverlay === 'function') {
         aiShowOverlay({
             jenis: jenis,
@@ -113,130 +112,244 @@ $('#formGeneratePerangkat').on('submit', function(e) {
         });
     }
     $('#aiHasilWrap').hide();
-    $.ajax({
-        url: 'ajax_generate_perangkat.php',
-        type: 'POST',
-        data: fd,
-        processData: false,
-        contentType: false,
-        dataType: 'json',
-        timeout: 0
-    }).done(function(res) {
-        if (!res || !res.ok) {
-            Swal.fire({ icon: 'error', title: 'Gagal', text: (res && res.msg) ? res.msg : 'Gagal generate perangkat.' });
-            return;
-        }
-        aiLastDoc = res.dokumen || {};
-        $('#aiJudulHasil').text((res.jenis_perangkat || 'Perangkat') + ' - ' + (aiLastDoc.judul || ''));
-        var fields = [
-            ['CP', aiLastDoc.cp], ['TP', aiLastDoc.tp], ['Materi', aiLastDoc.materi],
-            ['Tujuan Pembelajaran', aiLastDoc.tujuan_pembelajaran], ['Indikator', aiLastDoc.indikator],
-            ['Deskripsi', aiLastDoc.deskripsi]
-        ];
-        var html = '';
-        var meta = [];
-        if (res.provider) meta.push('Provider: ' + $('<div>').text(res.provider).html());
-        if (res.model) meta.push('Model: ' + $('<div>').text(res.model).html());
-        meta.push('Acuan CP: BSKAP 046/H/KR/2025');
-        html += '<div class="alert alert-warning py-2 px-3 mb-2" style="font-size:12.5px;">'
-            + '<div><i class="fas fa-info-circle mr-1"></i><strong>Catatan akurasi:</strong> ' + $('<div>').text(res.catatan || 'Pemetaan bab/semester adalah usulan ATP berdasarkan CP BSKAP 046/2025 dan buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.').html() + '</div>'
-            + '<div class="mt-1 text-muted">' + meta.join(' &bull; ') + '</div>'
-            + '<div class="mt-1 text-muted">Agar hasil konsisten, isi <b>Bab/Topik</b> atau tempel <b>ringkasan materi</b> di kolom Materi Detail (atau upload ringkasan .pdf/.docx/.txt). Materi tersebut dibaca sebagai acuan; jangan unggah ebook penuh.</div>'
-            + '</div>';
-        fields.forEach(function(f) {
-            if (f[1] && (f[1] + '').trim() !== '') {
-                html += '<h6 class="font-weight-bold mt-3 mb-1 text-primary">' + $('<div>').text(f[0]).html() + '</h6>'
-                    + '<div class="border rounded p-2 bg-light mb-2" style="white-space:pre-wrap;font-size:13.5px;line-height:1.6;">' + $('<div>').text(f[1]).html() + '</div>';
-            }
-        });
 
-        // Format Isi Dokumen (tabel pipe ditampilkan sebagai tabel Bootstrap utuh)
-        function formatIsiDokumenPreview(raw) {
-            if (!raw) return '<div class="text-muted">(kosong)</div>';
-            var lines = (raw + '').split(/\r\n|\r|\n/);
-            var out = [];
-            var tbl = [];
-
-            function flushTbl() {
-                if (!tbl.length) return;
-                var t = '<div class="table-responsive my-3"><table class="table table-bordered table-sm table-striped text-dark" style="font-size:12.5px;">';
-                var first = true;
-                tbl.forEach(function(r) {
-                    var cols = r.split('|').map(function(c) { return c.trim(); });
-                    if (cols.length && cols[0] === '') cols.shift();
-                    if (cols.length && cols[cols.length - 1] === '') cols.pop();
-                    if (!cols.length) return;
-                    var isSep = cols.every(function(c) { return /^:?-+:?$/.test(c); });
-                    if (isSep) return;
-
-                    var tag = first ? 'th' : 'td';
-                    var bg = first ? ' class="thead-light"' : '';
-                    t += '<tr' + bg + '>';
-                    cols.forEach(function(c) {
-                        t += '<' + tag + ' style="padding:6px 8px;vertical-align:middle;">' + $('<div>').text(c).html() + '</' + tag + '>';
-                    });
-                    t += '</tr>';
-                    first = false;
-                });
-                t += '</table></div>';
-                out.push(t);
-                tbl = [];
-            }
-
-            lines.forEach(function(ln) {
-                var tr = ln.trim();
-                if (tr.indexOf('|') !== -1 && !/^[A-Z]\./.test(tr)) {
-                    tbl.push(tr);
-                } else {
-                    flushTbl();
-                    if (tr === '') {
-                        out.push('<div style="height:6px;"></div>');
-                    } else if (/^\[GAMBAR:\s*(.*?)\]$/i.test(tr)) {
-                        var gm = /^\[GAMBAR:\s*(.*?)\]$/i.exec(tr);
-                        var gDesc = gm ? gm[1] : '';
-                        var imgId = 'aiImg_' + Math.random().toString(36).substr(2, 9);
-                        out.push('<div class="my-3 text-center p-2 bg-white rounded border" style="max-width:650px;margin-left:auto;margin-right:auto;box-shadow:0 2px 6px rgba(0,0,0,0.08);">'
-                            + '<img id="' + imgId + '" src="" alt="' + $('<div>').text(gDesc).html() + '" style="max-width:100%;height:auto;max-height:360px;border-radius:4px;display:none;">'
-                            + '<div id="' + imgId + '_loading" class="text-muted small py-3"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat gambar edukasi otentik...</div>'
-                            + '<div class="mt-2 text-muted small font-italic"><i class="fas fa-image mr-1"></i>Gambar: ' + $('<div>').text(gDesc).html() + '</div>'
-                            + '</div>');
-                        setTimeout((function(id, desc) {
-                            return function() {
-                                $.getJSON('ajax_generate_perangkat.php', { aksi: 'resolve_image', desc: desc }, function(res) {
-                                    $('#' + id + '_loading').hide();
-                                    if (res && res.ok && res.url) {
-                                        $('#' + id).attr('src', res.url).show();
-                                    }
-                                });
-                            };
-                        })(imgId, gDesc), 100);
-                    } else if (/^[A-Z]\.\s+/.test(tr)) {
-                        out.push('<h6 class="font-weight-bold mt-3 mb-1 text-primary border-bottom pb-1">' + $('<div>').text(tr).html() + '</h6>');
-                    } else if (/^\d+\.\s+/.test(tr)) {
-                        out.push('<div class="font-weight-bold mt-2 mb-1 text-dark">' + $('<div>').text(tr).html() + '</div>');
-                    } else {
-                        out.push('<p class="mb-1 text-dark" style="line-height:1.6;font-size:13.5px;">' + $('<div>').text(tr).html() + '</p>');
-                    }
-                }
-            });
-            flushTbl();
-            return out.join('');
-        }
-
-        html += '<h6 class="font-weight-bold mt-4 mb-2 text-dark border-top pt-3"><i class="fas fa-file-alt mr-1 text-warning"></i> Isi Dokumen Lengkap</h6>'
-            + '<div class="border rounded p-3 bg-white" style="max-height:600px;overflow:auto;">' + formatIsiDokumenPreview(aiLastDoc.isi_dokumen) + '</div>';
-        $('#aiHasil').html(html);
-        $('#aiHasilWrap').show();
-        Swal.fire({ icon: 'success', title: 'Selesai', text: 'Dokumen ' + (res.jenis_perangkat || '') + ' berhasil dibuat.', timer: 1800, showConfirmButton: false });
-    }).fail(function(xhr) {
-        var msg = 'Gagal generate perangkat.';
-        try { var r = JSON.parse(xhr.responseText); if (r.msg) msg = r.msg; } catch(e) {}
-        Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
-    }).always(function() {
+    function finishAlways() {
         $('#btnProsesAI').prop('disabled', false);
         if (typeof aiHideOverlay === 'function') aiHideOverlay();
+    }
+
+    function failMsg(xhr) {
+        var msg = 'Gagal generate perangkat.';
+        try {
+            var r = JSON.parse(xhr.responseText);
+            if (r && r.msg) msg = r.msg;
+        } catch (e) {
+            var txt = (xhr.responseText || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            msg = 'HTTP ' + ((xhr && xhr.status) ? xhr.status : 0) + (txt ? ': ' + txt.substring(0, 240) : '');
+        }
+        Swal.fire({ icon: 'error', title: 'Gagal', text: msg });
+    }
+
+    function postFd(fd) {
+        return $.ajax({
+            url: 'ajax_generate_perangkat.php',
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            timeout: 0
+        });
+    }
+
+    function setOverlay(msg) {
+        if ($('#aiOverlayMsg').length) { $('#aiOverlayMsg').stop(true, true).text(msg); }
+    }
+
+    function postNormal() {
+        var fd = new FormData(formEl);
+        fd.append('aksi', 'generate');
+        postFd(fd).done(function(res) { aiRenderPerangkatResult(res); finishAlways(); })
+            .fail(function(xhr) { failMsg(xhr); finishAlways(); });
+    }
+
+    function placeholderDoc(plan, c) {
+        return (plan.jenis || 'Perangkat') + ' BAB ' + (c.no || '') + ': ' + (c.judul || '') + "\n"
+            + '(Bagian bab ini gagal dibuat otomatis. Silakan generate ulang khusus bab ini.)';
+    }
+
+    function runSequential(plan) {
+        var chapters = plan.chapters || [];
+        if (!chapters.length) { postNormal(); return; }
+        var docs = [];
+        var tps = [];
+        var okCount = 0;
+        var idx = 0;
+        function next() {
+            if (idx >= chapters.length) { assemble(plan, docs, tps, okCount); return; }
+            var c = chapters[idx];
+            setOverlay('Menulis Bab ' + (c.no || (idx + 1)) + ' dari ' + chapters.length + ': ' + (c.judul || '') + ' ...');
+            var fdB = new FormData(formEl);
+            try { fdB.delete('materi_file'); } catch (e) {}
+            if (plan.materi_text) { fdB.set('materi', plan.materi_text); }
+            if (!fdB.has('aksi')) { fdB.append('aksi', 'generate'); }
+            fdB.append('stage', 'bab');
+            fdB.append('bab_no', c.no || (idx + 1));
+            fdB.append('bab_judul', c.judul || '');
+            fdB.append('bab_cp', c.cp || '');
+            fdB.append('bab_jp', c.jp || 12);
+            fdB.append('bab_pertemuan', c.pertemuan || 4);
+            postFd(fdB).done(function(r) {
+                if (r && r.ok && r.doc) {
+                    docs.push(r.doc);
+                    okCount++;
+                    if (r.tp) tps.push('Bab ' + (c.no || (idx + 1)) + ': ' + r.tp);
+                } else {
+                    docs.push(placeholderDoc(plan, c));
+                }
+                idx++;
+                next();
+            }).fail(function() {
+                docs.push(placeholderDoc(plan, c));
+                idx++;
+                next();
+            });
+        }
+        next();
+    }
+
+    function assemble(plan, docs, tps, okCount) {
+        if (!okCount) {
+            Swal.fire({ icon: 'error', title: 'Gagal', text: 'Semua bab gagal dibuat. Periksa koneksi/kuota API lalu coba lagi.' });
+            finishAlways();
+            return;
+        }
+        var jn = (plan.jenis || '').toLowerCase();
+        var isLkpd = jn.indexOf('lkpd') !== -1 || jn.indexOf('lembar kerja') !== -1;
+        var isi = (plan.header || '') + "\n\n" + docs.join("\n\n") + (!isLkpd && plan.signature ? "\n\n" + plan.signature : '');
+        var res = {
+            ok: true,
+            jenis_perangkat: plan.jenis,
+            dokumen: {
+                judul: plan.judul || '',
+                cp: (plan.cp_text_global && plan.cp_text_global !== '') ? plan.cp_text_global : (plan.cp_list || []).join("\n"),
+                tp: tps.join("\n"),
+                materi: (plan.materi_list || []).join("\n"),
+                tujuan_pembelajaran: 'Tujuan pembelajaran dirinci per bab dan per pertemuan (lihat isi dokumen).',
+                indikator: 'Indikator ketercapaian dirinci per bab (lihat isi dokumen).',
+                deskripsi: (plan.jenis || 'Perangkat') + ' ' + (plan.mapel || '') + ' ' + (plan.kelas || '') + ' ' + (plan.scope_label || '') + ' memuat seluruh ' + docs.length + ' bab secara lengkap.',
+                isi_dokumen: isi
+            },
+            catatan: plan.catatan || ''
+        };
+        aiRenderPerangkatResult(res);
+        finishAlways();
+    }
+
+    // Tahap 1: minta rencana bab. Bila jenis ini tidak mendukung mode bertahap,
+    // otomatis kembali ke mode normal (satu permintaan).
+    var planFd = new FormData(formEl);
+    planFd.append('aksi', 'generate');
+    planFd.append('stage', 'plan');
+    postFd(planFd).done(function(planRes) {
+        if (planRes && planRes.ok && planRes.plan) {
+            runSequential(planRes.plan);
+        } else {
+            postNormal();
+        }
+    }).fail(function() {
+        postNormal();
     });
 });
+
+function aiRenderPerangkatResult(res) {
+    if (!res || !res.ok) {
+        Swal.fire({ icon: 'error', title: 'Gagal', text: (res && res.msg) ? res.msg : 'Gagal generate perangkat.' });
+        return;
+    }
+    aiLastDoc = res.dokumen || {};
+    $('#aiJudulHasil').text((res.jenis_perangkat || 'Perangkat') + ' - ' + (aiLastDoc.judul || ''));
+    var fields = [
+        ['CP', aiLastDoc.cp], ['TP', aiLastDoc.tp], ['Materi', aiLastDoc.materi],
+        ['Tujuan Pembelajaran', aiLastDoc.tujuan_pembelajaran], ['Indikator', aiLastDoc.indikator],
+        ['Deskripsi', aiLastDoc.deskripsi]
+    ];
+    var html = '';
+    var meta = [];
+    if (res.provider) meta.push('Provider: ' + $('<div>').text(res.provider).html());
+    if (res.model) meta.push('Model: ' + $('<div>').text(res.model).html());
+    meta.push('Acuan CP: BSKAP 046/H/KR/2025');
+    html += '<div class="alert alert-warning py-2 px-3 mb-2" style="font-size:12.5px;">'
+        + '<div><i class="fas fa-info-circle mr-1"></i><strong>Catatan akurasi:</strong> ' + $('<div>').text(res.catatan || 'Pemetaan bab/semester adalah usulan ATP berdasarkan CP BSKAP 046/2025 dan buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.').html() + '</div>'
+        + '<div class="mt-1 text-muted">' + meta.join(' &bull; ') + '</div>'
+        + '<div class="mt-1 text-muted">Agar hasil konsisten, isi <b>Bab/Topik</b> atau tempel <b>ringkasan materi</b> di kolom Materi Detail (atau upload ringkasan .pdf/.docx/.txt). Materi tersebut dibaca sebagai acuan; jangan unggah ebook penuh.</div>'
+        + '</div>';
+    fields.forEach(function(f) {
+        if (f[1] && (f[1] + '').trim() !== '') {
+            html += '<h6 class="font-weight-bold mt-3 mb-1 text-primary">' + $('<div>').text(f[0]).html() + '</h6>'
+                + '<div class="border rounded p-2 bg-light mb-2" style="white-space:pre-wrap;font-size:13.5px;line-height:1.6;">' + $('<div>').text(f[1]).html() + '</div>';
+        }
+    });
+
+    // Format Isi Dokumen (tabel pipe ditampilkan sebagai tabel Bootstrap utuh)
+    function formatIsiDokumenPreview(raw) {
+        if (!raw) return '<div class="text-muted">(kosong)</div>';
+        var lines = (raw + '').split(/\r\n|\r|\n/);
+        var out = [];
+        var tbl = [];
+
+        function flushTbl() {
+            if (!tbl.length) return;
+            var t = '<div class="table-responsive my-3"><table class="table table-bordered table-sm table-striped text-dark" style="font-size:12.5px;">';
+            var first = true;
+            tbl.forEach(function(r) {
+                var cols = r.split('|').map(function(c) { return c.trim(); });
+                if (cols.length && cols[0] === '') cols.shift();
+                if (cols.length && cols[cols.length - 1] === '') cols.pop();
+                if (!cols.length) return;
+                var isSep = cols.every(function(c) { return /^:?-+:?$/.test(c); });
+                if (isSep) return;
+
+                var tag = first ? 'th' : 'td';
+                var bg = first ? ' class="thead-light"' : '';
+                t += '<tr' + bg + '>';
+                cols.forEach(function(c) {
+                    t += '<' + tag + ' style="padding:6px 8px;vertical-align:middle;">' + $('<div>').text(c).html() + '</' + tag + '>';
+                });
+                t += '</tr>';
+                first = false;
+            });
+            t += '</table></div>';
+            out.push(t);
+            tbl = [];
+        }
+
+        lines.forEach(function(ln) {
+            var tr = ln.trim();
+            if (tr.indexOf('|') !== -1 && !/^[A-Z]\./.test(tr)) {
+                tbl.push(tr);
+            } else {
+                flushTbl();
+                if (tr === '') {
+                    out.push('<div style="height:6px;"></div>');
+                } else if (/^\[GAMBAR:\s*(.*?)\]$/i.test(tr)) {
+                    var gm = /^\[GAMBAR:\s*(.*?)\]$/i.exec(tr);
+                    var gDesc = gm ? gm[1] : '';
+                    var imgId = 'aiImg_' + Math.random().toString(36).substr(2, 9);
+                    out.push('<div class="my-3 text-center p-2 bg-white rounded border" style="max-width:650px;margin-left:auto;margin-right:auto;box-shadow:0 2px 6px rgba(0,0,0,0.08);">'
+                        + '<img id="' + imgId + '" src="" alt="' + $('<div>').text(gDesc).html() + '" style="max-width:100%;height:auto;max-height:360px;border-radius:4px;display:none;">'
+                        + '<div id="' + imgId + '_loading" class="text-muted small py-3"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat gambar edukasi otentik...</div>'
+                        + '<div class="mt-2 text-muted small font-italic"><i class="fas fa-image mr-1"></i>Gambar: ' + $('<div>').text(gDesc).html() + '</div>'
+                        + '</div>');
+                    setTimeout((function(id, desc) {
+                        return function() {
+                            $.getJSON('ajax_generate_perangkat.php', { aksi: 'resolve_image', desc: desc }, function(res) {
+                                $('#' + id + '_loading').hide();
+                                if (res && res.ok && res.url) {
+                                    $('#' + id).attr('src', res.url).show();
+                                }
+                            });
+                        };
+                    })(imgId, gDesc), 100);
+                } else if (/^[A-Z]\.\s+/.test(tr)) {
+                    out.push('<h6 class="font-weight-bold mt-3 mb-1 text-primary border-bottom pb-1">' + $('<div>').text(tr).html() + '</h6>');
+                } else if (/^\d+\.\s+/.test(tr)) {
+                    out.push('<div class="font-weight-bold mt-2 mb-1 text-dark">' + $('<div>').text(tr).html() + '</div>');
+                } else {
+                    out.push('<p class="mb-1 text-dark" style="line-height:1.6;font-size:13.5px;">' + $('<div>').text(tr).html() + '</p>');
+                }
+            }
+        });
+        flushTbl();
+        return out.join('');
+    }
+
+    html += '<h6 class="font-weight-bold mt-4 mb-2 text-dark border-top pt-3"><i class="fas fa-file-alt mr-1 text-warning"></i> Isi Dokumen Lengkap</h6>'
+        + '<div class="border rounded p-3 bg-white" style="max-height:600px;overflow:auto;">' + formatIsiDokumenPreview(aiLastDoc.isi_dokumen) + '</div>';
+    $('#aiHasil').html(html);
+    $('#aiHasilWrap').show();
+    Swal.fire({ icon: 'success', title: 'Selesai', text: 'Dokumen ' + (res.jenis_perangkat || '') + ' berhasil dibuat.', timer: 1800, showConfirmButton: false });
+}
 $(document).on('click', '#btnSimpanAI', function() {
     if (!aiLastDoc || !aiLastDoc.judul) { Swal.fire({ icon: 'warning', title: 'Kosong', text: 'Belum ada hasil untuk disimpan.' }); return; }
     var payload = {
