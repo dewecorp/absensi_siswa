@@ -1100,27 +1100,33 @@ if (!function_exists('ai_parse_chapter_list')) {
         $t = str_replace(["\r\n", "\r"], "\n", $text);
         $items = [];
 
-        // Format berprefix "Bab N - Judul".
-        if (preg_match_all('/\bBab\s*(\d+)\s*[-–—:.)]?\s*([^,;\n]+)/iu', $t, $m, PREG_SET_ORDER)) {
+        // Format berprefix "Bab N - Judul" atau baris yang mengandung Bab N.
+        if (preg_match_all('/(?:Bab\s*(\d+)\s*[-–—:.)]?\s*([^\n,;]+)|(\d+)\s*[.)]\s*([^\n,;]+))/iu', $t, $m, PREG_SET_ORDER)) {
             foreach ($m as $row) {
-                $judul = trim(preg_replace('/\s+/u', ' ', (string)$row[2]));
-                $judul = trim($judul, " \t-–—:.");
-                if ($judul !== '') {
-                    $items[] = ['no' => (int)$row[1], 'judul' => $judul];
+                $num = !empty($row[1]) ? (int)$row[1] : (!empty($row[3]) ? (int)$row[3] : 0);
+                $title = trim(preg_replace('/\s+/u', ' ', (string)(!empty($row[2]) ? $row[2] : $row[4])));
+                $title = trim($title, " \t-–—:.");
+                if ($title !== '' && mb_strlen($title) > 2) {
+                    // Abaikan jika judulnya hanya berupa sub-butir A/B/C
+                    if (preg_match('/^[A-Z]\.\s*$/u', $title)) continue;
+                    $items[] = ['no' => $num, 'judul' => $title];
                 }
             }
         }
 
-        // Format bernomor "1. Judul, 2. Judul" atau "1) Judul".
+        // Format bernomor "1. Judul, 2. Judul" atau "1) Judul" atau sub-item huruf "A. Iklan".
         if (count($items) < 2) {
             $items = [];
             $parts = preg_split('/\s*[,;\n]\s*/u', $t) ?: [];
             foreach ($parts as $p) {
-                if (preg_match('/^(\d+)\s*[.)]\s*(.+)$/u', trim($p), $mm)) {
-                    $judul = trim(preg_replace('/\s+/u', ' ', (string)$mm[2]));
+                $p_trimmed = trim($p);
+                if (preg_match('/^(?:\bBab\s*(\d+)|\b(\d+)\s*[.)]|[A-Z]\s*[.)])\s*(.+)$/u', $p_trimmed, $mm)) {
+                    $chapter_no = !empty($mm[1]) ? (int)$mm[1] : (!empty($mm[2]) ? (int)$mm[2] : 0);
+                    $judul = trim(preg_replace('/\s+/u', ' ', (string)end($mm)));
                     $judul = trim($judul, " \t-–—:.");
-                    if ($judul !== '') {
-                        $items[] = ['no' => (int)$mm[1], 'judul' => $judul];
+                    if ($judul !== '' && mb_strlen($judul) > 2) {
+                        // Jika ada nomor bab eksplisit (misal Bab 6), pakai itu; jika sub-item huruf (A. Iklan), kita lewati atau kelompokkan jika perlu, tapi fokus pada Bab utama.
+                        $items[] = ['no' => $chapter_no, 'judul' => $judul];
                     }
                 }
             }

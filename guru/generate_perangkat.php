@@ -428,8 +428,15 @@ include '../templates/sidebar.php';
                             </div>
                             <div class="col-md-6 form-group" id="wrapper_ai_materi">
                                 <label class="font-weight-bold">Materi Detail <span class="text-muted small font-weight-normal">(opsional — ketik manual / tempel ringkasan materi)</span></label>
-                                <textarea name="materi" id="ai_materi" class="form-control" rows="10" style="min-height: 220px;" placeholder="Tempel RINGKASAN materi di sini. Kolom ini DIBACA sebagai acuan utama... (bisa digabung dengan file upload)"></textarea>
-                                <small class="text-muted d-block mt-1"><i class="fas fa-book-open mr-1"></i>Isi ringkasan/bab yang relevan saja — jangan tempel ebook penuh.</small>
+                                <textarea name="materi" id="ai_materi" class="form-control" rows="10" style="min-height: 220px;" placeholder="Contoh Format Baku:
+Bab 1 Nama Judul Bab
+- Submateri atau ringkasan singkat topik 1
+- Submateri atau ringkasan singkat topik 2
+
+Bab 2 Nama Judul Bab
+- Ringkasan topik 1
+- Ringkasan topik 2"></textarea>
+                                <small class="text-muted d-block mt-1"><i class="fas fa-book-open mr-1"></i><b>Aturan Input:</b> Gunakan awalan <b>"Bab X [Judul]"</b> per bab. Jangan menempel ebook penuh atau teks acak.</small>
                             </div>
                             <div class="col-md-6 form-group" id="wrapper_ai_instruksi_tambahan">
                                 <label class="font-weight-bold">Instruksi Tambahan <span class="text-muted small font-weight-normal">(opsional — perintah khusus tambahan)</span></label>
