@@ -3354,10 +3354,17 @@ if (!function_exists('ai_format_perangkat_html')) {
         $raw = ai_apply_identity_placeholders($raw, $identity);
         $raw = trim(ai_fix_placeholder_tables(ai_normalize_langkah_tables(ai_normalize_escaped_text($raw))));
         
-        // Pecah baris Sarana & Prasarana serta Model Pembelajaran yang digabung pakai pipa (|) menjadi baris baru (vertical list)
-        $raw = preg_replace('/(- (?:Materi Pokok|Alat dan Bahan|Media Pembelajaran|Sumber Belajar|Model & Pendekatan|Metode|Teknik|Strategi Pembelajaran Berdiferensiasi):.*?)\s*\|\s*/ui', "$1\n   ", $raw);
-        $raw = preg_replace('/(\d+\.\s+[^|]+)\s*\|\s*/u', "$1\n   ", $raw);
-        $raw = preg_replace('/([a-z]\.\s+[^|]+)\s*\|\s*/u', "$1\n   ", $raw);
+        // Pecah baris Sarana & Prasarana serta Model Pembelajaran yang digabung pakai pipa (|)
+        // menjadi baris baru (vertical list). Diproses PER BARIS agar regex tidak
+        // menyeberangi baris baru dan merusak header tabel (mis. "No | Pertemuan | ...").
+        $raw = preg_replace_callback('/^.*$/mu', function ($m) {
+            $line = $m[0];
+            if (strpos($line, '|') === false) return $line;
+            if (preg_match('/^\s*(?:- (?:Materi Pokok|Alat dan Bahan|Media Pembelajaran|Sumber Belajar|Model & Pendekatan|Metode|Teknik|Strategi Pembelajaran Berdiferensiasi)\b|\d+\.\s|[a-z]\.\s)/u', $line)) {
+                return preg_replace('/\s*\|\s*/u', "\n   ", $line);
+            }
+            return $line;
+        }, $raw);
         if ($is_lkpd) {
             $raw = ai_remove_signature_block($raw);
         }
