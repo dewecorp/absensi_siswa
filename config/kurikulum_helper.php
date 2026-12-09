@@ -487,17 +487,23 @@ if (!function_exists('kurikulum_ref_kategori_labels')) {
 }
 
 if (!function_exists('kurikulum_ref_kurikulum_options')) {
-    // Opsi dropdown kurikulum: kategori inti + kunci lain yang ada di DB.
-    // Nama mengikuti sumber referensi kurikulum, bukan hardcode di tiap halaman.
+    // Opsi kurikulum: label CP diambil dari nama dokumen referensi aktif agar
+    // sinkron dengan yang tampil di generator. Non-CP tetap memakai kategori.
     function kurikulum_ref_kurikulum_options(PDO $pdo): array {
         kurikulum_ref_ensure_schema($pdo);
         $out = kurikulum_ref_kategori_labels();
         try {
-            $rows = $pdo->query("SELECT kurikulum_key FROM tb_kurikulum_referensi WHERE is_active=1 GROUP BY kurikulum_key ORDER BY MAX(updated_at) DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $rows = $pdo->query("SELECT kurikulum_key, jenis_dokumen, nama_dokumen FROM tb_kurikulum_referensi WHERE is_active=1 ORDER BY updated_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
             foreach ($rows as $r) {
                 $k = trim((string)($r['kurikulum_key'] ?? ''));
-                if ($k === '' || $k === 'UMUM' || isset($out[$k])) continue;
-                $out[$k] = $k;
+                if ($k === '' || $k === 'UMUM') continue;
+                if (kurikulum_ref_is_cp_doc($r)) {
+                    $nama = trim((string)($r['nama_dokumen'] ?? ''));
+                    if ($nama !== '') $out[$k] = $nama;
+                } elseif (!isset($out[$k])) {
+                    $nama = trim((string)($r['nama_dokumen'] ?? ''));
+                    $out[$k] = $nama !== '' ? $nama : $k;
+                }
             }
         } catch (Throwable $e) {
             // biarkan kategori inti bila query gagal
@@ -530,25 +536,36 @@ if (!function_exists('kurikulum_ref_normalize_input_key')) {
 if (!function_exists('kurikulum_ref_cp_options')) {
     // Opsi generator: HANYA dokumen CP. Pedoman implementasi (KMA/KBC) tidak
     // dimasukkan ke generator; generator cukup memakai CP resmi.
-    // Opsi dibangun dari referensi aktif agar kunci/kategori CP baru otomatis muncul.
+    // Label = nama dokumen CP pada referensi aktif (bukan hardcode nama kurikulum),
+    // agar guru melihat nama kurikulum yang benar-benar dipakai generator.
     function kurikulum_ref_cp_options(PDO $pdo): array {
-        $labels = kurikulum_ref_kurikulum_options($pdo);
+        kurikulum_ref_ensure_schema($pdo);
+        $core = ['CP_BSKAP_046', 'CP_PAI_9941'];
         $out = [];
-        foreach (['CP_BSKAP_046', 'CP_PAI_9941'] as $k) {
-            if (isset($labels[$k])) $out[$k] = $labels[$k];
-        }
         try {
-            $rows = $pdo->query("SELECT kurikulum_key, jenis_dokumen, nama_dokumen FROM tb_kurikulum_referensi WHERE is_active=1")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $rows = $pdo->query("SELECT kurikulum_key, jenis_dokumen, nama_dokumen FROM tb_kurikulum_referensi WHERE is_active=1 ORDER BY updated_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
             foreach ($rows as $r) {
                 $k = trim((string)($r['kurikulum_key'] ?? ''));
                 if ($k === '' || isset($out[$k])) continue;
                 if (!kurikulum_ref_is_cp_doc($r)) continue;
-                $out[$k] = $labels[$k] ?? $k;
+                $nama = trim((string)($r['nama_dokumen'] ?? ''));
+                $out[$k] = $nama !== '' ? $nama : $k;
             }
         } catch (Throwable $e) {
-            // biarkan kategori inti bila query gagal
+            // biarkan fallback bila query gagal
         }
-        return $out ?: ['CP_BSKAP_046' => 'CP Mapel Umum', 'CP_PAI_9941' => 'CP Mapel Agama'];
+        // Kategori CP inti tetap harus ada walau dokumennya belum diunggah.
+        if (!isset($out['CP_BSKAP_046'])) $out['CP_BSKAP_046'] = 'CP Mapel Umum';
+        if (!isset($out['CP_PAI_9941'])) $out['CP_PAI_9941'] = 'CP Mapel Agama';
+        // Urutkan kategori inti di depan, kunci CP lain menyusul sesuai referensi.
+        $ordered = [];
+        foreach ($core as $k) {
+            if (isset($out[$k])) $ordered[$k] = $out[$k];
+        }
+        foreach ($out as $k => $v) {
+            if (!isset($ordered[$k])) $ordered[$k] = $v;
+        }
+        return $ordered;
     }
 }
 
