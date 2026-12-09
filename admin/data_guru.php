@@ -1829,7 +1829,7 @@ function setImportType(type) {
             // Add Bulk Edit Modal
             echo '<!-- Bulk Edit Modal -->
             <div class="modal fade" id="bulkEditModal" tabindex="-1" role="dialog" aria-labelledby="bulkEditModalLabel" aria-hidden="true">
-                <div class="modal-dialog modal-lg" role="document">
+                <div class="modal-dialog modal-dialog-scrollable" style="max-width: 1140px;" role="document">
                     <div class="modal-content">
                         <div class="modal-header">
                             <h5 class="modal-title" id="bulkEditModalLabel">Edit Data Terpilih</h5>
@@ -1842,15 +1842,23 @@ function setImportType(type) {
                                 <input type="hidden" name="bulk_edit_guru" value="1">
                                 <p class="mb-3">Edit data untuk <strong id="bulkEditCount">0</strong> data guru yang dipilih:</p>
                                 <div class="table-responsive">
-                                    <table class="table table-bordered table-sm">
+                                    <table class="table table-bordered table-sm" style="table-layout: fixed; width: 100%; min-width: 820px;">
+                                        <colgroup>
+                                            <col style="width: 4%;">
+                                            <col style="width: 18%;">
+                                            <col style="width: 18%;">
+                                            <col style="width: 11%;">
+                                            <col style="width: 27%;">
+                                            <col style="width: 22%;">
+                                        </colgroup>
                                         <thead>
                                             <tr>
-                                                <th width="5%">No</th>
-                                                <th width="20%">Nama Guru</th>
-                                                <th width="20%">Nama Baru</th>
-                                                <th width="15%">Kode Guru Baru</th>
-                                                <th width="20%">NUPTK Baru</th>
-                                                <th width="20%">Jenis Kelamin</th>
+                                                <th>No</th>
+                                                <th>Nama Guru</th>
+                                                <th>Nama Baru</th>
+                                                <th>Kode Guru Baru</th>
+                                                <th>NUPTK Baru</th>
+                                                <th>Jenis Kelamin</th>
                                             </tr>
                                         </thead>
                                         <tbody>
