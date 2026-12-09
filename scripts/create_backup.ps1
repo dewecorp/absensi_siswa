@@ -24,7 +24,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $excludedDirs = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
-@('.git', 'backups', 'node_modules', 'vendor', 'sessions', 'cache', 'tmp', 'temp') | ForEach-Object {
+@('.git', 'backups', 'node_modules', 'sessions', 'cache', 'tmp', 'temp') | ForEach-Object {
     [void]$excludedDirs.Add($_)
 }
 

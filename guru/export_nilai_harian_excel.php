@@ -1,7 +1,15 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
-require_once '../vendor/autoload.php';
+
+// PhpSpreadsheet opsional: jika folder vendor tidak ter-upload ke hosting,
+// ekspor tetap jalan memakai fallback HTML-Excel tanpa dependensi.
+$vendorAutoload = __DIR__ . '/../vendor/autoload.php';
+$hasPhpSpreadsheet = false;
+if (file_exists($vendorAutoload)) {
+    require_once $vendorAutoload;
+    $hasPhpSpreadsheet = class_exists('PhpOffice\\PhpSpreadsheet\\Spreadsheet');
+}
 
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -70,6 +78,8 @@ $class_info = $stmt->fetch(PDO::FETCH_ASSOC);
 $stmt = $pdo->prepare("SELECT * FROM tb_mata_pelajaran WHERE id_mapel = ?");
 $stmt->execute([$selected_mapel_id]);
 $mapel_info = $stmt->fetch(PDO::FETCH_ASSOC);
+$class_info = $class_info ?: [];
+$mapel_info = $mapel_info ?: [];
 
 // Get Students
 $stmt = $pdo->prepare("SELECT * FROM tb_siswa WHERE id_kelas = ? ORDER BY nama_siswa ASC");
@@ -110,9 +120,15 @@ if (!empty($grade_headers)) {
     }
 }
 
+// Nama file dasar (dipakai mode xlsx maupun fallback)
+$filenameBase = 'Nilai_Harian_' . str_replace(' ', '_', $class_info['nama_kelas'] ?? '') . '_' . str_replace(' ', '_', $mapel_info['nama_mapel'] ?? '') . '_' . date('Y-m-d');
+
 // Create Spreadsheet
-$spreadsheet = new Spreadsheet();
-$sheet = $spreadsheet->getActiveSheet();
+if ($hasPhpSpreadsheet) {
+    try {
+    ob_start();
+    $spreadsheet = new Spreadsheet();
+    $sheet = $spreadsheet->getActiveSheet();
 
 // Set Properties
 $spreadsheet->getProperties()
@@ -263,12 +279,73 @@ $row += 4;
 $sheet->setCellValue($lastCol . $row, getGuruName($pdo, $id_guru) ?: '.........................');
 
 // Output
-$filename = 'Nilai_Harian_' . str_replace(' ', '_', $class_info['nama_kelas']) . '_' . str_replace(' ', '_', $mapel_info['nama_mapel']) . '_' . date('Y-m-d') . '.xlsx';
+$filename = $filenameBase . '.xlsx';
 
-header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $writer = new Xlsx($spreadsheet);
+    $writer->save('php://output');
+    $xlsx = ob_get_clean();
+
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment;filename="' . $filename . '"');
+    header('Cache-Control: max-age=0');
+    header('Content-Length: ' . strlen($xlsx));
+    echo $xlsx;
+    exit;
+    } catch (\Throwable $e) {
+        while (ob_get_level() > 0) { ob_end_clean(); }
+        error_log('Export nilai harian xlsx gagal: ' . $e->getMessage());
+        $hasPhpSpreadsheet = false;
+    }
+}
+
+// Fallback: HTML-Excel tanpa PhpSpreadsheet / ZipArchive (hosting tanpa vendor)
+$filename = $filenameBase . '.xls';
+header('Content-Type: application/vnd.ms-excel; charset=utf-8');
 header('Content-Disposition: attachment;filename="' . $filename . '"');
 header('Cache-Control: max-age=0');
-
-$writer = new Xlsx($spreadsheet);
-$writer->save('php://output');
+echo "\xEF\xBB\xBF";
+echo '<html><head><meta charset="utf-8"></head><body>';
+echo '<table border="1" cellspacing="0" cellpadding="4">';
+$colspan = 2 + count($grade_headers) * 2 + 1;
+echo '<tr><td colspan="' . $colspan . '" align="center"><b>' . htmlspecialchars(strtoupper($school_profile['nama_yayasan'] ?? '')) . '</b></td></tr>';
+echo '<tr><td colspan="' . $colspan . '" align="center"><b>' . htmlspecialchars(strtoupper($school_profile['nama_madrasah'] ?? '')) . '</b></td></tr>';
+echo '<tr><td colspan="' . $colspan . '" align="center">' . htmlspecialchars($school_profile['alamat'] ?? '') . '</td></tr>';
+echo '<tr><td colspan="' . $colspan . '"></td></tr>';
+echo '<tr><td colspan="' . $colspan . '" align="center"><b>DAFTAR NILAI HARIAN</b></td></tr>';
+echo '<tr><td colspan="' . $colspan . '">KELAS: ' . htmlspecialchars($class_info['nama_kelas'] ?? '') . '</td></tr>';
+echo '<tr><td colspan="' . $colspan . '">MATA PELAJARAN: ' . htmlspecialchars($mapel_info['nama_mapel'] ?? '') . '</td></tr>';
+echo '<tr><td colspan="' . $colspan . '">GURU: ' . htmlspecialchars(getGuruName($pdo, $id_guru) ?: '.........................') . '</td></tr>';
+echo '<tr><td colspan="' . $colspan . '">WALI KELAS: ' . htmlspecialchars($class_info['wali_kelas'] ?? '.........................') . '</td></tr>';
+echo '<tr><td colspan="' . $colspan . '"></td></tr>';
+echo '<tr><th rowspan="3">NO</th><th rowspan="3">NAMA SISWA</th>';
+foreach ($grade_headers as $header) {
+    echo '<th colspan="2">' . htmlspecialchars($header['nama_penilaian']) . '</th>';
+}
+echo '<th rowspan="3">RERATA</th></tr>';
+echo '<tr>';
+foreach ($grade_headers as $header) {
+    echo '<th colspan="2"><i>' . htmlspecialchars($header['materi'] ?? '-') . '</i></th>';
+}
+echo '</tr><tr>';
+foreach ($grade_headers as $header) {
+    echo '<th>Nilai</th><th>Jadi</th>';
+}
+echo '</tr>';
+$no = 1;
+foreach ($students as $student) {
+    echo '<tr><td align="center">' . $no++ . '</td><td>' . htmlspecialchars($student['nama_siswa']) . '</td>';
+    $total = 0; $count = 0;
+    foreach ($grade_headers as $header) {
+        $data = $grades_data[$student['id_siswa']][$header['id_header']] ?? ['nilai' => '', 'nilai_jadi' => ''];
+        echo '<td align="center">' . htmlspecialchars((string)$data['nilai']) . '</td>';
+        echo '<td align="center">' . htmlspecialchars((string)$data['nilai_jadi']) . '</td>';
+        if ($data['nilai'] !== '' && $data['nilai'] !== null) {
+            $valFloat = (float)$data['nilai'];
+            if ($valFloat > 0) { $total += $valFloat; $count++; }
+        }
+    }
+    $avg = $count > 0 ? round($total / $count, 1) : '-';
+    echo '<td align="center">' . htmlspecialchars((string)$avg) . '</td></tr>';
+}
+echo '</table></body></html>';
 exit;
