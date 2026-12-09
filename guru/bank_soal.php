@@ -481,6 +481,7 @@ $f_mapel = (int)($_GET['f_mapel'] ?? 0);
 $f_kelas = (int)($_GET['f_kelas'] ?? 0);
 $f_status = trim((string)($_GET['f_status'] ?? ''));
 $f_asesmen = trim((string)($_GET['f_asesmen'] ?? ''));
+$f_semester = trim((string)($_GET['f_semester'] ?? ''));
 
 if ($is_admin_or_kepala) {
     $where = ["1=1"];
@@ -505,6 +506,15 @@ if ($f_status !== '') {
 if ($f_asesmen !== '') {
     $where[] = "b.jenis_asesmen = ?";
     $params[] = $f_asesmen;
+}
+if ($f_semester !== '') {
+    // Samakan variasi penulisan semester (1/Ganjil/Semester 1).
+    $is_sem1 = (stripos($f_semester, '1') !== false || stripos($f_semester, 'ganjil') !== false);
+    if ($is_sem1) {
+        $where[] = "LOWER(COALESCE(b.semester,'')) IN ('semester 1','1','ganjil','smt 1','smt1')";
+    } else {
+        $where[] = "LOWER(COALESCE(b.semester,'')) IN ('semester 2','2','genap','smt 2','smt2')";
+    }
 }
 
 $where_sql = implode(' AND ', $where);
@@ -730,7 +740,7 @@ include '../templates/sidebar.php';
                         <?php if (isset($_GET['session_type'])): ?>
                             <input type="hidden" name="session_type" value="<?= htmlspecialchars($_GET['session_type']) ?>">
                         <?php endif; ?>
-                        <div class="col-12 col-md-4 mb-2">
+                        <div class="col-12 col-md-3 mb-2">
                             <label class="small font-weight-bold">Mata Pelajaran</label>
                             <select name="f_mapel" class="form-control form-control-sm" onchange="this.form.submit()">
                                 <option value="">-- Semua Mapel --</option>
@@ -739,7 +749,7 @@ include '../templates/sidebar.php';
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-12 col-md-4 mb-2">
+                        <div class="col-12 col-md-3 mb-2">
                             <label class="small font-weight-bold">Kelas</label>
                             <select name="f_kelas" class="form-control form-control-sm" onchange="this.form.submit()">
                                 <option value="">-- Semua Kelas --</option>
@@ -748,7 +758,15 @@ include '../templates/sidebar.php';
                                 <?php endforeach; ?>
                             </select>
                         </div>
-                        <div class="col-12 col-md-4 mb-2">
+                        <div class="col-12 col-md-3 mb-2">
+                            <label class="small font-weight-bold">Semester</label>
+                            <select name="f_semester" class="form-control form-control-sm" onchange="this.form.submit()">
+                                <option value="">-- Semua Semester --</option>
+                                <option value="Semester 1" <?= $f_semester === 'Semester 1' ? 'selected' : '' ?>>Semester 1 (Ganjil)</option>
+                                <option value="Semester 2" <?= $f_semester === 'Semester 2' ? 'selected' : '' ?>>Semester 2 (Genap)</option>
+                            </select>
+                        </div>
+                        <div class="col-12 col-md-3 mb-2">
                             <label class="small font-weight-bold">Jenis Asesmen</label>
                             <select name="f_asesmen" class="form-control form-control-sm" onchange="this.form.submit()">
                                 <option value="">-- Semua Asesmen --</option>
@@ -805,6 +823,17 @@ include '../templates/sidebar.php';
 
                                 $tot_butir = (int)$p['jumlah_butir'] + (int)($extra_butir[$p['kode_paket']] ?? 0);
                                 $tgl_fmt = !empty($p['created_at']) ? date('d M Y', strtotime($p['created_at'])) : '-';
+                                $sem_raw = trim((string)($p['semester'] ?? ''));
+                                $sem_label = '';
+                                if ($sem_raw !== '') {
+                                    if (stripos($sem_raw, 'ganjil') !== false || preg_match('/(?:^|\D)1(?:\D|$)/', $sem_raw)) {
+                                        $sem_label = 'Semester 1';
+                                    } elseif (stripos($sem_raw, 'genap') !== false || preg_match('/(?:^|\D)2(?:\D|$)/', $sem_raw)) {
+                                        $sem_label = 'Semester 2';
+                                    } else {
+                                        $sem_label = $sem_raw;
+                                    }
+                                }
                                 $ext_asli = !empty($p['file_soal']) ? strtoupper(pathinfo((string)$p['file_soal'], PATHINFO_EXTENSION)) : '';
                                 ?>
                                 <div class="col-12 col-md-6 col-xl-6 d-flex align-items-stretch soal-card-col">
@@ -856,6 +885,9 @@ include '../templates/sidebar.php';
                                                 </span>
                                                 <span class="badge badge-light border text-dark px-2 py-1 font-weight-bold" style="font-size: 11px; border-radius: 5px;">
                                                     <i class="fas fa-chalkboard text-info mr-1"></i> Kelas <?= htmlspecialchars($p['nama_kelas'] ?? '-') ?>
+                                                </span>
+                                                <span class="badge badge-light border text-dark px-2 py-1 font-weight-bold" style="font-size: 11px; border-radius: 5px;">
+                                                    <i class="fas fa-calendar-check text-success mr-1"></i> <?= htmlspecialchars($sem_label !== '' ? $sem_label : 'Semester -') ?>
                                                 </span>
                                                 <span class="badge badge-light border text-muted px-2 py-1" style="font-size: 11px; border-radius: 5px;">
                                                     <i class="far fa-calendar-alt mr-1"></i> <?= htmlspecialchars($tgl_fmt) ?>
