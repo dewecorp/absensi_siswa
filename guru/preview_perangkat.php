@@ -338,8 +338,12 @@ $page_title = 'Baca: ' . htmlspecialchars($perangkat['judul']);
                             <div style="background:#f1f5f9;border-bottom:1px solid #cbd5e1;padding:8px 12px;font-size:12.5px;font-weight:800;color:#1e3a8a;text-transform:uppercase;letter-spacing:0.3px;">
                                 <i class="<?= $item[2] ?> mr-1 text-primary"></i> <?= htmlspecialchars($item[0]) ?>
                             </div>
-                            <div style="padding:12px 14px;font-size:13.5px;line-height:1.65;color:#0f172a;white-space:pre-wrap;background:#ffffff;">
-                                <?= htmlspecialchars($val) ?>
+                            <div style="padding:12px 14px;font-size:13.5px;line-height:1.65;color:#0f172a;background:#ffffff;">
+                                <?php if ($item[0] === 'Capaian Pembelajaran (CP)' && function_exists('ai_format_cp_html')): ?>
+                                    <?= ai_format_cp_html($val) ?>
+                                <?php else: ?>
+                                    <div style="white-space:pre-wrap;"><?= htmlspecialchars($val) ?></div>
+                                <?php endif; ?>
                             </div>
                         </div>
                     <?php endforeach; ?>

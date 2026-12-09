@@ -675,6 +675,9 @@ if (!function_exists('kurikulum_ref_mapel_kind')) {
 
 if (!function_exists('kurikulum_ref_cp_aliases')) {
     function kurikulum_ref_cp_aliases(string $mapel): array {
+        if (stripos($mapel, 'IPAS') !== false || stripos($mapel, 'alam dan sosial') !== false) {
+            return ['IPAS', 'Ilmu Pengetahuan Alam dan Sosial'];
+        }
         $kind = kurikulum_ref_mapel_kind($mapel);
         $out = [];
         switch ($kind) {
@@ -727,10 +730,23 @@ if (!function_exists('kurikulum_ref_cp_extract')) {
         if ($len === 0 || $letter === '' || !$aliases) return '';
 
         $section_starts = [];
+        // Cocokkan nama mapel sebagai KATA UTUH. Tanpa ini "IPAS" ikut cocok di
+        // dalam kata "berpartisipasi" dan CP mapel lain ikut terambil.
+        $is_boundary = static function (string $hay, int $pos, string $alias): bool {
+            if ($pos > 0) {
+                $prev = mb_substr($hay, $pos - 1, 1);
+                if ($prev !== '' && preg_match('/[\p{L}\p{N}]/u', $prev)) return false;
+            }
+            $next = mb_substr($hay, $pos + mb_strlen($alias), 1);
+            if ($next !== '' && preg_match('/[\p{L}\p{N}]/u', $next)) return false;
+            return true;
+        };
         foreach ($aliases as $alias) {
             $off = 0;
             $found = 0;
             while (($p = mb_stripos($flat, $alias, $off)) !== false && $found < 40) {
+                $off = $p + max(1, mb_strlen($alias));
+                if (!$is_boundary($flat, $p, $alias)) continue;
                 $found++;
                 $before = rtrim(mb_substr($flat, max(0, $p - 110), min(110, $p)));
                 // Judul bagian harus tepat diakhiri "CAPAIAN PEMBELAJARAN" (atau "CP")
@@ -739,7 +755,6 @@ if (!function_exists('kurikulum_ref_cp_extract')) {
                 if (preg_match('/CAPAIAN PEMBELAJARAN\s*$/iu', $before) || preg_match('/\bCP\s*$/iu', $before)) {
                     $section_starts[] = $p;
                 }
-                $off = $p + max(1, mb_strlen($alias));
             }
         }
         // Heading "CAPAIAN PEMBELAJARAN ... mapel" (nama mapel muncul setelah judul).
@@ -748,7 +763,8 @@ if (!function_exists('kurikulum_ref_cp_extract')) {
             while (($p = mb_stripos($flat, 'CAPAIAN PEMBELAJARAN', $off)) !== false) {
                 $after = mb_substr($flat, $p, 260);
                 foreach ($aliases as $alias) {
-                    if (mb_stripos($after, $alias) !== false) {
+                    $p2 = mb_stripos($after, $alias);
+                    if ($p2 !== false && $is_boundary($after, $p2, $alias)) {
                         $section_starts[] = $p;
                         break;
                     }
@@ -757,11 +773,14 @@ if (!function_exists('kurikulum_ref_cp_extract')) {
                 if (count($section_starts) > 30) break;
             }
         }
-        // Fallback: kemunculan mapel pertama.
+        // Fallback: kemunculan mapel pertama (kata utuh).
         if (empty($section_starts)) {
             foreach ($aliases as $alias) {
-                $p = mb_stripos($flat, $alias);
-                if ($p !== false) { $section_starts[] = $p; break; }
+                $off = 0;
+                while (($p = mb_stripos($flat, $alias, $off)) !== false) {
+                    if ($is_boundary($flat, $p, $alias)) { $section_starts[] = $p; break 2; }
+                    $off = $p + max(1, mb_strlen($alias));
+                }
             }
         }
         $section_starts = array_values(array_unique($section_starts));
@@ -882,6 +901,67 @@ if (!function_exists('kurikulum_ref_cp_text')) {
             }
         }
         return ['text' => '', 'source' => ''];
+    }
+}
+
+if (!function_exists('kurikulum_ref_cp_ringkas')) {
+    // Ambil butir CP yang relevan untuk satu bab/topik dari teks CP resmi.
+    // Dipakai agar kolom "Elemen & Ringkasan CP" tidak menyalin CP umum yang sama
+    // ke semua bab (mis. semua bab Wali Sanga memakai CP dakwah Rasulullah).
+    function kurikulum_ref_cp_ringkas(string $cp_text, string $judul = '', int $max_chars = 240): string {
+        $text = kurikulum_ref_cp_norm($cp_text);
+        if ($text === '') return '';
+
+        // Buang awalan "Pada akhir fase X, murid memiliki kemampuan sebagai berikut."
+        // agar penilaian relevansi fokus ke butir CP, bukan kalimat pembuka.
+        $body = preg_replace('/^Pada akhir fase\s+[A-F][^.]*\.\s*/iu', '', $text);
+        if ($body === null || trim($body) === '') $body = $text;
+
+        // Pecah per butir/sub-butir: titik koma, bullet, atau penanda nomor "2.1.".
+        $parts = preg_split('/;\s*|●\s*|•\s*|\s*(?=\d{1,2}\.\d{1,2}\.?\s*[A-Z])/u', $body) ?: [];
+        $parts = array_values(array_filter(array_map('trim', $parts), static function ($p) {
+            return mb_strlen((string)$p) >= 20;
+        }));
+        if (!$parts) $parts = [trim($body)];
+
+        $title = mb_strtolower($judul);
+        $tokens = preg_split('/[^a-z0-9]+/u', $title) ?: [];
+        $stop = ['bab', 'materi', 'tentang', 'dengan', 'dalam', 'untuk', 'pada', 'kelas', 'semester', 'dan', 'atau', 'yang', 'serta', 'secara', 'bagian', 'topik', 'sub'];
+        $tokens = array_values(array_diff(array_unique(array_filter($tokens, static function ($t) {
+            return mb_strlen((string)$t) >= 4;
+        })), $stop));
+        // Sinonim domain: judul "Sunan ..." / "Wali ..." merujuk Wali Sanga.
+        if (preg_match('/\b(sunan|wali)\b/u', $title)) {
+            $tokens[] = 'wali';
+            $tokens[] = 'sanga';
+        }
+
+        $best = '';
+        $best_score = 0;
+        foreach ($parts as $p) {
+            $pl = mb_strtolower($p);
+            $score = 0;
+            foreach ($tokens as $t) {
+                if (mb_strpos($pl, $t) !== false) {
+                    $score += max(1, min(3, (int)ceil(mb_strlen($t) / 4)));
+                }
+            }
+            if ($score > $best_score) {
+                $best_score = $score;
+                $best = $p;
+            }
+        }
+        // Tidak ada kecocokan kata kunci: pakai butir pertama sebagai ringkasan.
+        if ($best === '') $best = $parts[0];
+
+        // Bersihkan nomor butir di awal/akhir.
+        $best = preg_replace('/^\d+(?:\.\d+)*\.?\s*/u', '', $best) ?? $best;
+        $best = preg_replace('/\s+\d+(?:\.\d+)*\.?\s*$/u', '', $best) ?? $best;
+        $best = trim($best);
+        if (mb_strlen($best) > $max_chars) {
+            $best = rtrim(mb_substr($best, 0, $max_chars), " ,.;:") . '...';
+        }
+        return $best;
     }
 }
 

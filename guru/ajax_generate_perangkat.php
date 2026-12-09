@@ -269,7 +269,7 @@ if ($aksi === 'generate') {
     $use_chunked = $is_modul_rpp && ($topik === '' || count($explicit_chapters) >= 2);
     // CP resmi dokumen (diisi bila berhasil diekstrak dari referensi kurikulum).
     // Mapel PAI madrasah memakai CP SK Dirjen Pendis 9941/2025, bukan CP BSKAP.
-    $cp_official = kurikulum_ref_cp_text($pdo, (string)($in_base['kurikulum'] ?? ''), $mapel_nama, $kelas_nama, 900);
+    $cp_official = kurikulum_ref_cp_text($pdo, (string)($in_base['kurikulum'] ?? ''), $mapel_nama, $kelas_nama, 2800);
     $cp_text_global = trim((string)($cp_official['text'] ?? ''));
     $acuan_catatan = ai_mapel_is_pai_madrasah($mapel_nama)
         ? 'Acuan kompetensi: SK Dirjen Pendis 9941/2025 (CP PAI & Bahasa Arab Madrasah).'
@@ -294,7 +294,10 @@ if ($aksi === 'generate') {
             }
             foreach ($chapters as $i => $c) {
                 if (trim((string)($c['cp'] ?? '')) === '') {
-                    $chapters[$i]['cp'] = $cp_default;
+                    $cp_ringkas = function_exists('kurikulum_ref_cp_ringkas')
+                        ? kurikulum_ref_cp_ringkas($cp_text_global, (string)($c['judul'] ?? ''), 220)
+                        : '';
+                    $chapters[$i]['cp'] = $cp_ringkas !== '' ? $cp_ringkas : $cp_default;
                 }
             }
         } else {
@@ -316,10 +319,15 @@ if ($aksi === 'generate') {
         if (count($chapters) > 16) {
             $chapters = array_slice($chapters, 0, 16);
         }
-        // Lengkapi CP bab yang kosong dengan CP resmi dokumen (bukan placeholder).
+        // Lengkapi CP bab yang kosong dengan butir CP resmi yang relevan (bukan placeholder).
         if ($cp_text_global !== '') {
             foreach ($chapters as $i => $c) {
-                if (trim((string)($c['cp'] ?? '')) === '') $chapters[$i]['cp'] = $cp_text_global;
+                if (trim((string)($c['cp'] ?? '')) === '') {
+                    $cp_ringkas = function_exists('kurikulum_ref_cp_ringkas')
+                        ? kurikulum_ref_cp_ringkas($cp_text_global, (string)($c['judul'] ?? ''), 220)
+                        : '';
+                    $chapters[$i]['cp'] = $cp_ringkas !== '' ? $cp_ringkas : $cp_text_global;
+                }
             }
         }
         foreach ($chapters as $i => $c) {

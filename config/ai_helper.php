@@ -899,6 +899,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '';
         $lines[] = '  PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) ' . ($is_pai_madrasah ? 'SK DIRJEN PENDIS 9941/2025 (PAI & BAHASA ARAB)' : 'BSKAP 046/2025') . ':';
         $lines[] = '  Tuliskan tabel pemetaan seluruh bab dalam cakupan semester/tahun ini: No | Bab & Topik Materi | Alokasi Waktu (JP & Pertemuan) | Elemen & Ringkasan CP ' . ($is_pai_madrasah ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP 046/2025') . '.';
+        $lines[] = '  * Kolom "Elemen & Ringkasan CP" WAJIB memuat butir CP resmi yang relevan dengan bab pada baris itu. DILARANG menyalin butir CP yang sama ke semua baris dan DILARANG memakai CP bab lain.';
         $lines[] = '';
         $lines[] = '  KEMUDIAN SUSUN UNIT MODUL LENGKAP UNTUK SETIAP BAB SECARA BERURUTAN (BAB 1, BAB 2, DST.):';
         $lines[] = '  Untuk SETIAP BAB (misal Bab 1, lalu Bab 2, dst.), sajikan struktur lengkap berikut:';
@@ -1180,7 +1181,7 @@ if (!function_exists('ai_build_chapter_list_prompt')) {
         $lines[] = '2. Daftarkan SEMUA bab secara berurutan dan konsisten. Untuk input yang sama, daftar bab harus sama.';
         $lines[] = '3. SEMESTER TERPILIH = ' . $scope . '. Daftar bab WAJIB hanya bab pada semester ini (umumnya 4-6 bab). DILARANG KERAS memasukkan bab/materi semester lain. Bila guru memilih Semester 2, bab pertama daftar adalah bab pertama Semester 2 (bukan Bab 1 buku) dan DILARANG mengulang bab Semester 1 (Ganjil).';
         $lines[] = '4. Jika guru memberikan materi/bab acuan, gunakan PERSIS acuan itu sebagai daftar bab (nomor, urutan, dan nama bab). Jangan menambah/mengganti dengan bab lain.';
-        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi/acuan guru), ringkasan CP elemen ' . ($is_pai_madrasah_l ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP 046/2025') . ' yang relevan, perkiraan JP, dan jumlah pertemuan.';
+        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi/acuan guru), ringkasan CP elemen ' . ($is_pai_madrasah_l ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP 046/2025') . ' yang relevan dengan JUDUL BAB ITU, perkiraan JP, dan jumlah pertemuan.';
         $lines[] = '6. Jangan mencampur materi semester lain ke semester yang dipilih. Jangan memindahkan materi yang guru berikan ke semester lain.';
         $lines[] = 'Jawab HANYA JSON valid tanpa markdown memakai skema persis:';
         $lines[] = '{"judul":"Daftar Bab ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . '","chapters":[{"no":1,"judul":"Judul Bab 1","cp":"ringkasan CP elemen bab 1","jp":12,"pertemuan":4},{"no":2,"judul":"Judul Bab 2","cp":"ringkasan CP elemen bab 2","jp":10,"pertemuan":3}]}';
@@ -1230,6 +1231,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '- Tahun Pelajaran: ' . $ta;
         $lines[] = '- Bab: Bab ' . $no . ' â€” ' . $judul_bab;
         $lines[] = '- Ringkasan CP elemen: ' . $cp_bab;
+        $lines[] = '- CP WAJIB SPESIFIK BAB INI: pilih butir CP resmi yang benar-benar relevan dengan "' . $judul_bab . '". Bila teks CP resmi memuat beberapa sub-butir/elemen, kutip HANYA sub-butir yang membahas topik bab ini. DILARANG menyalin butir CP milik bab lain atau CP umum yang tidak membahas topik ini.';
         $lines[] = '- Alokasi: ' . $jp . ' JP (' . $pertemuan . ' kali pertemuan)';
         $lines[] = '- SEMESTER MUTLAK: seluruh isi bab ini harus materi ' . $scope_label . '. DILARANG memasukkan/menukar materi semester lain.';
         $materi_acuan = trim((string)($in['materi'] ?? ''));
@@ -1254,7 +1256,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '';
         $lines[] = 'DASAR KURIKULUM & AKURASI:';
         if ($is_pai_madrasah_p) {
-            $lines[] = '- Acuan kompetensi CP WAJIB: SK Dirjen Pendis Nomor 9941 Tahun 2025 tentang CP PAI dan Bahasa Arab pada Madrasah (bukan CP BSKAP 046). Pakai rumusan CP per mapel+fase yang disuntikkan di atas.';
+            $lines[] = '- Acuan kompetensi CP WAJIB: SK Dirjen Pendis Nomor 9941 Tahun 2025 tentang CP PAI dan Bahasa Arab pada Madrasah (bukan CP BSKAP 046). Pakai rumusan CP per mapel+fase yang disuntikkan di atas, dan pilih sub-butir yang relevan dengan bab ini.';
         } else {
             $lines[] = '- Acuan kompetensi: CP BSKAP Nomor 046/H/KR/2025 (ditetapkan 16 Juli 2025). BSKAP 046/2025 menetapkan CP, bukan nama bab per semester.';
         }
@@ -3211,6 +3213,91 @@ if (!function_exists('ai_fix_placeholder_tables')) {
             $out[] = $raw;
         }
         return implode("\n", $out);
+    }
+}
+
+if (!function_exists('ai_format_cp_html')) {
+    // Format teks CP (satu paragraf panjang) menjadi tabel butir yang rapi.
+    // Struktur: kalimat pembuka + tabel No | Butir CP, dengan nomor butir asli
+    // (mis. 2.1 / 2.2) dipertahankan agar tetap sesuai dokumen resmi.
+    function ai_format_cp_html(string $raw, bool $is_pdf = false): string {
+        $raw = trim(ai_normalize_escaped_text($raw));
+        if ($raw === '') return '';
+
+        $text = str_replace(["\r\n", "\r", "\n", "\t"], ' ', $raw);
+        $text = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $text) ?? $text;
+        $text = preg_replace('/\s+/u', ' ', $text) ?? $text;
+        $text = trim($text);
+
+        $intro = '';
+        // Pisahkan kalimat pembuka "Pada akhir fase ... sebagai berikut." dari butir CP.
+        if (preg_match('/^(Pada akhir[^.]{0,240}?\.)\s*(.*)$/isu', $text, $m)) {
+            $intro = trim((string)$m[1]);
+            $text = trim((string)$m[2]);
+        }
+        if ($intro === '' && preg_match('/^(.*?)(?=(?<![\d.])\d{1,2}\.\d{1,2}\.?\s|[●•])/u', $text, $m)) {
+            $intro = trim((string)$m[1]);
+            $text = trim(mb_substr($text, mb_strlen((string)$m[1])));
+        }
+
+        // Data lama menyimpan CP sebagai daftar "Bab 1: ... Bab 2: ..." dalam satu baris.
+        $text = preg_replace('/\s*(?=Bab\s+\d+\s*:)/iu', "\n", $text) ?? $text;
+
+        // Tandai butir bernomor dan bullet agar bisa dipecah menjadi baris tabel.
+        $text = preg_replace('/(?<![\d.])(\d{1,2}\.\d{1,2}\.?)\s*/u', "\n@@$1@@ ", $text) ?? $text;
+        $text = preg_replace('/\s*[●•]\s*/u', "\n@@B@@ ", $text) ?? $text;
+
+        $items = [];
+        $cur_sec = '';
+        foreach (preg_split('/\n+/', $text) ?: [] as $chunk) {
+            $chunk = trim((string)$chunk);
+            if ($chunk === '') continue;
+            if (preg_match('/^@@([^@]+)@@\s*(.*)$/su', $chunk, $mm)) {
+                if ($mm[1] !== 'B') $cur_sec = trim((string)$mm[1]);
+                $chunk = trim((string)$mm[2]);
+            }
+            if ($chunk === '') continue;
+            foreach (preg_split('/\s*;\s*/u', $chunk) ?: [] as $part) {
+                $part = trim((string)$part, " \t\n\r\0\x0B.;");
+                if (mb_strlen($part) < 3) continue;
+                $items[] = ['sec' => $cur_sec, 'text' => $part];
+            }
+        }
+
+        if (!$items) {
+            $style = $is_pdf
+                ? 'margin:0;font-size:10pt;line-height:1.45;color:#111;'
+                : 'margin:0;font-size:14px;line-height:1.7;color:#1e293b;';
+            return '<p style="' . $style . '">' . nl2br(htmlspecialchars($text !== '' ? $text : $raw)) . '</p>';
+        }
+
+        $font = $is_pdf ? '8.8pt' : '13px';
+        $pad = $is_pdf ? '4px 6px' : '8px 10px';
+        $html = '';
+        if ($intro !== '') {
+            $lead_style = $is_pdf
+                ? 'margin:0 0 6px;font-size:10pt;line-height:1.45;color:#111;'
+                : 'margin:0 0 10px;font-size:13.5px;line-height:1.6;color:#334155;';
+            $html .= '<p style="' . $lead_style . '">' . htmlspecialchars($intro) . '</p>';
+        }
+        $wrap = $is_pdf ? '' : '<div style="width:100%;overflow-x:auto;">';
+        $html .= $wrap . '<table style="width:100%;border-collapse:collapse;font-size:' . $font . ';">'
+            . '<thead><tr>'
+            . '<th style="border:1px solid #cbd5e1;background:#f1f5f9;padding:' . $pad . ';width:44px;text-align:center;color:#0f172a;">No</th>'
+            . '<th style="border:1px solid #cbd5e1;background:#f1f5f9;padding:' . $pad . ';text-align:left;color:#0f172a;">Butir Capaian Pembelajaran</th>'
+            . '</tr></thead><tbody>';
+        foreach ($items as $i => $item) {
+            $badge = '';
+            if ($item['sec'] !== '') {
+                $badge = '<span style="display:inline-block;min-width:34px;margin-right:6px;padding:1px 6px;border-radius:4px;background:#e0e7ff;color:#3730a3;font-weight:700;font-size:' . ($is_pdf ? '8pt' : '11.5px') . ';">' . htmlspecialchars((string)$item['sec']) . '</span>';
+            }
+            $html .= '<tr>'
+                . '<td style="border:1px solid #cbd5e1;padding:' . $pad . ';text-align:center;vertical-align:top;color:#334155;">' . ($i + 1) . '</td>'
+                . '<td style="border:1px solid #cbd5e1;padding:' . $pad . ';vertical-align:top;line-height:1.6;color:#1e293b;">' . $badge . htmlspecialchars((string)$item['text']) . '</td>'
+                . '</tr>';
+        }
+        $html .= '</tbody></table>' . ($is_pdf ? '' : '</div>');
+        return $html;
     }
 }
 
