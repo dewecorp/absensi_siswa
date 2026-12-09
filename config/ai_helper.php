@@ -626,6 +626,13 @@ if (!function_exists('ai_build_soal_prompt')) {
         $lines[] = 'Konteks pembelajaran:';
         $lines[] = '- Mata pelajaran: ' . $in['mapel'];
         $lines[] = '- Kelas: ' . $in['kelas'];
+        $madrasah_nama = trim((string)($in['madrasah'] ?? ''));
+        if ($madrasah_nama !== '') {
+            $lines[] = '- Nama madrasah/sekolah resmi (dari profil): ' . $madrasah_nama;
+            $lines[] = 'ATURAN NAMA SEKOLAH: Jika stimulus atau butir soal menyebut nama sekolah/madrasah, WAJIB memakai nama resmi di atas PERSIS. DILARANG mengarang nama sekolah lain, memakai nama sekolah fiktif, atau menulis nama sekolah generik.';
+        } else {
+            $lines[] = 'ATURAN NAMA SEKOLAH: Jika stimulus atau butir soal menyebut nama sekolah/madrasah, gunakan nama resmi dari profil madrasah. DILARANG mengarang nama sekolah fiktif.';
+        }
         if (trim((string)($in['jenis_asesmen'] ?? '')) !== '') $lines[] = '- Jenis asesmen: ' . trim((string)$in['jenis_asesmen']) . ' (sesuaikan cakupan dan kedalaman: formatif harian fokus 1 topik; sumatif tengah/akhir semester mencakup materi semester berjalan; sumatif akhir tahun mencakup 2 semester; AKM/ANBK fokus literasi-numerasi dengan stimulus).';
         if (trim((string)($in['semester'] ?? '')) !== '') $lines[] = '- Semester: ' . trim((string)$in['semester']) . ' (FOKUS hanya pada materi semester ini, JANGAN mengambil materi semester lain).';
         $lines[] = '- Topik / Pokok bahasan (WAJIB, fokus utama): ' . trim((string)($in['topik'] ?? ''));

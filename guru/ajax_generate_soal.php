@@ -643,6 +643,9 @@ if ($aksi === 'generate') {
         $semester = $semester !== '' ? mb_substr($semester, 0, 20) : '';
     }
     [$mapel_nama, $kelas_nama] = ai_nama_mapel_kelas($pdo, $id_mapel, $id_kelas);
+    // Nama madrasah/sekolah resmi dari profil untuk dipakai pada stimulus/butir soal.
+    $school_profile = function_exists('getSchoolProfile') ? getSchoolProfile($pdo) : [];
+    $madrasah_nama = trim((string)($school_profile['nama_madrasah'] ?? ''));
     $topik = trim((string)($_POST['topik'] ?? ''));
     if ($topik === '') {
         echo json_encode(['ok' => false, 'msg' => 'Topik/pokok bahasan wajib diisi.']);
@@ -727,6 +730,7 @@ if ($aksi === 'generate') {
         'batch_only' => $batch_only,
         'mapel' => $mapel_nama,
         'kelas' => $kelas_nama,
+        'madrasah' => $madrasah_nama,
         'semester' => $semester,
         'topik' => $topik,
         'sub_topik' => $sub_topik,
