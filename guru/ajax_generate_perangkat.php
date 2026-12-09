@@ -8,10 +8,17 @@ ob_start();
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
+require_once '../config/kurikulum_helper.php';
 require_once '../config/ai_helper.php';
 
 ensure_learning_schema($pdo);
 ai_helper_schema($pdo);
+
+// Buang BOM/sisa output dari file yang di-include agar respons JSON murni
+// (BOM di awal file PHP membuat jQuery gagal mem-parse JSON -> "Gagal").
+if (ob_get_level() > 0 && ob_get_contents() !== '') {
+    ob_clean();
+}
 
 if (!isAuthorized(['guru', 'wali', 'admin', 'tata_usaha', 'kepala_madrasah'])) {
     while (ob_get_level()) { ob_end_clean(); }
@@ -112,7 +119,7 @@ if ($aksi === 'generate') {
     if (!in_array($jenis, $jenis_allow, true)) {
         $jenis = 'Modul Ajar';
     }
-    $kurikulum = in_array($_POST['kurikulum'] ?? '', ['PERMENDIKDASMEN_046', 'KMA_1503_KBC'], true) ? $_POST['kurikulum'] : 'PERMENDIKDASMEN_046';
+    $kurikulum = kurikulum_ref_normalize_cp_input_key($pdo, (string)($_POST['kurikulum'] ?? ''));
     [$materi, $err] = ai_perangkat_extract_materi();
     if ($err !== '') {
         echo json_encode(['ok' => false, 'msg' => $err]);
@@ -208,7 +215,7 @@ if ($aksi === 'generate') {
     ];
 
     $in_base = [
-        'kurikulum' => $kurikulum === 'KMA_1503_KBC' ? 'KMA' : 'MENDIKDASMEN',
+        'kurikulum' => 'MENDIKDASMEN',
         'jenis_perangkat' => $jenis,
         'mapel' => $mapel_nama,
         'kelas' => $kelas_nama,
@@ -260,6 +267,13 @@ if ($aksi === 'generate') {
     // Bila guru mengetik daftar bab eksplisit (>=2 bab), tetap chunked per bab.
     // Tujuan: detail setiap bab konsisten penuh (bab akhir tidak mengecil/terpotong).
     $use_chunked = $is_modul_rpp && ($topik === '' || count($explicit_chapters) >= 2);
+    // CP resmi dokumen (diisi bila berhasil diekstrak dari referensi kurikulum).
+    // Mapel PAI madrasah memakai CP SK Dirjen Pendis 9941/2025, bukan CP BSKAP.
+    $cp_official = kurikulum_ref_cp_text($pdo, (string)($in_base['kurikulum'] ?? ''), $mapel_nama, $kelas_nama, 900);
+    $cp_text_global = trim((string)($cp_official['text'] ?? ''));
+    $acuan_catatan = ai_mapel_is_pai_madrasah($mapel_nama)
+        ? 'Acuan kompetensi: SK Dirjen Pendis 9941/2025 (CP PAI & Bahasa Arab Madrasah).'
+        : 'Acuan kompetensi: CP BSKAP 046/H/KR/2025.';
 
     if ($use_chunked) {
         @set_time_limit(0);
@@ -271,9 +285,13 @@ if ($aksi === 'generate') {
         // pakai daftar itu langsung tanpa memanggil AI (anti-gagal & hemat waktu).
         if (count($explicit_chapters) >= 2) {
             $chapters = $explicit_chapters;
-            $cp_default = (strtoupper((string)($in_base['kurikulum'] ?? '')) === 'KMA')
-                ? 'Capaian pembelajaran sesuai KMA 1503/2025 (KBC).'
-                : 'Capaian pembelajaran sesuai CP BSKAP 046/H/KR/2025.';
+            // CP resmi sudah diambil sebelum cabang (berlaku juga untuk cabang otomatis).
+            $cp_default = $cp_text_global;
+            if ($cp_default === '') {
+                $cp_default = ai_mapel_is_pai_madrasah($mapel_nama)
+                    ? 'Capaian pembelajaran mengacu SK Dirjen Pendis Nomor 9941 Tahun 2025 tentang CP PAI dan Bahasa Arab pada Madrasah untuk fase/kelas ini.'
+                    : 'Capaian pembelajaran sesuai CP BSKAP 046/H/KR/2025.';
+            }
             foreach ($chapters as $i => $c) {
                 if (trim((string)($c['cp'] ?? '')) === '') {
                     $chapters[$i]['cp'] = $cp_default;
@@ -298,6 +316,12 @@ if ($aksi === 'generate') {
         if (count($chapters) > 16) {
             $chapters = array_slice($chapters, 0, 16);
         }
+        // Lengkapi CP bab yang kosong dengan CP resmi dokumen (bukan placeholder).
+        if ($cp_text_global !== '') {
+            foreach ($chapters as $i => $c) {
+                if (trim((string)($c['cp'] ?? '')) === '') $chapters[$i]['cp'] = $cp_text_global;
+            }
+        }
         foreach ($chapters as $i => $c) {
             if ((int)($c['no'] ?? 0) <= 0) $chapters[$i]['no'] = $i + 1;
             if ((int)($c['jp'] ?? 0) <= 0) $chapters[$i]['jp'] = 12;
@@ -315,14 +339,18 @@ if ($aksi === 'generate') {
         $header .= 'Fase / Kelas       : ' . $kelas_nama . "\n";
         $header .= 'Semester           : ' . $scope_label . "\n";
         $header .= 'Tahun Pelajaran    : ' . ($tahun_ajaran !== '' ? $tahun_ajaran : '2025/2026') . "\n\n";
-        $header .= "PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) BSKAP 046/2025:\n";
+        $header .= (ai_mapel_is_pai_madrasah($mapel_nama)
+                ? "PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) SK DIRJEN PENDIS 9941/2025 (PAI & BAHASA ARAB):\n"
+                : "PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) BSKAP 046/2025:\n");
         $header .= "No | Bab & Topik Materi | Alokasi Waktu | Elemen & Ringkasan CP\n";
         $materi_list = [];
         $cp_list = [];
         foreach ($chapters as $c) {
+            $cp_cell = trim((string)($c['cp'] ?? '-'));
+            if (mb_strlen($cp_cell) > 240) $cp_cell = mb_substr($cp_cell, 0, 240) . '...';
             $header .= (int)$c['no'] . ' | ' . trim((string)$c['judul']) . ' | '
                 . (int)$c['jp'] . ' JP (' . (int)$c['pertemuan'] . ' pertemuan) | '
-                . trim((string)($c['cp'] ?? '-')) . "\n";
+                . $cp_cell . "\n";
             $materi_list[] = 'Bab ' . (int)$c['no'] . ': ' . trim((string)$c['judul']);
             if (trim((string)($c['cp'] ?? '')) !== '') $cp_list[] = 'Bab ' . (int)$c['no'] . ': ' . trim((string)$c['cp']);
         }
@@ -444,7 +472,7 @@ if ($aksi === 'generate') {
                     'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
                     'jenis_perangkat' => $jenis,
                     'dokumen' => $data_f,
-                    'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
+                    'catatan' => $acuan_catatan . ' Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
                         . ' Catatan sistem: dokumen dibuat dalam satu proses agar seluruh bab lengkap.',
                 ]);
                 exit;
@@ -461,7 +489,7 @@ if ($aksi === 'generate') {
         $isi = $fix_identity($header . "\n\n" . implode("\n\n", $chapter_docs) . "\n\n" . $signature);
         $data = [
             'judul' => $judul_full,
-            'cp' => implode("\n", $cp_list),
+            'cp' => $cp_text_global !== '' ? $cp_text_global : implode("\n", $cp_list),
             'tp' => implode("\n", $tp_list),
             'materi' => implode("\n", $materi_list),
             'tujuan_pembelajaran' => 'Tujuan pembelajaran dirinci per bab dan per pertemuan (lihat isi dokumen).',
@@ -475,7 +503,7 @@ if ($aksi === 'generate') {
             'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
             'jenis_perangkat' => $jenis,
             'dokumen' => $data,
-            'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
+            'catatan' => $acuan_catatan . ' Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.'
                 . ($fail_msgs ? ' Catatan sistem: ' . mb_substr(implode(' | ', $fail_msgs), 0, 300) : ''),
         ]);
         exit;
@@ -526,7 +554,7 @@ if ($aksi === 'generate') {
         'model' => $cfg['provider'] === 'openai' ? ($cfg['openai_model'] ?: 'default') : ($cfg['gemini_model'] ?: 'auto'),
         'jenis_perangkat' => $jenis,
         'dokumen' => $data,
-        'catatan' => 'Acuan kompetensi: CP BSKAP 046/H/KR/2025. Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.',
+        'catatan' => $acuan_catatan . ' Pemetaan bab/semester adalah usulan ATP berdasarkan CP + buku teks resmi; guru wajib mencocokkan dengan buku yang dipakai di madrasah.',
     ]);
     exit;
 }

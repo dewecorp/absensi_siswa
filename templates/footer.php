@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Footer template for the attendance system
 // This file should be included at the end of the main content
 ?>

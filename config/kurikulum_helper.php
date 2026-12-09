@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Helper referensi kurikulum (upload admin -> dipakai generator AI)
 if (!function_exists('kurikulum_ref_ensure_schema')) {
     function kurikulum_ref_ensure_schema(PDO $pdo): void {
@@ -473,6 +473,104 @@ if (!function_exists('kurikulum_ref_excerpt')) {
     }
 }
 
+if (!function_exists('kurikulum_ref_kategori_labels')) {
+    // Kategori kurikulum generik. Dipakai bersama oleh halaman referensi admin
+    // dan dropdown generator agar nama tidak di-hardcode di banyak tempat.
+    function kurikulum_ref_kategori_labels(): array {
+        return [
+            'CP_BSKAP_046' => 'CP Mapel Umum',
+            'CP_PAI_9941' => 'CP Mapel Agama',
+            'KMA_1503_KBC' => 'Pedoman Kurikulum',
+            'LAINNYA' => 'Lainnya',
+        ];
+    }
+}
+
+if (!function_exists('kurikulum_ref_kurikulum_options')) {
+    // Opsi dropdown kurikulum: kategori inti + kunci lain yang ada di DB.
+    // Nama mengikuti sumber referensi kurikulum, bukan hardcode di tiap halaman.
+    function kurikulum_ref_kurikulum_options(PDO $pdo): array {
+        kurikulum_ref_ensure_schema($pdo);
+        $out = kurikulum_ref_kategori_labels();
+        try {
+            $rows = $pdo->query("SELECT kurikulum_key FROM tb_kurikulum_referensi WHERE is_active=1 GROUP BY kurikulum_key ORDER BY MAX(updated_at) DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            foreach ($rows as $r) {
+                $k = trim((string)($r['kurikulum_key'] ?? ''));
+                if ($k === '' || $k === 'UMUM' || isset($out[$k])) continue;
+                $out[$k] = $k;
+            }
+        } catch (Throwable $e) {
+            // biarkan kategori inti bila query gagal
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('kurikulum_ref_normalize_input_key')) {
+    // Samakan nilai dari form generator (termasuk kode lama) ke kunci referensi.
+    function kurikulum_ref_normalize_input_key(PDO $pdo, string $key): string {
+        $opts = kurikulum_ref_kurikulum_options($pdo);
+        $key = trim($key);
+        if (isset($opts[$key])) return $key;
+        $legacy = [
+            'PERMENDIKDASMEN_046' => 'CP_BSKAP_046',
+            'MENDIKDASMEN' => 'CP_BSKAP_046',
+            'MERDEKA' => 'CP_BSKAP_046',
+            'DEEPP_LEARNING' => 'CP_BSKAP_046',
+            'KMA' => 'KMA_1503_KBC',
+            'KMA_1503' => 'KMA_1503_KBC',
+            'KBC' => 'KMA_1503_KBC',
+        ];
+        if (isset($legacy[$key]) && isset($opts[$legacy[$key]])) return $legacy[$key];
+        $first = array_key_first($opts);
+        return $first !== null ? $first : 'CP_BSKAP_046';
+    }
+}
+
+if (!function_exists('kurikulum_ref_cp_options')) {
+    // Opsi generator: HANYA dokumen CP. Pedoman implementasi (KMA/KBC) tidak
+    // dimasukkan ke generator; generator cukup memakai CP resmi.
+    // Opsi dibangun dari referensi aktif agar kunci/kategori CP baru otomatis muncul.
+    function kurikulum_ref_cp_options(PDO $pdo): array {
+        $labels = kurikulum_ref_kurikulum_options($pdo);
+        $out = [];
+        foreach (['CP_BSKAP_046', 'CP_PAI_9941'] as $k) {
+            if (isset($labels[$k])) $out[$k] = $labels[$k];
+        }
+        try {
+            $rows = $pdo->query("SELECT kurikulum_key, jenis_dokumen, nama_dokumen FROM tb_kurikulum_referensi WHERE is_active=1")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            foreach ($rows as $r) {
+                $k = trim((string)($r['kurikulum_key'] ?? ''));
+                if ($k === '' || isset($out[$k])) continue;
+                if (!kurikulum_ref_is_cp_doc($r)) continue;
+                $out[$k] = $labels[$k] ?? $k;
+            }
+        } catch (Throwable $e) {
+            // biarkan kategori inti bila query gagal
+        }
+        return $out ?: ['CP_BSKAP_046' => 'CP Mapel Umum', 'CP_PAI_9941' => 'CP Mapel Agama'];
+    }
+}
+
+if (!function_exists('kurikulum_ref_normalize_cp_input_key')) {
+    function kurikulum_ref_normalize_cp_input_key(PDO $pdo, string $key): string {
+        $opts = kurikulum_ref_cp_options($pdo);
+        $key = trim($key);
+        if (isset($opts[$key])) return $key;
+        return 'CP_BSKAP_046';
+    }
+}
+
+if (!function_exists('kurikulum_ref_is_cp_doc')) {
+    // Dokumen CP saja (untuk konteks generator). KMA/KBC bukan dokumen CP.
+    function kurikulum_ref_is_cp_doc(array $row): bool {
+        $j = strtolower(trim((string)($row['jenis_dokumen'] ?? '')));
+        if (in_array($j, ['cp', 'cp_pai', 'cp_agama'], true)) return true;
+        $n = mb_strtolower((string)($row['nama_dokumen'] ?? ''));
+        return (bool)preg_match('/\bcp\b|capaian pembelajaran/i', $n);
+    }
+}
+
 if (!function_exists('kurikulum_ref_active_for')) {
     function kurikulum_ref_active_for(PDO $pdo, string $kurikulum_key): array {
         kurikulum_ref_ensure_schema($pdo);
@@ -483,6 +581,7 @@ if (!function_exists('kurikulum_ref_active_for')) {
             'KMA' => 'KMA_1503_KBC',
             'KMA_1503' => 'KMA_1503_KBC',
             'KMA_1503_KBC' => 'KMA_1503_KBC',
+            'CP_PAI_9941' => 'KMA_1503_KBC',
             'KBC' => 'KMA_1503_KBC',
             'MENDIKDASMEN' => 'CP_BSKAP_046',
             'MENDIKDASMEN_13_2025' => 'CP_BSKAP_046',
@@ -517,11 +616,287 @@ if (!function_exists('kurikulum_ref_active_for')) {
     }
 }
 
+if (!function_exists('kurikulum_ref_fase_letter')) {
+    // Fase Kurikulum Merdeka (huruf) dari nama/nomor kelas.
+    function kurikulum_ref_fase_letter(string $kelas): string {
+        $k = strtoupper(trim($kelas));
+        if ($k === '') return '';
+        $k = preg_replace('/^KELAS\s+/u', '', $k);
+        $peta = [
+            'I' => 'A', '1' => 'A', 'II' => 'A', '2' => 'A',
+            'III' => 'B', '3' => 'B', 'IV' => 'B', '4' => 'B',
+            'V' => 'C', '5' => 'C', 'VI' => 'C', '6' => 'C',
+            'VII' => 'D', '7' => 'D', 'VIII' => 'D', '8' => 'D', 'IX' => 'D', '9' => 'D',
+            'X' => 'E', '10' => 'E', 'XI' => 'F', '11' => 'F', 'XII' => 'F', '12' => 'F',
+        ];
+        if (isset($peta[$k])) return $peta[$k];
+        if (preg_match('/\b(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/u', $k, $m) && isset($peta[$m[1]])) {
+            return $peta[$m[1]];
+        }
+        if (preg_match('/\b(1[0-2]|[1-9])\b/u', $k, $m) && isset($peta[$m[1]])) {
+            return $peta[$m[1]];
+        }
+        return '';
+    }
+}
+
+if (!function_exists('kurikulum_ref_mapel_kind')) {
+    // Jenis mapel untuk memilih sumber CP yang benar.
+    // PAI madrasah (SKI, Al-Qur'an Hadis, Akidah Akhlak, Fikih, Bahasa Arab)
+    // memakai CP PAI & Bahasa Arab Kemenag, BUKAN CP PAI terpadu BSKAP 046.
+    function kurikulum_ref_mapel_kind(string $mapel): string {
+        $m = strtoupper(preg_replace('/[^A-Za-z0-9]+/u', ' ', $mapel));
+        $m = preg_replace('/\s+/', ' ', trim($m));
+        if (strpos($m, 'SKI') !== false || strpos($m, 'SEJARAH KEBUDAYAAN') !== false || strpos($m, 'SEJARAH PERADABAN') !== false) return 'ski';
+        if ((strpos($m, 'QUR') !== false && strpos($m, 'HADIS') !== false) || strpos($m, 'QURDIS') !== false) return 'qurdis';
+        if (strpos($m, 'AKIDAH') !== false || strpos($m, 'AKHLAK') !== false) return 'akidah';
+        if (strpos($m, 'FIKIH') !== false || strpos($m, 'FIQIH') !== false) return 'fikih';
+        if (strpos($m, 'BAHASA ARAB') !== false || strpos($m, 'BAHASAARAB') !== false) return 'arab';
+        return 'umum';
+    }
+}
+
+if (!function_exists('kurikulum_ref_cp_aliases')) {
+    function kurikulum_ref_cp_aliases(string $mapel): array {
+        $kind = kurikulum_ref_mapel_kind($mapel);
+        $out = [];
+        switch ($kind) {
+            case 'ski':
+                $out = ['Sejarah Kebudayaan Islam', 'Sejarah Peradaban Islam'];
+                break;
+            case 'qurdis':
+                $out = ["Al-Qur'an Hadis", "Qur'an Hadis", "Al-Qur'an", "Qur'an"];
+                break;
+            case 'akidah':
+                $out = ['Akidah Akhlak', 'Akidah', 'Akhlak'];
+                break;
+            case 'fikih':
+                $out = ['Fikih', 'Fiqih'];
+                break;
+            case 'arab':
+                $out = ['Bahasa Arab'];
+                break;
+            default:
+                $out = [$mapel];
+                foreach (preg_split('/[^A-Za-z0-9]+/u', $mapel) ?: [] as $w) {
+                    if (mb_strlen($w) >= 5) $out[] = $w;
+                }
+        }
+        $out = array_values(array_unique(array_filter($out, static function ($a) {
+            return mb_strlen(trim((string)$a)) >= 4;
+        })));
+        return $out;
+    }
+}
+
+if (!function_exists('kurikulum_ref_cp_norm')) {
+    function kurikulum_ref_cp_norm(string $s): string {
+        $s = str_replace(["\r\n", "\r", "\n", "\t"], ' ', $s);
+        $s = str_replace(['’', '‘', '`', '´'], "'", $s);
+        $s = preg_replace('/[\x{200B}-\x{200D}\x{FEFF}]/u', '', $s);
+        $s = preg_replace('/[ ]{2,}/u', ' ', $s);
+        $s = preg_replace('/\s*-\s*\d{1,3}\s*-\s*/u', ' ', $s);
+        return trim($s);
+    }
+}
+
+if (!function_exists('kurikulum_ref_cp_extract')) {
+    // Ambil rumusan CP untuk fase tertentu dari teks dokumen kurikulum.
+    // Mendukung dokumen CP PAI & Bahasa Arab (per mapel) dan CP BSKAP (per mapel/fase).
+    function kurikulum_ref_cp_extract(string $text, string $fase_letter, array $aliases, int $max_chars = 2200): string {
+        $flat = kurikulum_ref_cp_norm($text);
+        $len = mb_strlen($flat);
+        $letter = strtoupper(trim($fase_letter));
+        if ($len === 0 || $letter === '' || !$aliases) return '';
+
+        $section_starts = [];
+        foreach ($aliases as $alias) {
+            $off = 0;
+            $found = 0;
+            while (($p = mb_stripos($flat, $alias, $off)) !== false && $found < 40) {
+                $found++;
+                $before = rtrim(mb_substr($flat, max(0, $p - 110), min(110, $p)));
+                // Judul bagian harus tepat diakhiri "CAPAIAN PEMBELAJARAN" (atau "CP")
+                // sebelum nama mapel, agar frasa "Capaian Pembelajaran ... PAI dan
+                // Bahasa Arab" di bagian mukadimah tidak dianggap judul mapel.
+                if (preg_match('/CAPAIAN PEMBELAJARAN\s*$/iu', $before) || preg_match('/\bCP\s*$/iu', $before)) {
+                    $section_starts[] = $p;
+                }
+                $off = $p + max(1, mb_strlen($alias));
+            }
+        }
+        // Heading "CAPAIAN PEMBELAJARAN ... mapel" (nama mapel muncul setelah judul).
+        if (empty($section_starts)) {
+            $off = 0;
+            while (($p = mb_stripos($flat, 'CAPAIAN PEMBELAJARAN', $off)) !== false) {
+                $after = mb_substr($flat, $p, 260);
+                foreach ($aliases as $alias) {
+                    if (mb_stripos($after, $alias) !== false) {
+                        $section_starts[] = $p;
+                        break;
+                    }
+                }
+                $off = $p + 20;
+                if (count($section_starts) > 30) break;
+            }
+        }
+        // Fallback: kemunculan mapel pertama.
+        if (empty($section_starts)) {
+            foreach ($aliases as $alias) {
+                $p = mb_stripos($flat, $alias);
+                if ($p !== false) { $section_starts[] = $p; break; }
+            }
+        }
+        $section_starts = array_values(array_unique($section_starts));
+        if (!$section_starts) return '';
+
+        $best = '';
+        foreach ($section_starts as $sec) {
+            $fase_pos = mb_stripos($flat, 'Fase ' . $letter, $sec);
+            if ($fase_pos === false) continue;
+            // Batas blok: Fase berikutnya setelah fase target (D setelah C, dst.).
+            $end = $len;
+            $order = ['A', 'B', 'C', 'D', 'E', 'F'];
+            $idx = array_search($letter, $order, true);
+            if ($idx !== false) {
+                for ($oi = $idx + 1; $oi < count($order); $oi++) {
+                    $q = mb_stripos($flat, 'Fase ' . $order[$oi], $fase_pos + 1);
+                    if ($q !== false && $q < $end) $end = $q;
+                }
+            }
+            // Jangan menyeberang ke bagian mapel lain.
+            $next_section = mb_stripos($flat, 'CAPAIAN PEMBELAJARAN', $fase_pos + 5);
+            if ($next_section !== false && $next_section < $end) $end = $next_section;
+
+            $block = mb_substr($flat, $fase_pos, max(0, $end - $fase_pos));
+            $pada = mb_stripos($block, 'Pada akhir');
+            $start = ($pada !== false) ? $fase_pos + $pada : $fase_pos;
+            $piece = trim(mb_substr($flat, $start, min($max_chars, $end - $start)));
+            // Buang hanya ekor nomor/judul fase yang ikut terbawa, JANGAN memotong
+            // kalimat "Pada akhir fase X" di awal rumusan CP.
+            $piece = preg_replace('/\s+\d+\.\s*$/u', '', $piece);
+            $piece = preg_replace('/\s+[IVX]+\.\s*$/u', '', $piece);
+            $piece = trim($piece);
+            if (mb_strlen($piece) >= 40) {
+                $best = $piece;
+                break;
+            }
+        }
+        return $best;
+    }
+}
+
+if (!function_exists('kurikulum_ref_all_active')) {
+    function kurikulum_ref_all_active(PDO $pdo): array {
+        kurikulum_ref_ensure_schema($pdo);
+        try {
+            $st = $pdo->query("SELECT * FROM tb_kurikulum_referensi WHERE is_active=1 ORDER BY updated_at DESC, id DESC");
+            return $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+}
+
+if (!function_exists('kurikulum_ref_is_pai_doc')) {
+    // Deteksi dokumen CP PAI & Bahasa Arab madrasah dari metadata (jenis/kunci)
+    // maupun nama dokumen. Dipakai agar dokumen yang diunggah dengan pilihan
+    // "CP PAI & Bahasa Arab" tetap dikenali walau namanya bebas.
+    function kurikulum_ref_is_pai_doc(array $row): bool {
+        $k = strtoupper(trim((string)($row['kurikulum_key'] ?? '')));
+        if ($k === 'CP_PAI_9941') return true;
+        $j = strtolower(trim((string)($row['jenis_dokumen'] ?? '')));
+        if (in_array($j, ['cp_pai', 'cp_pai_ba', 'pai', 'cp_agama'], true)) return true;
+        $n = mb_strtolower((string)($row['nama_dokumen'] ?? ''));
+        return (bool)preg_match('/\bpai\b|bahasa arab|pendidikan agama islam|9941|kma\s*(?:no\.?\s*)?183/i', $n);
+    }
+}
+
+if (!function_exists('kurikulum_ref_cp_text')) {
+    // Cari CP resmi dari referensi aktif. Kembalikan ['text'=>..,'source'=>..].
+    function kurikulum_ref_cp_text(PDO $pdo, string $kurikulum_key, string $mapel = '', string $kelas = '', int $max_chars = 2600): array {
+        $kind = kurikulum_ref_mapel_kind($mapel);
+        $is_pai = ($kind !== 'umum');
+        $fase = kurikulum_ref_fase_letter($kelas);
+        if ($fase === '') return ['text' => '', 'source' => ''];
+
+        // CP PAI & Bahasa Arab diunggah admin dengan kunci "LAINNYA", jadi
+        // pencarian CP harus menjangkau SELURUH referensi aktif, bukan hanya
+        // kunci kurikulum yang sedang dipilih.
+        $rows = kurikulum_ref_all_active($pdo);
+        if (!$rows) return ['text' => '', 'source' => ''];
+
+        $score = static function (array $row) use ($is_pai): int {
+            $n = mb_strtolower((string)($row['nama_dokumen'] ?? ''));
+            $s = 0;
+            $is_pai_doc = kurikulum_ref_is_pai_doc($row);
+            $is_bskap = (bool)preg_match('/\bbskap\b|\b046\b|cp terbaru/i', $n);
+            if ($is_pai) {
+                if ($is_pai_doc) $s += 200;
+                if ($is_bskap) $s -= 200;
+                if (preg_match('/kma|madrasah|kbc/i', $n)) $s += 30;
+            } else {
+                if ($is_bskap) $s += 100;
+                if ($is_pai_doc) $s -= 200;
+            }
+            if (preg_match('/capaian pembelajaran|\bcp\b/i', $n)) $s += 20;
+            return $s;
+        };
+        usort($rows, static function ($a, $b) use ($score) {
+            return $score($b) <=> $score($a);
+        });
+
+        $aliases = kurikulum_ref_cp_aliases($mapel);
+        foreach ($rows as $r) {
+            $n = mb_strtolower((string)($r['nama_dokumen'] ?? ''));
+            $is_pai_doc = kurikulum_ref_is_pai_doc($r);
+            $is_bskap = (bool)preg_match('/\bbskap\b|\b046\b|cp terbaru/i', $n);
+            // Mapel PAI madrasah HANYA memakai dokumen CP PAI & Bahasa Arab.
+            if ($is_pai && !$is_pai_doc) continue;
+            if ($is_pai && $is_bskap) continue;
+            // Mapel umum tidak boleh memakai dokumen CP PAI.
+            if (!$is_pai && $is_pai_doc && !$is_bskap) continue;
+
+            $isi = trim((string)($r['isi_ringkas'] ?? ''));
+            if ($isi === '') continue;
+            $txt = kurikulum_ref_cp_extract($isi, $fase, $aliases, $max_chars);
+            if ($txt !== '') {
+                return ['text' => $txt, 'source' => trim((string)($r['nama_dokumen'] ?? 'Referensi Kurikulum'))];
+            }
+        }
+        return ['text' => '', 'source' => ''];
+    }
+}
+
 if (!function_exists('kurikulum_ref_prompt_block')) {
     function kurikulum_ref_prompt_block(PDO $pdo, string $kurikulum_key, string $mapel = '', string $kelas = ''): array {
         $rows = kurikulum_ref_active_for($pdo, $kurikulum_key);
         $lines = [];
         $sumber = [];
+        $cp_kind = kurikulum_ref_mapel_kind($mapel);
+        $is_pai_mapel = ($cp_kind !== 'umum');
+
+        // CP PAI & Bahasa Arab bisa diunggah admin dengan kunci "LAINNYA".
+        // Untuk mapel PAI madrasah, sertakan dokumen itu sebagai acuan utama.
+        if ($is_pai_mapel) {
+            foreach (kurikulum_ref_all_active($pdo) as $extra) {
+                if (!kurikulum_ref_is_pai_doc($extra)) continue;
+                $xid = (int)($extra['id'] ?? 0);
+                $dup = false;
+                foreach ($rows as $r0) {
+                    if ((int)($r0['id'] ?? 0) === $xid) { $dup = true; break; }
+                }
+                if (!$dup) $rows[] = $extra;
+            }
+        }
+
+        // Ambil CP resmi yang paling relevan (mapel + fase) dan taruh di depan prompt.
+        $cp_info = kurikulum_ref_cp_text($pdo, $kurikulum_key, $mapel, $kelas, 2800);
+        if (trim((string)($cp_info['text'] ?? '')) !== '') {
+            $lines[] = '--- CP RESMI WAJIB DIPAKAI: ' . trim((string)($cp_info['source'] ?? 'Referensi Kurikulum')) . ' ---';
+            $lines[] = trim((string)$cp_info['text']);
+            $lines[] = '--- AKHIR CP RESMI ---';
+        }
         // Batasi hanya untuk prompt (teks lengkap tetap tersimpan di DB).
         $per_doc_max = 7000;
         $seen_docs = [];
@@ -538,10 +913,22 @@ if (!function_exists('kurikulum_ref_prompt_block')) {
             foreach (preg_split('/[^A-Za-z0-9]+/', $mapel) ?: [] as $w) {
                 if (mb_strlen($w) >= 4) $keywords[] = $w;
             }
+            foreach (kurikulum_ref_cp_aliases($mapel) as $alias) {
+                $keywords[] = $alias;
+            }
             $keywords = array_values(array_unique($keywords));
         }
         foreach ($rows as $r) {
+            // Generator hanya memakai dokumen CP (KMA/KBC bukan CP).
+            if (!kurikulum_ref_is_cp_doc($r)) continue;
             $nama = trim((string)($r['nama_dokumen'] ?? 'Dokumen Kurikulum'));
+            $nama_l = mb_strtolower($nama);
+            $is_pai_doc = kurikulum_ref_is_pai_doc($r);
+            $is_bskap_doc = (bool)preg_match('/\bbskap\b|\b046\b|cp terbaru/i', $nama_l);
+            // Mapel agama/Bahasa Arab madrasah WAJIB memakai CP PAI & Bahasa Arab
+            // (Kemenag), bukan CP BSKAP yang tidak mengatur mapel agama.
+            if ($is_pai_mapel && $is_bskap_doc) continue;
+            if (!$is_pai_mapel && $is_pai_doc && !$is_bskap_doc) continue;
             $url = trim((string)($r['sumber_url'] ?? ''));
             // Hanya pakai teks yang sudah tersimpan. Ekstraksi dilakukan terpisah
             // lewat admin agar request generator tidak berat/timeout di hosting.

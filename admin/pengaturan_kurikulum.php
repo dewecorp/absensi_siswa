@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/kurikulum_helper.php';
@@ -20,11 +20,15 @@ if (!empty($_FILES['dokumen']['error']) && in_array((int)$_FILES['dokumen']['err
     $message = ['type' => 'danger', 'text' => 'Ukuran file melebihi batas upload hosting (upload_max_filesize). Perkecil file atau naikkan batasnya.'];
 }
 
-$kurikulum_options = [
-    'UMUM' => 'Umum (berlaku semua kurikulum)',
-    'CP_BSKAP_046' => 'CP BSKAP 046/H/KR/2025 (Nasional/Merdeka)',
-    'KMA_1503_KBC' => 'KMA 1503/2025 + KBC (Madrasah)',
-    'LAINNYA' => 'Lainnya',
+$kurikulum_options = kurikulum_ref_kurikulum_options($pdo);
+
+$jenis_dokumen_labels = [
+    'cp' => 'CP Mapel Umum',
+    'cp_pai' => 'CP Mapel Agama',
+    'kma' => 'Pedoman Kurikulum',
+    'kbc' => 'Panduan Kurikulum',
+    'buku' => 'Buku Teks / ATP',
+    'umum' => 'Umum',
 ];
 
 $upload_dir = dirname(__DIR__) . '/uploads/kurikulum';
@@ -40,7 +44,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nama = trim((string)($_POST['nama_dokumen'] ?? ''));
         $jenis = trim((string)($_POST['jenis_dokumen'] ?? 'umum'));
         $sumber_url = trim((string)($_POST['sumber_url'] ?? ''));
-        if (!isset($kurikulum_options[$kurikulum_key])) $kurikulum_key = 'UMUM';
+        if (!isset($kurikulum_options[$kurikulum_key])) {
+            $kurikulum_key = (string)(array_key_first($kurikulum_options) ?: 'CP_BSKAP_046');
+        }
         if ($nama === '') $nama = 'Referensi Kurikulum';
         $file_path_db = null;
         $file_hash = '';
@@ -493,7 +499,7 @@ require_once '../templates/sidebar.php';
           <div class="alert-title">Cara kerja</div>
           Dokumen kurikulum yang diupload di sini dipakai sebagai acuan utama generator <b>Modul Ajar/RPP</b> dan <b>Generator Soal</b>.
           Saat kurikulum berubah, upload dokumen terbaru di sini tanpa ubah kode.
-          <div class="text-muted mt-1">Jika belum ada dokumen aktif, generator memakai acuan bawaan (CP BSKAP 046/2025 &amp; KMA 1503/KBC) dan memberi instruksi agar mengikuti regulasi resmi terbaru.</div>
+          <div class="text-muted mt-1">Jika belum ada dokumen aktif, generator memakai acuan CP resmi bawaan dan memberi instruksi agar mengikuti regulasi terbaru yang berlaku.</div>
         </div>
       </div>
 
@@ -517,9 +523,10 @@ require_once '../templates/sidebar.php';
                 <div class="form-group">
                   <label>Jenis Referensi</label>
                   <select name="jenis_dokumen" class="form-control">
-                    <option value="cp">CP / Capaian Pembelajaran</option>
-                    <option value="kma">KMA / Kurikulum Madrasah</option>
-                    <option value="kbc">Panduan KBC</option>
+                    <option value="cp">CP Mapel Umum</option>
+                    <option value="cp_pai">CP Mapel Agama</option>
+                    <option value="kma">Pedoman Kurikulum</option>
+                    <option value="kbc">Panduan Kurikulum</option>
                     <option value="buku">Buku Teks / ATP</option>
                     <option value="umum">Umum</option>
                   </select>
@@ -528,7 +535,7 @@ require_once '../templates/sidebar.php';
               <div class="col-md-6">
                 <div class="form-group">
                   <label>Nama Dokumen</label>
-                  <input type="text" name="nama_dokumen" class="form-control" placeholder="Contoh: CP BSKAP 046/H/KR/2025 Fase C" required>
+                  <input type="text" name="nama_dokumen" class="form-control" placeholder="Contoh: CP Mapel Umum Fase C" required>
                 </div>
               </div>
               <div class="col-md-6">
@@ -584,10 +591,10 @@ require_once '../templates/sidebar.php';
                     <?php else: $no = 1; foreach ($rows as $r): $ekstrak_status = (string)($r['ekstrak_status'] ?? 'none'); ?>
                       <tr data-kur-id="<?= (int)$r['id'] ?>" data-ekstrak-status="<?= htmlspecialchars($ekstrak_status, ENT_QUOTES) ?>">
                         <td class="text-center"><?= $no++ ?></td>
-                        <td><?= htmlspecialchars($kurikulum_options[$r['kurikulum_key']] ?? $r['kurikulum_key']) ?></td>
+                        <td><?= htmlspecialchars($kurikulum_options[$r['kurikulum_key']] ?? (($r['kurikulum_key'] === 'UMUM') ? 'Lainnya' : $r['kurikulum_key'])) ?></td>
                         <td style="word-break:break-word;">
                           <div class="font-weight-600"><?= htmlspecialchars($r['nama_dokumen']) ?></div>
-                          <div class="text-muted small"><?= htmlspecialchars($r['jenis_dokumen']) ?><?= !empty($r['file_path']) ? ' · ' . htmlspecialchars(basename((string)$r['file_path'])) : '' ?></div>
+                          <div class="text-muted small"><?= htmlspecialchars($jenis_dokumen_labels[$r['jenis_dokumen']] ?? $r['jenis_dokumen']) ?><?= !empty($r['file_path']) ? ' · ' . htmlspecialchars(basename((string)$r['file_path'])) : '' ?></div>
                         </td>
                         <td style="word-break:break-word;">
                           <?php if (!empty($r['sumber_url'])): ?>
@@ -680,9 +687,12 @@ require_once '../templates/sidebar.php';
               <div class="form-group">
                 <label>Jenis Referensi</label>
                 <select name="jenis_dokumen" id="editKurJenis" class="form-control">
-                  <option value="cp">CP / Capaian Pembelajaran</option>
-                  <option value="kma">KMA / Kurikulum Madrasah</option>
-                  <option value="kbc">Panduan KBC</option>
+                  <option value="cp">CP Mapel Umum</option>
+                  <option value="cp_pai">CP Mapel Agama</option>
+                  <option value="kma">Pedoman Kurikulum</option>
+                  <option value="kbc">Panduan Kurikulum</option>
+                  <option value="buku">Buku Teks / ATP</option>
+                  <option value="umum">Umum</option>
                   <option value="buku">Buku Teks / ATP</option>
                   <option value="umum">Umum</option>
                 </select>

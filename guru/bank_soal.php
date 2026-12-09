@@ -1,7 +1,8 @@
-﻿<?php
+<?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
+require_once '../config/kurikulum_helper.php';
 require_once '../config/ai_helper.php';
 
 ensure_learning_schema($pdo);
@@ -471,7 +472,7 @@ if ($is_admin_or_kepala) {
     $kelas_list = function_exists('getGuruTaughtClasses') ? getGuruTaughtClasses($pdo, $guru_id) : $pdo->query("SELECT id_kelas, nama_kelas FROM tb_kelas ORDER BY nama_kelas ASC")->fetchAll(PDO::FETCH_ASSOC);
 }
 $jenis_soal_options = ['Pilihan Ganda', 'Pilihan Ganda Kompleks', 'Menjodohkan', 'Isian Singkat', 'Uraian'];
-$kurikulum_options = ['PERMENDIKDASMEN_046' => 'CP BSKAP 046/2025 (Terbaru)', 'KMA_1503_KBC' => 'KMA 1503 + KBC 2025 (Madrasah)'];
+$kurikulum_options = kurikulum_ref_cp_options($pdo);
 $asesmen_options = ai_asesmen_list();
 $session_q = isset($_GET['session_type']) ? '?session_type=' . urlencode((string)$_GET['session_type']) : '';
 

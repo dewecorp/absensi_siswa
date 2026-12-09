@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Footer template for all user dashboards (admin, guru, wali)
 if (!isset($school_profile)) {
     require_once '../config/database.php';

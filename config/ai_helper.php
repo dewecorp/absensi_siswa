@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 // Konektor AI per guru untuk generate soal (Gemini + OpenAI/ChatGPT).
 // Kunci API milik masing-masing guru (tersimpan di tb_guru, bukan admin).
 
@@ -275,14 +275,31 @@ if (!function_exists('ai_zip_stored')) {
     }
 }
 
+if (!function_exists('ai_mapel_is_pai_madrasah')) {
+    // Mapel PAI & Bahasa Arab madrasah: CP-nya diatur SK Dirjen Pendis 9941/2025,
+    // BUKAN CP BSKAP 046 (BSKAP tidak mengatur mapel agama madrasah).
+    function ai_mapel_is_pai_madrasah(string $mapel): bool {
+        $m = strtoupper(preg_replace('/[^A-Za-z0-9]+/u', ' ', $mapel));
+        $m = preg_replace('/\s+/', ' ', trim($m));
+        if ($m === '') return false;
+        if (strpos($m, 'SKI') !== false || strpos($m, 'SEJARAH KEBUDAYAAN') !== false || strpos($m, 'SEJARAH PERADABAN') !== false) return true;
+        if ((strpos($m, 'QUR') !== false && strpos($m, 'HADIS') !== false) || strpos($m, 'QURDIS') !== false) return true;
+        if (strpos($m, 'AKIDAH') !== false || strpos($m, 'AKHLAK') !== false) return true;
+        if (strpos($m, 'FIKIH') !== false || strpos($m, 'FIQIH') !== false) return true;
+        if (strpos($m, 'BAHASA ARAB') !== false || strpos($m, 'BAHASAARAB') !== false) return true;
+        return false;
+    }
+}
+
 if (!function_exists('ai_curriculum_knowledge')) {
     // Pengetahuan resmi terpusat Capaian Pembelajaran (CP) BSKAP No. 046/H/KR/2025
     // dan KMA No. 1503 Tahun 2025 (KBC Madrasah).
     function ai_curriculum_knowledge(array $in, $pdo = null): array {
         $kurikulum_raw = $in['kurikulum'] ?? '';
-        $is_kma = strtoupper((string)$kurikulum_raw) === 'KMA' || $kurikulum_raw === 'KMA_1503_KBC';
+        $is_kma = in_array((string)$kurikulum_raw, ['KMA', 'KMA_1503_KBC', 'CP_PAI_9941'], true);
         $mapel = trim((string)($in['mapel'] ?? ''));
         $kelas = trim((string)($in['kelas'] ?? ''));
+        $is_pai_madrasah = ai_mapel_is_pai_madrasah($mapel);
 
         // Deteksi Fase otomatis dari kelas
         $fase = 'Fase C (Kelas 5 - 6 SD/MI)';
@@ -304,7 +321,11 @@ if (!function_exists('ai_curriculum_knowledge')) {
 
         $lines = [];
         $lines[] = '=======================================================';
-        $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU â€” BSKAP 046/2025:';
+        if ($is_pai_madrasah) {
+            $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — SK DIRJEN PENDIS 9941/2025 (PAI & BAHASA ARAB MADRASAH):';
+        } else {
+            $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — BSKAP 046/2025:';
+        }
 
         // Referensi kurikulum yang diupload admin (prioritas tertinggi).
         $ref_block = ['lines' => [], 'sources' => [], 'has_upload' => false];
@@ -335,11 +356,17 @@ if (!function_exists('ai_curriculum_knowledge')) {
         }
 
         $lines[] = '1. RUJUKAN YURIDIS RESMI (WAJIB PATUH 100%):';
-        $lines[] = '   - Dokumen Regulasi Utama: KEPUTUSAN KEPALA BADAN STANDAR, KURIKULUM, DAN ASESMEN PENDIDIKAN (BSKAP) KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH REPUBLIK INDONESIA NOMOR 046/H/KR/2025 TENTANG CAPAIAN PEMBELAJARAN PADA PAUD, JENJANG PENDIDIKAN DASAR, DAN JENJANG PENDIDIKAN MENENGAH (Ditetapkan 16 Juli 2025).';
+        if ($is_pai_madrasah) {
+            $lines[] = '   - Dokumen Regulasi Utama CP MAPEL INI: KEPUTUSAN DIREKTUR JENDERAL PENDIDIKAN ISLAM NOMOR 9941 TAHUN 2025 TENTANG CAPAIAN PEMBELAJARAN MATA PELAJARAN PENDIDIKAN AGAMA ISLAM DAN BAHASA ARAB PADA MADRASAH (ditetapkan 28 November 2025).';
+            $lines[] = '   - BSKAP 046/H/KR/2025 TIDAK mengatur CP mapel PAI madrasah (Al-Qur\'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab). DILARANG memakai CP PAI terpadu BSKAP untuk mapel ini.';
+        } else {
+            $lines[] = '   - Dokumen Regulasi Utama: KEPUTUSAN KEPALA BADAN STANDAR, KURIKULUM, DAN ASESMEN PENDIDIKAN (BSKAP) KEMENTERIAN PENDIDIKAN DASAR DAN MENENGAH REPUBLIK INDONESIA NOMOR 046/H/KR/2025 TENTANG CAPAIAN PEMBELAJARAN PADA PAUD, JENJANG PENDIDIKAN DASAR, DAN JENJANG PENDIDIKAN MENENGAH (Ditetapkan 16 Juli 2025).';
+        }
         $lines[] = '   - Regulasi Payung: Permendikdasmen Nomor 10 Tahun 2025 (Standar Kompetensi Lulusan - 8 Dimensi Profil Lulusan), Permendikdasmen Nomor 12 Tahun 2025 (Standar Isi), dan Permendikdasmen Nomor 13 Tahun 2025 (Pedoman Kurikulum).';
-        if ($is_kma) {
-            $lines[] = '   - Khusus Madrasah: KMA Nomor 1503 Tahun 2025 (Pedoman Implementasi Kurikulum Madrasah) tentang KBC + Pembelajaran Mendalam, diselaraskan dengan Kepka BSKAP 046/H/KR/2025.';
-            $lines[] = '   - Panduan KBC: SK Dirjen Pendis Nomor 6077 Tahun 2025 tentang Panduan Kurikulum Berbasis Cinta di Madrasah (rujukan implementasi terbaru).';
+        if ($is_pai_madrasah) {
+            $lines[] = '   - KHUSUS MAPEL PAI & BAHASA ARAB MADRASAH (Al-Qur\'an Hadis, Akidah Akhlak, Fikih, SKI, Bahasa Arab):';
+            $lines[] = '     * Acuan CP WAJIB: SK Direktur Jenderal Pendidikan Islam Nomor 9941 Tahun 2025 tentang Capaian Pembelajaran Mata Pelajaran Pendidikan Agama Islam dan Bahasa Arab pada Madrasah.';
+            $lines[] = '     * Gunakan rumusan CP per mapel dan per fase dari SK Dirjen Pendis 9941/2025. DILARANG memakai CP PAI terpadu BSKAP 046 untuk mapel ini karena BSKAP tidak mengatur CP mapel agama madrasah.';
         }
         $lines[] = '2. LARANGAN KERAS MENGGUNAKAN MATERI & CP LAMA:';
         $lines[] = '   - Kepka BSKAP Nomor 046/H/KR/2025 secara tegas MENCABUT DAN MENYATAKAN TIDAK BERLAKU:';
@@ -351,20 +378,15 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $lines[] = '3. SASARAN FASE & KARAKTER PENDIDIKAN:';
         $lines[] = '   - Target Pembelajaran Saat Ini: ' . $fase . '.';
         $lines[] = '   - Terapkan 8 Dimensi Profil Lulusan (DPL): Keimanan dan Ketakwaan terhadap Tuhan YME, Kewarganegaraan, Penalaran Kritis, Kreativitas, Kolaborasi, Kemandirian, Kesehatan, Komunikasi.';
-        if ($is_kma) {
-            $lines[] = '   - Kerangka KBC (KMA 1503/2025 & SK Dirjen Pendis 6077/2025) 5-5-5:';
-            $lines[] = '     * 5 Tujuan: insan humanis, nasionalis, naturalis, toleran, dan penuh cinta (menuju Madrasah Penuh Cinta).';
-            $lines[] = '     * 5 Panca Cinta (pilih relevan, integrasikan alami): 1) Cinta Allah dan Rasul-Nya (keimanan/ketakwaan, Asmaul Husna, ibadah salat/doa/zikir/Al-Qur\'an, syukur, sirah & keteladanan Rasulullah saw.); 2) Cinta Ilmu (niat, tekun/tawakal/syukur, literasi, pembelajar sepanjang hayat, adab kepada guru, teknologi, penalaran kritis); 3) Cinta Lingkungan (rahmatan lil \'alamin, adab pada alam, larangan merusak/fasad, thaharah, hemat energi/anti israf); 4) Cinta Diri dan Sesama (self-compassion, jaga kesehatan/kebersihan/keselamatan diri, SES/kesehatan mental, ukhuwah Islamiyah/insaniyah/wathaniyah, ta\'awun/tafahum/tasamuh/tawadhu/husnuzan, hindari ghibah/fitnah/namimah); 5) Cinta Tanah Air (hubbul wathan minal iman, hormat perbedaan, musyawarah/syura, moderat/tawasuth, kontribusi untuk bangsa).';
-            $lines[] = '     * 5 Lingkungan Belajar: aman, nyaman, ramah, menyenangkan, dan sejahtera.';
-            $lines[] = '   - Prinsip KBC: pendidikan berbasis nilai, pengembangan karakter, keteladanan, pendekatan holistik, keterlibatan komunitas.';
-            $lines[] = '   - Metode KBC: pembelajaran berbasis pengalaman, Pembelajaran Mendalam (mindful/berkesadaran, meaningful/bermakna, joyful/menggembirakan), pembelajaran kreatif-inovatif, reflektif, kolaboratif.';
-            $lines[] = '   - Pembelajaran Mendalam (KMA 1503/2025): olah pikir, olah hati, olah rasa, olah raga; pengalaman belajar memahami-mengaplikasi-merefleksi; 8 dimensi profil lulusan.';
-            $lines[] = '   - Integrasi KBC harus alami pada tujuan, kegiatan, asesmen, dan nilai karakter; jangan sekadar menempel label.';
-        }
-        $lines[] = '4. ELEMEN & MATERI ESENSIAL RESMI BSKAP 046/H/KR/2025:';
+        $lines[] = '4. ELEMEN & MATERI ESENSIAL RESMI ' . ($is_pai_madrasah ? 'SK DIRJEN PENDIS 9941/2025 (PAI & BAHASA ARAB)' : 'BSKAP 046/H/KR/2025') . ':';
 
         $mLower = strtolower($mapel);
-        if (strpos($mLower, 'matematika') !== false) {
+        if ($is_pai_madrasah) {
+            $lines[] = '   [MAPEL ' . strtoupper($mapel) . ' - CP PAI & BAHASA ARAB MADRASAH]';
+            $lines[] = '   * Gunakan Capaian Pembelajaran resmi per fase dari SK Dirjen Pendis Nomor 9941 Tahun 2025 (dokumen referensi admin "CP PAI BAHASA ARAB").';
+            $lines[] = '   * CP memuat Pemahaman Konsep dan Keterampilan Proses. Turunkan TP dan materi dari CP tersebut, sesuai fase/kelas dan semester.';
+            $lines[] = '   * JANGAN memakai CP PAI terpadu BSKAP 046 (Al-Qur\'an Hadis/Akidah/Akhlak/Fikih/Sejarah Peradaban Islam) untuk mapel madrasah ini, dan JANGAN mengarang CP.';
+        } elseif (strpos($mLower, 'matematika') !== false) {
             $lines[] = '   [MATEMATIKA CP 046/2025 - 5 ELEMEN: Bilangan, Aljabar, Pengukuran, Geometri, Analisis Data dan Peluang]';
             $lines[] = '   * Fase A (Kelas 1-2): Bilangan cacah s.d. 100, nilai tempat, penjumlahan & pengurangan s.d. 20 benda konkret, pecahan 1/2 dan 1/4; makna simbol "=" kalimat matematika, pola bukan bilangan; panjang & berat satuan tidak baku, durasi waktu; bangun datar (segitiga, segiempat, segi banyak, lingkaran) & bangun ruang (balok, kubus, kerucut, bola); urutkan/sajikan data piktogram.';
             $lines[] = '   * Fase B (Kelas 3-4): Bilangan cacah s.d. 10.000, operasi tambah-kurang s.d. 1.000, kali-bagi s.d. 100 (faktor & kelipatan), pecahan senilai, desimal, dan persen; kalimat matematika nilai tidak diketahui sifat bilangan, pola bilangan membesar-mengecil; satuan baku panjang (cm, m) & berat (g, kg), estimasi luas & volume; deskripsi & dekomposisi bangun datar; tabel, diagram gambar/piktogram, diagram batang skala satu satuan.';
@@ -740,7 +762,7 @@ if (!function_exists('ai_build_soal_prompt')) {
         $lines[] = '- Menjodohkan: "tabel" memuat pasangan "huruf" yang benar untuk tiap baris; "kunci" = ringkasan pasangan (contoh "1-B, 2-D, 3-A"); "pembahasan" = alasan tiap pasangan cocok.';
         $lines[] = '- Setiap butir WAJIB memiliki field "kunci" dan "pembahasan" terisi. Butir tanpa kunci/pembahasan dianggap cacat.';
         $lines[] = 'Kisi-kisi WAJIB memuat kolom: no, materi, cp, tp, indikator, bentuk, level_kognitif (L1-L4), kesulitan, karakteristik, bobot.';
-        $lines[] = 'CP = rumuskan persis sesuai capaian pembelajaran resmi Kepka BSKAP No. 046/H/KR/2025 (fase/kelas terkait) atau KMA 1503+KBC (madrasah). TP = jabaran operasional topik/sub-topik di atas (1-2 kalimat, diawali kata kerja operasional).';
+        $lines[] = 'CP = rumuskan persis sesuai capaian pembelajaran resmi (fase/kelas terkait). TP = jabaran operasional topik/sub-topik di atas (1-2 kalimat, diawali kata kerja operasional).';
         $lines[] = 'Jawab HANYA dengan JSON valid (tanpa markdown, tanpa penjelasan di luar JSON) memakai skema persis ini:';
         $lines[] = '{"kisi_kisi":[{"no":1,"materi":"...","cp":"...","tp":"...","indikator":"...","bentuk":"Pilihan Ganda","level_kognitif":"L2","kesulitan":"Sedang","karakteristik":"HOTS","bobot":1}],"soal":[{"no":1,"bentuk":"Pilihan Ganda","karakteristik":"HOTS","pertanyaan":"...","gambar":"...","opsi":{"A":"...","B":"...","C":"...","D":"..."},"tabel":[],"kunci":"A","pembahasan":"...","cp":"...","tp":"...","indikator":"...","level_kognitif":"L2","kesulitan":"Sedang","bobot":1}]}';
         if (!$has_with_image) {
@@ -767,6 +789,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $jenis = trim((string)($in['jenis_perangkat'] ?? 'Modul Ajar'));
         $is_rpp = (stripos($jenis, 'rpp') !== false);
         $judul_jenis = $is_rpp ? 'RPP (RENCANA PELAKSANAAN PEMBELAJARAN)' : 'MODUL AJAR';
+        $is_pai_madrasah = ai_mapel_is_pai_madrasah(trim((string)($in['mapel'] ?? '')));
 
         // Identitas resmi dari data login guru + profil madrasah (bukan dummy).
         $ident_madrasah = trim((string)($in['madrasah'] ?? ''));
@@ -788,13 +811,18 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '';
         $lines[] = 'ATURAN AKURASI & KONSISTENSI (WAJIB, TIDAK BOLEH DILANGGAR):';
         $lines[] = '- Ini dokumen untuk mengajar siswa nyata. DILARANG mengarang fakta kurikulum, regulasi, atau materi.';
-        $lines[] = '- Acuan kompetensi utama: Capaian Pembelajaran (CP) BSKAP Nomor 046/H/KR/2025 untuk fase/kelas terkait. BSKAP 046/2025 menetapkan CP (kompetensi), BUKAN daftar nama bab per semester.';
-        $lines[] = '- Daftar bab/materi per semester harus merupakan penjabaran yang wajar dari CP BSKAP 046/2025 dan selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk mapel PAI/madrasah) yang berlaku untuk mapel/kelas tersebut.';
+        if ($is_pai_madrasah) {
+            $lines[] = '- Acuan kompetensi utama: Capaian Pembelajaran (CP) mapel PAI & Bahasa Arab madrasah dari SK Dirjen Pendis Nomor 9941 Tahun 2025 untuk fase/kelas terkait. Dokumen ini menetapkan CP (kompetensi), BUKAN daftar nama bab per semester.';
+            $lines[] = '- DILARANG memakai CP PAI terpadu BSKAP 046 untuk mapel ini.';
+        } else {
+            $lines[] = '- Acuan kompetensi utama: Capaian Pembelajaran (CP) BSKAP Nomor 046/H/KR/2025 untuk fase/kelas terkait. BSKAP 046/2025 menetapkan CP (kompetensi), BUKAN daftar nama bab per semester.';
+        }
+        $lines[] = '- Daftar bab/materi per semester harus merupakan penjabaran yang wajar dari CP resmi (' . ($is_pai_madrasah ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP 046/2025') . ') dan selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk mapel PAI/madrasah) yang berlaku untuk mapel/kelas tersebut.';
         $lines[] = '- JANGAN mengarang judul bab yang tidak lazim/tidak ada di buku teks resmi. Gunakan nama topik resmi/umum yang dapat diverifikasi.';
         $lines[] = '- Jika guru mengisi "Materi pokok/Topik" atau "Materi detail/acuan buku", itu adalah ACUAN UTAMA. Susun bab/urutan berdasarkan acuan itu, jangan mengganti dengan bab lain.';
         $lines[] = '- Untuk input yang sama (mapel, kelas, semester, topik, materi), hasil harus stabil/konsisten: urutan bab, ruang lingkup, dan istilah tidak boleh berubah-ubah.';
-        $lines[] = '- Bila pembagian semester tidak ditetapkan eksplisit oleh BSKAP (karena BSKAP hanya CP), tulis pemetaan sebagai usulan ATP berdasarkan CP BSKAP 046/2025 + buku teks resmi, dan jangan mengklaim sebagai "ketetapan resmi BSKAP untuk pembagian semester".';
-        $lines[] = '- Gunakan istilah murid, fase, capaian pembelajaran, tujuan pembelajaran sesuai CP 046/2025.';
+        $lines[] = '- Bila pembagian semester tidak ditetapkan eksplisit oleh CP (' . ($is_pai_madrasah ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP yang hanya memuat CP') . '), tulis pemetaan sebagai usulan ATP berdasarkan CP resmi + buku teks resmi, dan jangan mengklaim sebagai "ketetapan resmi untuk pembagian semester".';
+        $lines[] = '- Gunakan istilah murid, fase, capaian pembelajaran, tujuan pembelajaran sesuai CP resmi yang berlaku.';
         if (trim((string)($in['semester'] ?? '')) !== '') {
             $lines[] = '- SEMESTER MUTLAK: ' . trim((string)$in['semester']) . '. SELURUH bab, tujuan pembelajaran, materi, langkah pembelajaran, dan asesmen WAJIB materi semester tersebut. DILARANG KERAS menampilkan/menukar materi semester lain (mis. permintaan Semester 2 tidak boleh diisi materi Semester 1).';
         }
@@ -836,7 +864,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
                 }
                 $lines[] = '- CAKUPAN BAB MATERI (MUTLAK WAJIB MENYUSUN SEMUA BAB DALAM SATU DOKUMEN UTUH):';
                 $lines[] = '  * Guru memilih: ' . $cakupan_label . '.';
-                $lines[] = '  * ' . $cakupan_mandat . ' untuk mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' kelas ' . trim((string)($in['kelas'] ?? '')) . ' berpedoman pada Capaian Pembelajaran (CP) resmi BSKAP 046/2025 dan buku teks resmi yang berlaku.';
+                $lines[] = '  * ' . $cakupan_mandat . ' untuk mata pelajaran ' . trim((string)($in['mapel'] ?? '')) . ' kelas ' . trim((string)($in['kelas'] ?? '')) . ' berpedoman pada Capaian Pembelajaran (CP) resmi ' . ($is_pai_madrasah ? 'SK Dirjen Pendis 9941/2025 (PAI & Bahasa Arab)' : 'BSKAP 046/2025') . ' dan buku teks resmi yang berlaku.';
                 $lines[] = '  * DILARANG KERAS HANYA MEMBUAT 1 BAB! Guru membutuhkan dokumen modul ajar komprehensif yang memuat seluruh bab secara utuh dan tidak terpisah-pisah.';
                 $lines[] = '  * Nama bab/topik harus selaras dengan buku teks resmi Kemendikdasmen/Kemenag untuk mapel dan kelas tersebut. Jangan mengarang judul bab. Jika guru memberikan daftar materi/bab, gunakan daftar itu persis.';
                 $lines[] = '  * Judul dokumen ("judul"): "' . $jenis . ' ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . ' ' . $cakupan_label . ' (Lengkap Seluruh Bab)"';
@@ -869,8 +897,8 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '  Semester           : ' . (!empty($in['semester']) ? trim((string)$in['semester']) : 'Semester 1 & 2 (Semua Semester)');
         $lines[] = '  Tahun Pelajaran    : ' . trim((string)($in['tahun_ajaran'] ?? '2025/2026'));
         $lines[] = '';
-        $lines[] = '  PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) BSKAP 046/2025:';
-        $lines[] = '  Tuliskan tabel pemetaan seluruh bab dalam cakupan semester/tahun ini: No | Bab & Topik Materi | Alokasi Waktu (JP & Pertemuan) | Elemen & Ringkasan CP BSKAP 046/2025.';
+        $lines[] = '  PEMETAAN MATERI & CAPAIAN PEMBELAJARAN (CP) ' . ($is_pai_madrasah ? 'SK DIRJEN PENDIS 9941/2025 (PAI & BAHASA ARAB)' : 'BSKAP 046/2025') . ':';
+        $lines[] = '  Tuliskan tabel pemetaan seluruh bab dalam cakupan semester/tahun ini: No | Bab & Topik Materi | Alokasi Waktu (JP & Pertemuan) | Elemen & Ringkasan CP ' . ($is_pai_madrasah ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP 046/2025') . '.';
         $lines[] = '';
         $lines[] = '  KEMUDIAN SUSUN UNIT MODUL LENGKAP UNTUK SETIAP BAB SECARA BERURUTAN (BAB 1, BAB 2, DST.):';
         $lines[] = '  Untuk SETIAP BAB (misal Bab 1, lalu Bab 2, dst.), sajikan struktur lengkap berikut:';
@@ -915,7 +943,6 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '     - Kemandirian: [uraikan implementasi konkretnya pada bab ini]';
         $lines[] = '     - Kesehatan: [uraikan implementasi konkretnya pada bab ini]';
         $lines[] = '     - Komunikasi: [uraikan implementasi konkretnya pada bab ini]';
-        $lines[] = '     (Bila Madrasah/KMA 1503: insersikan pula nilai Panca Cinta KBC: Cinta Allah & Rasul, Cinta Ilmu, Cinta Diri & Sesama, Cinta Lingkungan, Cinta Tanah Air).';
         $lines[] = '';
         $lines[] = '  E. SARANA DAN PRASARANA (Materi ajar, Alat dan bahan)';
         $lines[] = '     Materi Pokok:';
@@ -927,16 +954,18 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '     2. [Alat tulis, kertas gambar, kartu konsep/LKPD]';
         $lines[] = '     Media :';
         $lines[] = '     Media Pembelajaran:';
-        $lines[] = '     1. Buku Siswa (edisi revisi CP BSKAP 046/2025)';
+        $lines[] = '     1. Buku Siswa (edisi revisi ' . ($is_pai_madrasah ? 'CP SK Dirjen Pendis 9941/2025' : 'CP BSKAP 046/2025') . ')';
         $lines[] = '     2. LCD Projector / tayangan multimedia visual interaktif';
         $lines[] = '     3. Kartu kata / bagan gambar / spesimen alat peraga nyata';
         $lines[] = '     Sumber Belajar:';
-        $lines[] = '     1. Buku Panduan Guru (edisi revisi CP BSKAP 046/2025)';
+        $lines[] = '     1. Buku Panduan Guru (edisi revisi ' . ($is_pai_madrasah ? 'CP SK Dirjen Pendis 9941/2025' : 'CP BSKAP 046/2025') . ')';
         $lines[] = '     2. Buku teks pendamping / bacaan fiksi-nonfiksi yang relevan';
         $lines[] = '     3. Lingkungan sekitar sekolah/madrasah dan sumber daring edukatif';
         $lines[] = '';
         $lines[] = '  F. DESAIN PEMBELAJARAN BAB:';
-        $lines[] = '     - Capaian Pembelajaran (CP) elemen terkait dari BSKAP 046/2025.';
+        $lines[] = $is_pai_madrasah
+            ? '     - Capaian Pembelajaran (CP) elemen terkait dari SK Dirjen Pendis 9941/2025 (PAI & Bahasa Arab).'
+            : '     - Capaian Pembelajaran (CP) elemen terkait dari BSKAP 046/2025.';
         $lines[] = '     - Lintas Disiplin Ilmu (kaitan materi dengan mapel lain).';
         $lines[] = '     - Tujuan Pembelajaran dirinci per pertemuan: Pertemuan 1: ... (.. JP), Pertemuan 2: ... (.. JP), dst.';
         $lines[] = '     - Indikator Ketercapaian TP & Topik Kontekstual.';
@@ -1021,8 +1050,8 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '- Program Semester (Promes): tulis tabel minggu efektif, bab/topik, JP, keterangan per bulan.';
         $lines[] = '- Kriteria Ketercapaian (KKTP): tulis tabel tujuan/indikator, rentang nilai, kriteria ketuntasan, dan tindak lanjut.';
         $lines[] = '- LKPD (Lembar Kerja Peserta Didik): tulis identitas kelompok/nama siswa, capaian & tujuan pembelajaran, petunjuk pengerjaan, stimulus materi/kasus kontekstual, langkah kegiatan bertahap, tabel pengamatan/pengisian data peserta didik, pertanyaan diskusi analitis, dan lembar kesimpulan/refleksi.';
-        $lines[] = '- PPT (Slide Show) Materi Pembelajaran: susun naskah presentasi slide demi slide secara lengkap dan menarik (Slide 1: Judul & Identitas, Slide 2: Tujuan Pembelajaran & Apersepsi KBC, Slide 3-7: Materi Pokok & Visualisasi [GAMBAR: ...], Slide 8: Aktivitas/Diskusi Interaktif Siswa, Slide 9: Rangkuman & Refleksi, Slide 10: Penugasan & Penutup); sertakan poin-poin teks tampilan slide dan narasi catatan pembicara (speaker notes) untuk guru.';
-        $lines[] = '- Materi Kokurikuler: tulis modul/panduan kegiatan kokurikuler lengkap (tema projek/kokurikuler, alokasi JP/waktu, dimensi profil Pancasila & PPRA / pilar cinta KBC, tujuan projek, latar belakang & stimulus kontekstual, alur tahapan aktivitas kokurikuler (tahap pengenalan, kontekstualisasi, aksi nyata, refleksi & tindak lanjut), tabel rubrik penilaian observasi kokurikuler, dan panduan aksi peserta didik).';
+        $lines[] = '- PPT (Slide Show) Materi Pembelajaran: susun naskah presentasi slide demi slide secara lengkap dan menarik (Slide 1: Judul & Identitas, Slide 2: Tujuan Pembelajaran & Apersepsi, Slide 3-7: Materi Pokok & Visualisasi [GAMBAR: ...], Slide 8: Aktivitas/Diskusi Interaktif Siswa, Slide 9: Rangkuman & Refleksi, Slide 10: Penugasan & Penutup); sertakan poin-poin teks tampilan slide dan narasi catatan pembicara (speaker notes) untuk guru.';
+        $lines[] = '- Materi Kokurikuler: tulis modul/panduan kegiatan kokurikuler lengkap (tema projek/kokurikuler, alokasi JP/waktu, dimensi profil Pancasila & PPRA, tujuan projek, latar belakang & stimulus kontekstual, alur tahapan aktivitas kokurikuler (tahap pengenalan, kontekstualisasi, aksi nyata, refleksi & tindak lanjut), tabel rubrik penilaian observasi kokurikuler, dan panduan aksi peserta didik).';
         $lines[] = '- Lainnya: susun dokumen pembelajaran yang rapi sesuai topik (judul, tujuan, uraian materi, penutup).';
         $lines[] = 'PEDOMAN MUTLAK & DISIPLIN TINGGI VISUALISASI GAMBAR [GAMBAR: ...]:';
         $lines[] = '1. RELEVANSI TOTAL DENGAN TEMA & SUBJEK: Setiap blok [GAMBAR: ...] WAJIB 100% fokus pada konsep materi pokok yang sedang dipelajari. DILARANG KERAS membuat deskripsi gambar yang tidak sesuai tema atau menyimpang ke hal-hal umum.';
@@ -1123,15 +1152,17 @@ if (!function_exists('ai_build_chapter_list_prompt')) {
     // Output JSON: {"judul":"...","chapters":[{"no":1,"judul":"...","cp":"...","jp":12,"pertemuan":4}]}
     function ai_build_chapter_list_prompt(array $in): string {
         $scope = ai_chapter_scope_label($in);
+        $is_pai_madrasah_l = ai_mapel_is_pai_madrasah(trim((string)($in['mapel'] ?? '')));
+        $acuan_cp_l = $is_pai_madrasah_l
+            ? 'Capaian Pembelajaran (CP) resmi SK Dirjen Pendis Nomor 9941 Tahun 2025 (PAI & Bahasa Arab pada Madrasah)'
+            : 'Capaian Pembelajaran (CP) resmi Kepka BSKAP No. 046/H/KR/2025';
         $lines = [];
         $lines[] = 'Anda adalah penyusun kurikulum profesional madrasah/sekolah Indonesia.';
         $lines[] = 'Tugas Anda HANYA mendata SELURUH bab/topik materi (bukan membuat dokumennya) untuk:';
         $lines[] = '- Mata pelajaran: ' . trim((string)($in['mapel'] ?? '-'));
         $lines[] = '- Kelas: ' . trim((string)($in['kelas'] ?? '-'));
         $lines[] = '- Cakupan: ' . $scope;
-        $lines[] = '- Kurikulum: ' . (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA'
-            ? 'KMA 1503 Tahun 2025 (KBC Madrasah)'
-            : 'Capaian Pembelajaran (CP) resmi Kepka BSKAP No. 046/H/KR/2025');
+        $lines[] = '- Kurikulum: ' . $acuan_cp_l;
         $materi_acuan = trim((string)($in['materi'] ?? ''));
         if ($materi_acuan !== '') {
             $lines[] = '';
@@ -1145,11 +1176,11 @@ if (!function_exists('ai_build_chapter_list_prompt')) {
         $curriculum_info = ai_curriculum_knowledge($in);
         $lines = array_merge($lines, $curriculum_info);
         $lines[] = 'ATURAN AKURASI (WAJIB):';
-        $lines[] = '1. CP BSKAP 046/H/KR/2025 adalah acuan kompetensi, BUKAN daftar nama bab. Nama bab/topik harus selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk PAI/madrasah) yang berlaku untuk mapel/kelas tersebut. JANGAN mengarang judul bab.';
+        $lines[] = '1. ' . ($is_pai_madrasah_l ? 'CP SK Dirjen Pendis 9941/2025' : 'CP BSKAP 046/H/KR/2025') . ' adalah acuan kompetensi, BUKAN daftar nama bab. Nama bab/topik harus selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk PAI/madrasah) yang berlaku untuk mapel/kelas tersebut. JANGAN mengarang judul bab.';
         $lines[] = '2. Daftarkan SEMUA bab secara berurutan dan konsisten. Untuk input yang sama, daftar bab harus sama.';
         $lines[] = '3. SEMESTER TERPILIH = ' . $scope . '. Daftar bab WAJIB hanya bab pada semester ini (umumnya 4-6 bab). DILARANG KERAS memasukkan bab/materi semester lain. Bila guru memilih Semester 2, bab pertama daftar adalah bab pertama Semester 2 (bukan Bab 1 buku) dan DILARANG mengulang bab Semester 1 (Ganjil).';
         $lines[] = '4. Jika guru memberikan materi/bab acuan, gunakan PERSIS acuan itu sebagai daftar bab (nomor, urutan, dan nama bab). Jangan menambah/mengganti dengan bab lain.';
-        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi/acuan guru), ringkasan CP elemen BSKAP 046/2025 yang relevan, perkiraan JP, dan jumlah pertemuan.';
+        $lines[] = '5. Setiap bab memuat: nomor urut, judul bab konkret (sesuai buku teks resmi/acuan guru), ringkasan CP elemen ' . ($is_pai_madrasah_l ? 'SK Dirjen Pendis 9941/2025' : 'BSKAP 046/2025') . ' yang relevan, perkiraan JP, dan jumlah pertemuan.';
         $lines[] = '6. Jangan mencampur materi semester lain ke semester yang dipilih. Jangan memindahkan materi yang guru berikan ke semester lain.';
         $lines[] = 'Jawab HANYA JSON valid tanpa markdown memakai skema persis:';
         $lines[] = '{"judul":"Daftar Bab ' . trim((string)($in['mapel'] ?? '')) . ' ' . trim((string)($in['kelas'] ?? '')) . '","chapters":[{"no":1,"judul":"Judul Bab 1","cp":"ringkasan CP elemen bab 1","jp":12,"pertemuan":4},{"no":2,"judul":"Judul Bab 2","cp":"ringkasan CP elemen bab 2","jp":10,"pertemuan":3}]}';
@@ -1164,6 +1195,7 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $mapel = trim((string)($in['mapel'] ?? ''));
         $kelas = trim((string)($in['kelas'] ?? ''));
         $ta = trim((string)($in['tahun_ajaran'] ?? '2025/2026'));
+        $is_pai_madrasah_p = ai_mapel_is_pai_madrasah($mapel);
         $no = (int)($chapter['no'] ?? 0);
         $judul_bab = trim((string)($chapter['judul'] ?? ''));
         $cp_bab = trim((string)($chapter['cp'] ?? ''));
@@ -1221,16 +1253,16 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines = array_merge($lines, $curriculum_info);
         $lines[] = '';
         $lines[] = 'DASAR KURIKULUM & AKURASI:';
-        $lines[] = '- Acuan kompetensi: CP BSKAP Nomor 046/H/KR/2025 (ditetapkan 16 Juli 2025). BSKAP 046/2025 menetapkan CP, bukan nama bab per semester.';
+        if ($is_pai_madrasah_p) {
+            $lines[] = '- Acuan kompetensi CP WAJIB: SK Dirjen Pendis Nomor 9941 Tahun 2025 tentang CP PAI dan Bahasa Arab pada Madrasah (bukan CP BSKAP 046). Pakai rumusan CP per mapel+fase yang disuntikkan di atas.';
+        } else {
+            $lines[] = '- Acuan kompetensi: CP BSKAP Nomor 046/H/KR/2025 (ditetapkan 16 Juli 2025). BSKAP 046/2025 menetapkan CP, bukan nama bab per semester.';
+        }
         $lines[] = '- Nama bab/topik harus selaras dengan buku teks resmi Kurikulum Merdeka/Kemendikdasmen (atau Kemenag untuk PAI/madrasah) yang berlaku. Jangan mengarang judul bab.';
         $lines[] = '- DILARANG memakai CP lama (SK BSKAP 032/2024, 033/2022) atau KI/KD Kurikulum 2013.';
         $lines[] = '- Gunakan istilah resmi "Murid".';
         $lines[] = '- Isi harus faktual untuk mengajar siswa. Jangan mengisi materi ngawur/di luar acuan.';
-        if (strtoupper((string)($in['kurikulum'] ?? '')) === 'KMA') {
-            $lines[] = '- Madrasah: integrasikan Kurikulum Berbasis Cinta (KMA 1503/2025) dan Panca Cinta.';
-        } else {
-            $lines[] = '- Integrasikan 8 Dimensi Profil Lulusan (Permendikdasmen 10/2025).';
-        }
+        $lines[] = '- Integrasikan 8 Dimensi Profil Lulusan (Permendikdasmen 10/2025).';
         $lines[] = '';
         $lines[] = 'STRUKTUR WAJIB (tulis berurutan, jangan diringkas, jangan digabung):';
         $lines[] = $label_p . ' BAB ' . $no . ': ' . $judul_bab;
@@ -1251,7 +1283,9 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = '     - Media Pembelajaran: 1. Buku Siswa 2. ... 3. ...';
         $lines[] = '     - Sumber Belajar: 1. Buku Guru 2. ... 3. ...';
         $lines[] = 'F. DESAIN PEMBELAJARAN BAB';
-        $lines[] = '     - Capaian Pembelajaran (CP) BSKAP 046/2025 per elemen.';
+        $lines[] = $is_pai_madrasah_p
+            ? '     - Capaian Pembelajaran (CP) per elemen sesuai SK Dirjen Pendis 9941/2025 (PAI & Bahasa Arab).'
+            : '     - Capaian Pembelajaran (CP) BSKAP 046/2025 per elemen.';
         $lines[] = '     - Lintas Disiplin Ilmu (2-3 mapel lain).';
         $lines[] = '     - Tujuan Pembelajaran dirinci untuk ' . $pertemuan . ' pertemuan (Pertemuan 1 .. ' . $pertemuan . ', masing-masing 1 kalimat operasional).';
         $lines[] = '     - Indikator Ketercapaian TP & Topik Kontekstual.';

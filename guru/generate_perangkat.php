@@ -2,6 +2,7 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
+require_once '../config/kurikulum_helper.php';
 require_once '../config/ai_helper.php';
 
 ensure_learning_schema($pdo);
@@ -35,7 +36,7 @@ $jenis_options = [
     'Materi Kokurikuler',
     'Lainnya'
 ];
-$kurikulum_options = ['PERMENDIKDASMEN_046' => 'CP BSKAP 046/2025 (Terbaru)', 'KMA_1503_KBC' => 'KMA 1503 + KBC 2025 (Madrasah)'];
+$kurikulum_options = kurikulum_ref_cp_options($pdo);
 $school_profile = getSchoolProfile($pdo);
 $tahun_default = $school_profile['tahun_ajaran'] ?? date('Y') . '/' . (date('Y') + 1);
 

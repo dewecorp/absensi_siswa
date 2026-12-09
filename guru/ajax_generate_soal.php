@@ -12,6 +12,11 @@ require_once '../config/ai_helper.php';
 ensure_learning_schema($pdo);
 ai_helper_schema($pdo);
 
+// Buang BOM/sisa output dari file yang di-include agar respons JSON murni.
+if (ob_get_level() > 0 && ob_get_contents() !== '') {
+    ob_clean();
+}
+
 if (!isAuthorized(['guru', 'wali', 'admin', 'kepala_madrasah'])) {
     while (ob_get_level()) { ob_end_clean(); }
     header('Content-Type: application/json');
@@ -327,7 +332,9 @@ function ai_docx_tabel_kisi(array $rows): string {
 }
 
 function ai_build_soal_docx(array $items, array $payload): string {
-    $kur = ($payload['kurikulum'] ?? '') === 'KMA_1503_KBC' ? 'KMA 1503 + KBC 2025' : 'CP BSKAP 046/2025';
+    $kur = in_array(($payload['kurikulum'] ?? ''), ['KMA_1503_KBC', 'CP_PAI_9941'], true)
+        ? ((($payload['kurikulum'] ?? '') === 'CP_PAI_9941') ? 'SK Dirjen Pendis 9941/2025 (CP PAI & Bahasa Arab)' : 'KMA 1503 + KBC 2025')
+        : 'CP BSKAP 046/2025';
     $judul = trim((string)($payload['jenis_asesmen'] ?? ''));
     if ($judul === '') {
         $judul = 'Hasil Generate Soal (Paket Soal)';
@@ -584,7 +591,7 @@ if ($aksi === 'generate') {
         }
     }
     // Hapus validasi ketat sum_kesulitan yang bikin gagal; bila beda, jadikan opsional/merata secara otomatis oleh AI.
-    $kurikulum = in_array($_POST['kurikulum'] ?? '', ['PERMENDIKDASMEN_046', 'KMA_1503_KBC'], true) ? $_POST['kurikulum'] : 'PERMENDIKDASMEN_046';
+    $kurikulum = kurikulum_ref_normalize_cp_input_key($pdo, (string)($_POST['kurikulum'] ?? ''));
     $jenis_asesmen = trim((string)($_POST['jenis_asesmen'] ?? ''));
     if (!in_array($jenis_asesmen, ai_asesmen_list(), true)) {
         $jenis_asesmen = ai_asesmen_list()[0];
@@ -636,7 +643,7 @@ if ($aksi === 'generate') {
     }
 
     $prompt = ai_build_soal_prompt([
-        'kurikulum' => $kurikulum === 'KMA_1503_KBC' ? 'KMA' : 'MENDIKDASMEN',
+        'kurikulum' => 'MENDIKDASMEN',
         'jenis_asesmen' => $jenis_asesmen,
         'paket' => $paket,
         'mapel' => $mapel_nama,
@@ -947,7 +954,7 @@ if ($aksi === 'simpan') {
     if (!in_array($bentuk_default, $bentuk_allow, true)) {
         $bentuk_default = 'Pilihan Ganda';
     }
-    $kurikulum = in_array($payload['kurikulum'] ?? '', ['PERMENDIKDASMEN_046', 'KMA_1503_KBC'], true) ? $payload['kurikulum'] : 'PERMENDIKDASMEN_046';
+    $kurikulum = kurikulum_ref_normalize_cp_input_key($pdo, (string)($payload['kurikulum'] ?? ''));
     $jenis_asesmen_simpan = trim((string)($payload['jenis_asesmen'] ?? ''));
     if (!in_array($jenis_asesmen_simpan, ai_asesmen_list(), true)) {
         $jenis_asesmen_simpan = ai_asesmen_list()[0];
@@ -1825,7 +1832,7 @@ if ($aksi === 'upload') {
 
     $id_mapel = (int)($_POST['id_mapel'] ?? 0) ?: null;
     $id_kelas = (int)($_POST['id_kelas'] ?? 0) ?: null;
-    $kurikulum = in_array($_POST['kurikulum'] ?? '', ['PERMENDIKDASMEN_046', 'KMA_1503_KBC'], true) ? $_POST['kurikulum'] : 'PERMENDIKDASMEN_046';
+    $kurikulum = kurikulum_ref_normalize_cp_input_key($pdo, (string)($_POST['kurikulum'] ?? ''));
     $jenis_asesmen = trim((string)($_POST['jenis_asesmen'] ?? ''));
     if (!in_array($jenis_asesmen, ai_asesmen_list(), true)) {
         $jenis_asesmen = ai_asesmen_list()[0];
