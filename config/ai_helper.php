@@ -1919,20 +1919,24 @@ if (!function_exists('ai_normalize_langkah_tables')) {
                 $show_pertemuan_col = !($same_pertemuan && $first_p !== '');
 
                 if ($show_pertemuan_col) {
-                    $out[] = 'No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Alokasi Waktu';
+                    $out[] = 'No | Pertemuan | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Diferensiasi | Alokasi Waktu';
                 } else {
-                    $out[] = 'No | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Alokasi Waktu';
+                    $out[] = 'No | Tahap Kegiatan | Uraian Kegiatan Pembelajaran | Diferensiasi | Alokasi Waktu';
                 }
                 $no = 1;
                 foreach ($rows as $r) {
+                    $diferensiasi = trim((string)($r['diferensiasi'] ?? '-'));
+                    if ($diferensiasi === '') $diferensiasi = '-';
                     if ($show_pertemuan_col) {
                         $out[] = $no . ' | ' . ($r['pertemuan'] !== '' ? $r['pertemuan'] : '-')
                             . ' | ' . $r['label']
                             . ' | ' . trim((string)$r['uraian'])
+                            . ' | ' . $diferensiasi
                             . ' | ' . ($r['alokasi'] !== '' ? $r['alokasi'] : '-');
                     } else {
                         $out[] = $no . ' | ' . $r['label']
                             . ' | ' . trim((string)$r['uraian'])
+                            . ' | ' . $diferensiasi
                             . ' | ' . ($r['alokasi'] !== '' ? $r['alokasi'] : '-');
                     }
                     $no++;
@@ -2711,13 +2715,11 @@ if (!function_exists('ai_perangkat_identity_from_row')) {
 
 if (!function_exists('ai_numbered_label_items')) {
     // Aturan tunggal numbering untuk semua bab/section.
-    // Pola: "Label: 1. ...; 2. ..." / "- Label: a. ... | b. ..." / "1. Label: a. ... b. ...".
-    // Pemisah butir: | ; , (diikuti penanda) atau spasi sebelum penanda berikutnya.
-    // Kembalikan null bila baris bukan daftar bernomor.
+    // Jangan ubah baris yang memiliki pemisah vertikal (|) menjadi tabel horizontal.
     function ai_numbered_label_items(string $line): ?array
     {
         $line = trim($line);
-        if ($line === '' || strpos($line, ':') === false) {
+        if ($line === '' || strpos($line, ':') === false || strpos($line, '|') !== false) {
             return null;
         }
 
@@ -3288,19 +3290,24 @@ if (!function_exists('ai_format_cp_html')) {
 
         $items = [];
         $cur_sec = '';
+        $cur_text = '';
         foreach (preg_split('/\n+/', $text) ?: [] as $chunk) {
             $chunk = trim((string)$chunk);
             if ($chunk === '') continue;
             if (preg_match('/^@@([^@]+)@@\s*(.*)$/su', $chunk, $mm)) {
+                if ($cur_text !== '') {
+                    $items[] = ['sec' => $cur_sec, 'text' => trim($cur_text, " \t\n\r\0\x0B.;")];
+                    $cur_text = '';
+                }
                 if ($mm[1] !== 'B') $cur_sec = trim((string)$mm[1]);
                 $chunk = trim((string)$mm[2]);
             }
             if ($chunk === '') continue;
-            foreach (preg_split('/\s*;\s*/u', $chunk) ?: [] as $part) {
-                $part = trim((string)$part, " \t\n\r\0\x0B.;");
-                if (mb_strlen($part) < 3) continue;
-                $items[] = ['sec' => $cur_sec, 'text' => $part];
-            }
+            if ($cur_text !== '') $cur_text .= ' ';
+            $cur_text .= $chunk;
+        }
+        if ($cur_text !== '') {
+            $items[] = ['sec' => $cur_sec, 'text' => trim($cur_text, " \t\n\r\0\x0B.;")];
         }
 
         if (!$items) {
@@ -3346,6 +3353,11 @@ if (!function_exists('ai_format_perangkat_html')) {
         $is_lkpd = (stripos($jenis_perangkat, 'lkpd') !== false || stripos($jenis_perangkat, 'lembar kerja') !== false);
         $raw = ai_apply_identity_placeholders($raw, $identity);
         $raw = trim(ai_fix_placeholder_tables(ai_normalize_langkah_tables(ai_normalize_escaped_text($raw))));
+        
+        // Pecah baris Sarana & Prasarana serta Model Pembelajaran yang digabung pakai pipa (|) menjadi baris baru (vertical list)
+        $raw = preg_replace('/(- (?:Materi Pokok|Alat dan Bahan|Media Pembelajaran|Sumber Belajar|Model & Pendekatan|Metode|Teknik|Strategi Pembelajaran Berdiferensiasi):.*?)\s*\|\s*/ui', "$1\n   ", $raw);
+        $raw = preg_replace('/(\d+\.\s+[^|]+)\s*\|\s*/u', "$1\n   ", $raw);
+        $raw = preg_replace('/([a-z]\.\s+[^|]+)\s*\|\s*/u', "$1\n   ", $raw);
         if ($is_lkpd) {
             $raw = ai_remove_signature_block($raw);
         }
@@ -3484,23 +3496,11 @@ if (!function_exists('ai_format_perangkat_html')) {
                 continue;
             }
 
-            // Aturan numbering tunggal (semua bab): "Label: 1. ...; 2. ...".
-            // Butir diletakkan di baris terpisah, sejajar di bawah kata pertama label.
+            // Aturan numbering tunggal: dinonaktifkan sepenuhnya untuk mencegah baris bernomor berubah jadi tabel horizontal.
+            /*
             $numbered = ai_numbered_label_items($trimmed);
-            if ($numbered !== null) {
-                $items_html = '';
-                foreach ($numbered['items'] as $part) {
-                    if ($items_html !== '') $items_html .= '<br>';
-                    $items_html .= htmlspecialchars((string)$part);
-                }
-                $base_style = 'border: none; border-collapse: collapse; width: auto; max-width: 100%; margin: 0 0 ' . ($is_pdf ? '4px' : '8px') . '; ' . ($is_pdf ? 'font-size: 10pt; color: #111;' : 'font-size: 14px; color: #1e293b;');
-                $cell_style = 'border: none; background: transparent; padding: 0; vertical-align: top; line-height: 1.7;';
-                $out[] = '<table style="' . $base_style . '"><tr>'
-                    . '<td style="' . $cell_style . ' white-space: nowrap; padding-right: 6px;">' . htmlspecialchars((string)$numbered['prefix']) . '</td>'
-                    . '<td style="' . $cell_style . '">' . htmlspecialchars((string)$numbered['label']) . ':<br>' . $items_html . '</td>'
-                    . '</tr></table>';
-                continue;
-            }
+            if ($numbered !== null) { ... }
+            */
 
             if ($trimmed === '') {
                 $out[] = '<div style="height: ' . ($is_pdf ? '6px' : '10px') . ';"></div>';
