@@ -4388,8 +4388,8 @@ if (!function_exists('ai_generate_perangkat_batch')) {
                     CURLOPT_POST => true,
                     CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
                     CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-                    CURLOPT_TIMEOUT => 150,
-                    CURLOPT_CONNECTTIMEOUT => 15,
+                    CURLOPT_TIMEOUT => 280,
+                    CURLOPT_CONNECTTIMEOUT => 30,
                     CURLOPT_SSL_VERIFYPEER => false,
                 ]);
                 curl_multi_add_handle($mh, $ch);
