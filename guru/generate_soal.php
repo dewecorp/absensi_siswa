@@ -123,21 +123,107 @@ $('#formGenerateAI').on('submit', function(e) {
         Swal.fire({ icon: 'warning', title: 'Topik kosong', text: 'Topik/pokok bahasan wajib diisi.' });
         return;
     }
-    var fd = new FormData(this);
-    fd.append('aksi', 'generate');
+    var formEl = this;
     $('#btnProsesAI').prop('disabled', true);
-    if (typeof aiShowOverlay === 'function') aiShowOverlay('soal');
     $('#aiKisiWrap').hide();
     $('#aiHasilWrap').hide();
-    $.ajax({
-        url: 'ajax_generate_soal.php',
-        type: 'POST',
-        data: fd,
-        processData: false,
-        contentType: false,
-        dataType: 'json',
-        timeout: 180000
-    }).done(function(res) {
+    if (typeof aiShowOverlay === 'function') {
+        aiShowOverlay('soal');
+        // Hentikan rotasi pesan overlay agar progres per-batch tidak tertimpa.
+        if (typeof _aiMsgTimer !== 'undefined' && _aiMsgTimer) {
+            clearInterval(_aiMsgTimer);
+            _aiMsgTimer = null;
+        }
+    }
+
+    function readPaket() {
+        var p = {};
+        $('#aiPaketWrap .ai-paket-num').each(function() {
+            var n = $(this).attr('name') || '';
+            var m = n.match(/^paket\[(.+)\]$/);
+            if (!m) return;
+            if ($(this).prop('disabled')) return;
+            var v = parseInt($(this).val() || '0', 10) || 0;
+            if (v > 0) p[m[1]] = v;
+        });
+        return p;
+    }
+
+    // Distribusi kesulitan & karakteristik untuk SELURUH paket, diurai sebagai
+    // urutan label. Tiap batch mengambil potongan sesuai porsi butirnya agar
+    // total paket tetap tepat dan tidak ada label yang hilang/berlebih.
+    function readKesulitanSeq() {
+        var seq = [];
+        $('.ai-kesulitan-num').each(function() {
+            var m = ($(this).attr('name') || '').match(/^kesulitan_dist\[(.+)\]$/);
+            if (!m) return;
+            var c = parseInt($(this).val() || '0', 10) || 0;
+            for (var i = 0; i < c; i++) seq.push(m[1]);
+        });
+        return seq;
+    }
+    function readKarakteristikSeq() {
+        var seq = [];
+        $('.ai-kar-check:checked').each(function() {
+            var label = $(this).val();
+            var n = parseInt($(this).closest('.ai-kar-box').find('.ai-kar-num').val() || '0', 10) || 0;
+            for (var i = 0; i < n; i++) seq.push(label);
+        });
+        return seq;
+    }
+
+    function postFd(fd) {
+        return $.ajax({
+            url: 'ajax_generate_soal.php',
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            timeout: 0
+        });
+    }
+
+    function finishAlways() {
+        $('#btnProsesAI').prop('disabled', false);
+        if (typeof aiHideOverlay === 'function') aiHideOverlay();
+    }
+
+    function failMsg(xhr, status) {
+        var msg = 'Terjadi kendala saat memproses permintaan ke server.';
+        if (status === 'timeout') {
+            msg = 'Waktu permintaan habis. Coba kurangi jumlah butir atau ulangi generate.';
+        } else if (xhr && xhr.responseText) {
+            try { var r = JSON.parse(xhr.responseText); if (r && r.msg) msg = r.msg; }
+            catch (e) {
+                var clean = $('<div>').html(xhr.responseText).text().trim();
+                if (clean) msg = clean.substring(0, 300);
+            }
+        } else if (xhr && xhr.status) {
+            msg = 'Server gagal memproses permintaan (HTTP ' + xhr.status + ').';
+        }
+        Swal.fire({ icon: 'error', title: 'Generate Belum Berhasil', text: msg, confirmButtonText: 'Tutup' });
+    }
+
+    function renormBobot(soal, kisi) {
+        var total = 0;
+        soal.forEach(function(s) { total += parseFloat(s.bobot || 0) || 0; });
+        if (total <= 0) return;
+        var factor = 100 / total;
+        var acc = 0;
+        for (var i = 0; i < soal.length; i++) {
+            var v = (i === soal.length - 1)
+                ? Math.round((100 - acc) * 100) / 100
+                : Math.round((parseFloat(soal[i].bobot || 0) || 0) * factor * 100) / 100;
+            acc += v;
+            soal[i].bobot = v;
+        }
+        if (kisi.length === soal.length) {
+            for (var j = 0; j < kisi.length; j++) { kisi[j].bobot = soal[j].bobot; }
+        }
+    }
+
+    function aiRenderSoalResult(res) {
         try {
         if (!res || !res.ok) {
             var errIcon = 'error';
@@ -310,52 +396,98 @@ $('#formGenerateAI').on('submit', function(e) {
                 confirmButtonText: 'Mengerti'
             });
         }
-    }).fail(function(xhr, status, error) {
-        var errTitle = 'Generate Belum Berhasil';
-        var errMsg = 'Terjadi kendala saat memproses permintaan ke server.';
-        var errSaran = 'Silakan coba beberapa saat lagi atau kurangi jumlah butir soal jika kuota/koneksi padat.';
-        var debugInfo = '';
+    }
 
-        if (status === 'timeout') {
-            errTitle = 'Waktu Permintaan Habis';
-            errMsg = 'Server membutuhkan waktu lebih dari 3 menit untuk memproses soal ini.';
-            errSaran = 'Coba kurangi jumlah butir soal, atau pilih lebih sedikit karakteristik agar waktu proses lebih cepat.';
-        } else if (xhr.responseText) {
-            try {
-                var r = JSON.parse(xhr.responseText);
-                if (r && r.msg) errMsg = r.msg;
-                if (r && r.debug) debugInfo = r.debug;
-            } catch(e) {
-                var clean = $('<div>').html(xhr.responseText).text().trim();
-                if (clean) {
-                    errMsg = clean.substring(0, 300);
-                } else if (xhr.status) {
-                    errMsg = 'Terjadi kesalahan jaringan/server (HTTP ' + xhr.status + ').';
-                }
-            }
+    var jenisAsesmen = $('#ai_asesmen').val() || '';
+    var paket = readPaket();
+    var batches = [];
+    Object.keys(paket).forEach(function(b) {
+        var n = paket[b];
+        while (n > 0) {
+            var take = Math.min(n, 5);
+            var one = {}; one[b] = take;
+            batches.push(one);
+            n -= take;
         }
-
-        var failHtml = '<div style="text-align:left;line-height:1.65;font-size:13.5px;">'
-            + '<div style="margin-bottom:10px;font-weight:600;color:#dc2626;">' + $('<div>').text(errMsg).html() + '</div>'
-            + '<div style="color:#475569;font-size:12.5px;margin-bottom:8px;"><i class="fas fa-lightbulb text-warning mr-1"></i><b>Saran:</b> ' + errSaran + '</div>';
-
-        if (debugInfo) {
-            failHtml += '<details style="margin-top:10px;"><summary style="cursor:pointer;font-size:11.5px;color:#94a3b8;">Informasi teknis</summary>'
-                + '<pre style="font-size:10.5px;background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:6px;white-space:pre-wrap;margin-top:6px;color:#334155;">'
-                + $('<div>').text(debugInfo).html() + '</pre></details>';
-        }
-        failHtml += '</div>';
-
-        Swal.fire({
-            icon: 'error',
-            title: errTitle,
-            html: failHtml,
-            confirmButtonText: 'Tutup'
-        });
-    }).always(function() {
-        $('#btnProsesAI').prop('disabled', false);
-        if (typeof aiHideOverlay === 'function') aiHideOverlay();
     });
+
+    var soalAll = [];
+    var kisiAll = [];
+    var cachedMateri = '';
+    var bi = 0;
+    var kesulitanSeq = readKesulitanSeq();
+    var karakteristikSeq = readKarakteristikSeq();
+    var itemOffset = 0;
+
+    function nextBatch() {
+        if (bi >= batches.length) {
+            if (!soalAll.length) {
+                Swal.fire({ icon: 'error', title: 'Generate Belum Berhasil', text: 'Tidak ada soal yang berhasil dibuat. Coba lagi.', confirmButtonText: 'Tutup' });
+                finishAlways();
+                return;
+            }
+            renormBobot(soalAll, kisiAll);
+            aiRenderSoalResult({ ok: true, jenis_asesmen: jenisAsesmen, paket: paket, soal: soalAll, kisi_kisi: kisiAll });
+            finishAlways();
+            return;
+        }
+        var one = batches[bi];
+        var labels = Object.keys(one);
+        if ($('#aiOverlayMsg').length) {
+            $('#aiOverlayMsg').stop(true, true).text('Menyusun soal ' + (bi + 1) + ' dari ' + batches.length + ': ' + labels.join(', ') + ' ...');
+        }
+        var fd = new FormData(formEl);
+        try { fd.delete('materi_file'); } catch (e) {}
+        if (cachedMateri) { fd.set('materi', cachedMateri); }
+        fd.set('aksi', 'generate');
+        fd.set('batch_mode', '1');
+        fd.set('total_all', String(total));
+        var takeTotal = 0;
+        Object.keys(one).forEach(function(b) { takeTotal += one[b]; });
+        var kslice = kesulitanSeq.slice(itemOffset, itemOffset + takeTotal);
+        var karslice = karakteristikSeq.slice(itemOffset, itemOffset + takeTotal);
+        var kcount = {};
+        var karcount = {};
+        kslice.forEach(function(l) { kcount[l] = (kcount[l] || 0) + 1; });
+        karslice.forEach(function(l) { karcount[l] = (karcount[l] || 0) + 1; });
+        itemOffset += takeTotal;
+        try {
+            ['Pilihan Ganda', 'Pilihan Ganda Kompleks', 'Menjodohkan', 'Isian Singkat', 'Uraian'].forEach(function(b) {
+                fd.delete('paket[' + b + ']');
+            });
+            $('.ai-kesulitan-num').each(function() {
+                var nm = $(this).attr('name');
+                if (nm) { try { fd.delete(nm); } catch (e) {} }
+            });
+            $('.ai-kar-check, .ai-kar-num').each(function() {
+                var nm = $(this).attr('name');
+                if (nm) { try { fd.delete(nm); } catch (e) {} }
+            });
+        } catch (e) {}
+        labels.forEach(function(b) { fd.append('paket[' + b + ']', one[b]); });
+        Object.keys(kcount).forEach(function(l) { fd.append('kesulitan_dist[' + l + ']', kcount[l]); });
+        Object.keys(karcount).forEach(function(l) {
+            fd.append('karakteristik[]', l);
+            fd.append('karakteristik_jml[' + l + ']', karcount[l]);
+        });
+
+        postFd(fd).done(function(res) {
+            if (!res || !res.ok) {
+                failMsg({ status: 200, responseText: JSON.stringify(res) }, '');
+                finishAlways();
+                return;
+            }
+            if (res.materi_extracted) { cachedMateri = res.materi_extracted; }
+            (res.soal || []).forEach(function(s) { soalAll.push(s); });
+            (res.kisi_kisi || []).forEach(function(k) { kisiAll.push(k); });
+            bi++;
+            nextBatch();
+        }).fail(function(xhr, status) {
+            failMsg(xhr, status);
+            finishAlways();
+        });
+    }
+    nextBatch();
 });
 function aiCommonPayload() {
     var bentuk0 = (aiLastSoal.length && aiLastSoal[0].bentuk) ? aiLastSoal[0].bentuk : 'Pilihan Ganda';

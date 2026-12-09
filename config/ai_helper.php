@@ -615,7 +615,9 @@ if (!function_exists('ai_build_soal_prompt')) {
         $lines[] = 'Buatkan 1 PAKET soal berjumlah ' . $total . ' butir beserta kisi-kisi (' . $total . ' baris kisi-kisi), kunci jawaban, dan pembahasan singkat.';
         $lines[] = 'Komposisi paket (WAJIB dipenuhi tepat, tiap butir beri field "bentuk" sesuai jenisnya):';
         $lines = array_merge($lines, $rincian);
-        $lines[] = 'KOMPOSISI MINIMUM WAJIB (DILARANG KURANG): 10 soal Pilihan Ganda, 5 soal Pilihan Ganda Kompleks, 5 soal Isian Singkat, dan 5 soal Uraian. Jumlah pada komposisi paket di atas WAJIB dipenuhi tepat, tidak boleh dikurangi.';
+        if (empty($in['batch_only'])) {
+            $lines[] = 'KOMPOSISI MINIMUM WAJIB (DILARANG KURANG): 10 soal Pilihan Ganda, 5 soal Pilihan Ganda Kompleks, 5 soal Isian Singkat, dan 5 soal Uraian. Jumlah pada komposisi paket di atas WAJIB dipenuhi tepat, tidak boleh dikurangi.';
+        }
         $lines[] = 'SKOR NILAI MAKSIMAL 100: isi field "bobot" pada SETIAP butir soal dan baris kisi-kisi sehingga TOTAL SELURUH BOBOT BUTIR TEPAT 100 (bukan lebih, bukan kurang). Bobot butir sulit/HOTS/uraian boleh lebih besar, butir mudah lebih kecil, tetapi jumlah akhirnya harus 100.';
 
         // Update Pengetahuan CP BSKAP 046/2025 & Kurikulum

@@ -1,9 +1,36 @@
 <?php
 // Endpoint Generate Soal AI untuk guru: generate (upload materi PDF/Word/TXT + textarea),
 // simpan batch ke tb_bank_soal, unduh PDF/XLSX. Konektor milik tiap guru (profil).
-@set_time_limit(300);
+@set_time_limit(0);
 @ini_set('memory_limit', '512M');
+@ini_set('display_errors', '0');
+@ini_set('html_errors', '0');
 ob_start();
+
+// Jaring pengaman JSON: warning/fatal error dari hosting tetap dibalas JSON valid.
+$GLOBALS['ai_json_guard'] = true;
+register_shutdown_function(function () {
+    if (empty($GLOBALS['ai_json_guard'])) return;
+    $buf = ob_get_level() > 0 ? (string)ob_get_contents() : '';
+    $last = error_get_last();
+    $fatal = $last && in_array((int)$last['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR], true);
+    $json = null;
+    $pos = strpos($buf, '{"ok"');
+    if ($pos !== false) { $json = ltrim(substr($buf, $pos)); }
+    if ($json === null && !$fatal && trim($buf) === '') { return; }
+    if ($json === null) {
+        if ($fatal) {
+            $msg = 'Kesalahan server: ' . $last['message'] . ' (' . basename((string)$last['file']) . ':' . (int)$last['line'] . ')';
+        } else {
+            $clean = trim(preg_replace('/\s+/', ' ', strip_tags($buf)));
+            $msg = 'Respons server tidak valid' . ($clean !== '' ? ': ' . mb_substr($clean, 0, 300) : '.');
+        }
+        $json = json_encode(['ok' => false, 'msg' => $msg]);
+    }
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    if (!headers_sent()) { header('Content-Type: application/json; charset=utf-8'); }
+    echo $json;
+});
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/learning_schema.php';
@@ -48,6 +75,8 @@ if ($aksi === null) {
 if (!is_string($aksi) || $aksi === '') {
     $aksi = 'generate';
 }
+// Hanya endpoint JSON yang dijaga shutdown handler (unduhan biner dibiarkan).
+$GLOBALS['ai_json_guard'] = in_array($aksi, ['generate', 'simpan', 'resolve_image', 'upload', 'detail_paket'], true);
 
 // Ambil teks materi dari upload (.pdf/.docx/.txt) + textarea manual.
 function ai_extract_materi_text(): array {
@@ -566,10 +595,15 @@ if ($aksi === 'generate') {
         }
         $paket = [$bentuk => max(1, (int)($_POST['jumlah'] ?? 5))];
     }
-    // Komposisi MINIMUM asesmen: 10 PG, 5 PG Kompleks, 5 Isian, 5 Uraian.
-    foreach (['Pilihan Ganda' => 10, 'Pilihan Ganda Kompleks' => 5, 'Isian Singkat' => 5, 'Uraian' => 5] as $b_min => $n_min) {
-        if ((int)($paket[$b_min] ?? 0) < $n_min) {
-            $paket[$b_min] = $n_min;
+    // Mode bertahap (anti-timeout hosting): bila batch_mode=1, pakai paket persis
+    // yang dikirim klien (satu bentuk per request) tanpa memaksa komposisi minimum.
+    $batch_only = !empty($_POST['batch_mode']);
+    if (!$batch_only) {
+        // Komposisi MINIMUM asesmen: 10 PG, 5 PG Kompleks, 5 Isian, 5 Uraian.
+        foreach (['Pilihan Ganda' => 10, 'Pilihan Ganda Kompleks' => 5, 'Isian Singkat' => 5, 'Uraian' => 5] as $b_min => $n_min) {
+            if ((int)($paket[$b_min] ?? 0) < $n_min) {
+                $paket[$b_min] = $n_min;
+            }
         }
     }
     $total_minta = array_sum($paket);
@@ -642,10 +676,54 @@ if ($aksi === 'generate') {
         }
     }
 
+    // Mode bertahap: distribusi kesulitan/karakteristik dari klien dihitung untuk
+    // SELURUH paket. Skalakan agar cocok dengan jumlah butir batch ini.
+    $total_all = (int)($_POST['total_all'] ?? 0);
+    if ($batch_only && $total_minta > 0) {
+        $scale_counts = function (array $src, int $base, int $target) {
+            $sum_src = 0;
+            foreach ($src as $v) { $sum_src += (int)$v; }
+            if ($base <= 0 || $sum_src <= 0) { return $src; }
+            $out = [];
+            $acc = 0;
+            foreach ($src as $k => $v) {
+                $v = (int)$v;
+                if ($v <= 0) { continue; }
+                $n = (int)floor($v * $target / $base);
+                if ($n > 0) { $out[$k] = $n; $acc += $n; }
+            }
+            // Sisa pembulatan dibagikan bila sumber memenuhi total penuh.
+            $rem = $target - $acc;
+            if ($sum_src === $base && $rem > 0 && $out) {
+                arsort($out);
+                foreach ($out as $k => $v) {
+                    if ($rem <= 0) { break; }
+                    $out[$k] = $v + 1;
+                    $rem--;
+                }
+            }
+            return $out;
+        };
+        if ($kesulitan_dist) {
+            $sum_kes = array_sum($kesulitan_dist);
+            // Klien baru sudah mengirim porsi batch; skala hanya bila tidak cocok.
+            if ($sum_kes !== $total_minta && $total_all > 0) {
+                $kesulitan_dist = $scale_counts($kesulitan_dist, $total_all, $total_minta);
+            }
+        }
+        if ($karakteristik) {
+            $sum_kar = array_sum($karakteristik);
+            if ($sum_kar > $total_minta && $total_all > 0) {
+                $karakteristik = $scale_counts($karakteristik, $total_all, $total_minta);
+            }
+        }
+    }
+
     $prompt = ai_build_soal_prompt([
         'kurikulum' => 'MENDIKDASMEN',
         'jenis_asesmen' => $jenis_asesmen,
         'paket' => $paket,
+        'batch_only' => $batch_only,
         'mapel' => $mapel_nama,
         'kelas' => $kelas_nama,
         'semester' => $semester,
@@ -932,6 +1010,7 @@ if ($aksi === 'generate') {
         'provider' => $cfg['provider'],
         'jenis_asesmen' => $jenis_asesmen,
         'paket' => $paket,
+        'materi_extracted' => $materi,
         'kisi_kisi' => array_values($kisi),
         'soal' => array_values($soal),
     ]);
