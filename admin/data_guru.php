@@ -1127,6 +1127,26 @@ echo "<!-- DEBUG: After template inclusion -->\n";
         transform: none !important;
     }
 }
+.card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+.card-header .card-header-action {
+    margin-left: auto;
+}
+@media (max-width: 991.98px) {
+    .card-header {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 10px;
+    }
+    .card-header .card-header-action {
+        margin-left: 0;
+        width: 100%;
+    }
+}
 </style>
             <!-- Main Content -->
             <div class="main-content">
@@ -1188,9 +1208,9 @@ echo "<!-- DEBUG: After template inclusion -->\n";
                             </div>
                             
                             <div class="card">
-                                <div class="card-header">
-                                    <h4>Daftar Guru</h4>
-                                    <div class="card-header-action">
+                                <div class="card-header d-flex flex-wrap justify-content-between align-items-center py-3" style="gap: 12px;">
+                                    <h4 class="mb-0">Daftar Guru</h4>
+                                    <div class="card-header-action m-0">
                                         <!-- Desktop View -->
                                         <div class="d-none d-md-block">
                                             <a href="#" class="btn btn-primary" data-toggle="modal" data-target="#addModal"><i class="fas fa-plus"></i> Tambah Guru</a>
