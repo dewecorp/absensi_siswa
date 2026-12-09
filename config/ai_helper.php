@@ -2329,7 +2329,7 @@ if (!function_exists('ai_identity_table_html')) {
 if (!function_exists('ai_signature_block_start')) {
     function ai_signature_block_start(string $t, bool $is_lkpd = false): bool {
         if ($is_lkpd) return false;
-        if (preg_match('/^Mengetahui\b/iu', $t)) {
+        if (preg_match('/^(?:Lembar\s+Pengesahan|Pengesahan|Mengetahui)\b/iu', $t)) {
             return true;
         }
         return (stripos($t, 'Kepala Sekolah') !== false || stripos($t, 'Kepala Madrasah') !== false)
@@ -2623,19 +2623,18 @@ if (!function_exists('ai_rewrite_signature_block')) {
 if (!function_exists('ai_remove_signature_block')) {
     // Hapus blok tanda tangan (dipakai agar tanda tangan hanya sekali di akhir dokumen).
     function ai_remove_signature_block(string $text): string {
-        if ($text === '' || (stripos($text, 'Mengetahui') === false && stripos($text, 'Guru Mata Pelajaran') === false)) {
-            return $text;
+        if ($text === '') {
+            return '';
         }
         $lines = preg_split('/\r\n|\r|\n/', $text);
         $out = [];
         $n = count($lines);
         for ($i = 0; $i < $n; $i++) {
             $t = trim((string)$lines[$i]);
-            if (ai_signature_block_start($t)) {
+            if (preg_match('/^(?:Lembar\s+Pengesahan|Pengesahan)\b/iu', $t) || ai_signature_block_start($t)) {
                 $block = ai_signature_collect($lines, $i);
                 if (!empty($block)) {
-                    // Buang juga garis pemisah tepat di atas blok.
-                    while (!empty($out) && preg_match('/^[=\-_]{3,}$/u', trim((string)end($out)))) {
+                    while (!empty($out) && (preg_match('/^[=\-_]{3,}$/u', trim((string)end($out))) || trim((string)end($out)) === '')) {
                         array_pop($out);
                     }
                     $i += count($block) - 1;
