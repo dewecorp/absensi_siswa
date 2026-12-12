@@ -53,34 +53,13 @@ Cron harian:
 15 2 * * * /usr/bin/php /path/simad/scripts/sync_features.php >> /path/simad/cache/feature_sync.log 2>&1
 ```
 
-## Update daring
+## Update sistem
 
-Halaman admin: `admin/update_center.php` — **Periksa Pembaruan**, **Pasang Pembaruan**,
-**Rollback**, riwayat, dan status backup terakhir.
-
-CLI:
-
-```bash
-php scripts/update.php check
-php scripts/update.php apply
-php scripts/update.php rollback
-php scripts/update.php history
-```
-
-Alur pemasangan:
-
-1. Ambil rilis yang diizinkan dari `/api/v1/release/latest` (hak update + kebijakan).
-2. Unduh ZIP dan verifikasi SHA-256 serta tanda tangan Ed25519 dengan
-   `config/signing_public_keys.php`.
-3. Backup file aplikasi dan database ke `backups/updates`.
-4. Aktifkan `cache/maintenance.flag`, ekstrak paket ke `cache/updates`, jalankan migrasi
-   bertahap, lalu salin file aplikasi.
-5. Health check database/file/versi. Jika gagal, file dan database dipulihkan dari backup.
-6. Catat hasil ke `simad_update_history` dan laporkan ke `/api/v1/update/report`.
-
-File `config`, `uploads`, sesi, cache, dan data pelanggan tidak ditimpa atau dihapus.
-Rilis tanpa tanda tangan valid selalu ditolak. Semua backup disimpan dan tidak
-dihapus otomatis.
+Admin memakai menu akun → **Aktifkan Update Sistem** → **Update Sistem** di header.
+Halaman ini memeriksa commit terbaru GitHub dan menampilkan konfirmasi SweetAlert2
+saat pembaruan tersedia. Update berjalan dari repo GitHub (`dewecorp/absensi_siswa`)
+dengan backup `backups/source_backup.zip`, lalu otomatis dinonaktifkan kembali.
+Folder `config`, `uploads`, dan `backups` tidak ditimpa.
 
 ## Menambah fitur baru
 

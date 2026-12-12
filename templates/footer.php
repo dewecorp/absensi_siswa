@@ -297,12 +297,6 @@
                                     <span class="mapp-lainnya-label">Profil</span>
                                 </a>
                                 <?php endif; ?>
-                                <?php if (function_exists('getUserLevel') && getUserLevel() === 'admin'): ?>
-                                <a href="<?php echo htmlspecialchars(app_url('/admin/update_center.php'), ENT_QUOTES, 'UTF-8'); ?>" class="mapp-lainnya-item">
-                                    <span class="mapp-lainnya-icon mg-c2"><i class="bi bi-arrow-repeat"></i></span>
-                                    <span class="mapp-lainnya-label">Update Sistem</span>
-                                </a>
-                                <?php endif; ?>
                                 <a href="#" onclick="confirmLogout('../logout.php?level=<?php echo htmlspecialchars(getUserLevel(), ENT_QUOTES, 'UTF-8'); ?>'); return false;" class="mapp-lainnya-item">
                                     <span class="mapp-lainnya-icon mg-c7"><i class="bi bi-box-arrow-right"></i></span>
                                     <span class="mapp-lainnya-label" style="color:#e11d48;">Keluar</span>

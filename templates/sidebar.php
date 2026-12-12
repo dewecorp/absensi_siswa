@@ -696,12 +696,6 @@ switch ($user_level) {
                 'active' => $current_page === 'feature_registry.php'
             ],
             [
-                'title' => 'Update Center',
-                'icon' => 'fas fa-cloud-download-alt',
-                'url' => '../admin/update_center.php',
-                'active' => $current_page === 'update_center.php'
-            ],
-            [
                 'title' => 'Referensi Kurikulum',
                 'icon' => 'fas fa-book-open',
                 'url' => '../admin/pengaturan_kurikulum.php',
