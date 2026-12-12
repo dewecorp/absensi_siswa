@@ -298,13 +298,9 @@
                                 </a>
                                 <?php endif; ?>
                                 <?php if (function_exists('getUserLevel') && getUserLevel() === 'admin'): ?>
-                                <a href="#" id="btn-toggle-self-update-m" class="mapp-lainnya-item">
-                                    <span class="mapp-lainnya-icon mg-c4"><i class="bi bi-toggle-on"></i></span>
-                                    <span class="mapp-lainnya-label">Update Sistem</span>
-                                </a>
-                                <a href="#" id="btn-update-github-m" class="mapp-lainnya-item">
+                                <a href="<?php echo htmlspecialchars(app_url('/admin/update_center.php'), ENT_QUOTES, 'UTF-8'); ?>" class="mapp-lainnya-item">
                                     <span class="mapp-lainnya-icon mg-c2"><i class="bi bi-arrow-repeat"></i></span>
-                                    <span class="mapp-lainnya-label">Jalankan Update</span>
+                                    <span class="mapp-lainnya-label">Update Sistem</span>
                                 </a>
                                 <?php endif; ?>
                                 <a href="#" onclick="confirmLogout('../logout.php?level=<?php echo htmlspecialchars(getUserLevel(), ENT_QUOTES, 'UTF-8'); ?>'); return false;" class="mapp-lainnya-item">
@@ -313,38 +309,6 @@
                                 </a>
                             </div>
                         </div>
-                        <?php if (function_exists('getUserLevel') && getUserLevel() === 'admin'): ?>
-                        <script>
-                        // Teruskan aksi update ke tombol desktop yang sudah ada (logika tetap satu pintu).
-                        (function() {
-                            function fwd(mId, dId) {
-                                var m = document.getElementById(mId);
-                                if (!m) return;
-                                m.addEventListener('click', function(e) {
-                                    e.preventDefault();
-                                    var d = document.getElementById(dId);
-                                    if (d) d.click();
-                                    var modal = document.getElementById('mobileUserMenu');
-                                    if (modal && window.jQuery) jQuery(modal).modal('hide');
-                                });
-                            }
-                            function syncLabel() {
-                                var d = document.getElementById('btn-toggle-self-update');
-                                var m = document.getElementById('btn-toggle-self-update-m');
-                                if (d && m) {
-                                    var lbl = m.querySelector('.mapp-lainnya-label');
-                                    if (lbl) lbl.textContent = d.textContent.trim();
-                                }
-                            }
-                            document.addEventListener('DOMContentLoaded', function() {
-                                fwd('btn-toggle-self-update-m', 'btn-toggle-self-update');
-                                fwd('btn-update-github-m', 'btn-update-github');
-                                if (window.jQuery) jQuery('#mobileUserMenu').on('show.bs.modal', syncLabel);
-                                else syncLabel();
-                            });
-                        })();
-                        </script>
-                        <?php endif; ?>
                         <div class="modal-footer p-2">
                             <button type="button" class="btn btn-secondary btn-block" data-dismiss="modal">Tutup</button>
                         </div>

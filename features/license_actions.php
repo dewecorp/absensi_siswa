@@ -277,6 +277,38 @@ if (!function_exists('simad_license_set_monitoring_consent')) {
     }
 }
 
+if (!function_exists('simad_license_update_status')) {
+    /**
+     * Status update terakhir yang benar-benar dibaca dari Superadmin.
+     * Jangan pernah melaporkan "idle" bila Update Center menemukan rilis.
+     */
+    function simad_license_update_status(): string
+    {
+        $file = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'updates' . DIRECTORY_SEPARATOR . 'last-check.json';
+        if (!is_file($file)) {
+            return 'idle';
+        }
+        $raw = @file_get_contents($file);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($data)) {
+            return 'idle';
+        }
+        if (isset($data['ok']) && !$data['ok']) {
+            return 'failed';
+        }
+        $release = $data['release'] ?? null;
+        if (is_array($release) && !empty($release['version'])) {
+            return 'available';
+        }
+        $reason = $data['policy']['reason'] ?? null;
+        $known = ['approval_required', 'update_not_entitled', 'license_inactive', 'license_not_found', 'no_compatible_release', 'min_version_not_met', 'php_version_not_supported', 'signature_missing', 'package_not_supported', 'pinned_version_missing', 'pinned_release_not_found', 'pinned_version_mismatch'];
+        if (is_string($reason) && in_array($reason, $known, true)) {
+            return $reason;
+        }
+        return 'idle';
+    }
+}
+
 if (!function_exists('simad_license_heartbeat')) {
     /**
      * Kirim heartbeat metadata operasional ke Superadmin.
@@ -320,7 +352,7 @@ if (!function_exists('simad_license_heartbeat')) {
             'storage_used_mb' => $storageUsed,
             'storage_limit_mb' => $storageLimit,
             'backup_status' => 'unknown',
-            'update_status' => 'idle',
+            'update_status' => simad_license_update_status(),
             'monitoring_consent' => $consent ? 1 : 0,
             'manual' => $manual,
         ];

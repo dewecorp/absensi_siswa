@@ -28,6 +28,7 @@ function simad_update_last_check_file(): string
 function simad_update_save_check(array $check): void
 {
     simad_update_ensure_dirs();
+    $check['checked_at'] = date('c');
     @file_put_contents(simad_update_last_check_file(), json_encode($check, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
 }
 
