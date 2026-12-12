@@ -6,6 +6,8 @@
 
 require_once '../config/database.php';
 require_once '../config/functions.php';
+require_once '../features/bootstrap.php';
+simad_features_boot($pdo);
 
 if (!isAuthorized(['admin'])) {
     redirect('../login.php');

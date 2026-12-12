@@ -4474,6 +4474,26 @@ if (!function_exists('getJumlahJamMengajarMap')) {
 
 // Feature gate: hanya memeriksa halaman yang dipetakan ke kode fitur.
 // Halaman lain dibiarkan berjalan seperti sebelumnya.
+//
+// Fallback bootstrap: sebagian instalasi hosting memakai config/database.php
+// lama yang belum memanggil features/bootstrap.php. Tanpa ini tabel registry
+// tidak pernah dibuat dan halaman lisensi/registry gagal 500.
+if (!function_exists('simad_features_boot')) {
+    $featureBootstrap = dirname(__DIR__) . '/features/bootstrap.php';
+    if (is_file($featureBootstrap)) {
+        require_once $featureBootstrap;
+    }
+}
+if (function_exists('simad_features_boot')) {
+    $featurePdo = $GLOBALS['pdo'] ?? ($pdo ?? null);
+    if ($featurePdo instanceof PDO) {
+        try {
+            simad_features_boot($featurePdo);
+        } catch (Throwable $e) {
+            error_log('Feature bootstrap fallback failed: ' . $e->getMessage());
+        }
+    }
+}
 if (function_exists('simad_feature_guard_web_request')) {
     simad_feature_guard_web_request();
 }

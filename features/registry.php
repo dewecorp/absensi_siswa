@@ -133,6 +133,8 @@ if (!function_exists('simad_feature_registry_seed')) {
 if (!function_exists('simad_feature_registry_all')) {
     function simad_feature_registry_all(PDO $pdo): array
     {
+        // Pastikan tabel ada walau bootstrap database lama tidak dijalankan.
+        simad_feature_registry_schema($pdo);
         return $pdo->query('SELECT * FROM tb_feature_registry ORDER BY category, module, code')->fetchAll(PDO::FETCH_ASSOC);
     }
 }
