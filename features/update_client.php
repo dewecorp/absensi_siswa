@@ -1,0 +1,647 @@
+<?php
+/**
+ * SIMAD online update client.
+ *
+ * Pull-based, signed and rollback-safe. The client verifies the update
+ * entitlement/policy from Superadmin, verifies the Ed25519 signature and
+ * SHA-256 checksum, backs up files and database, enters maintenance mode,
+ * runs migrations, performs a health check, and can roll back.
+ *
+ * Customer data (database rows, uploads, config, sessions) is never deleted.
+ */
+
+require_once __DIR__ . '/../config/feature_client.php';
+require_once __DIR__ . '/client.php';
+
+if (!function_exists('simad_update_root')) {
+    function simad_update_root(): string
+    {
+        return dirname(__DIR__);
+    }
+}
+
+if (!function_exists('simad_update_version')) {
+    function simad_update_version(): string
+    {
+        $file = simad_update_root() . '/version.txt';
+        return is_file($file) ? trim((string) file_get_contents($file)) : '0.0.0';
+    }
+}
+
+if (!function_exists('simad_update_dirs')) {
+    function simad_update_dirs(): array
+    {
+        $root = simad_update_root();
+        return [
+            'work' => $root . '/cache/updates',
+            'backup' => $root . '/backups/updates',
+            'maintenance' => $root . '/cache/maintenance.flag',
+            'public_keys' => $root . '/config/signing_public_keys.php',
+        ];
+    }
+}
+
+if (!function_exists('simad_update_ensure_dirs')) {
+    function simad_update_ensure_dirs(): void
+    {
+        foreach (['work', 'backup'] as $key) {
+            $dir = simad_update_dirs()[$key];
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+        }
+    }
+}
+
+if (!function_exists('simad_update_public_keys')) {
+    function simad_update_public_keys(): array
+    {
+        $file = simad_update_dirs()['public_keys'];
+        $keys = is_file($file) ? include $file : [];
+        return is_array($keys) ? $keys : [];
+    }
+}
+
+if (!function_exists('simad_update_verify_checksum_signature')) {
+    function simad_update_verify_checksum_signature(string $checksum, string $signature, ?string $keyId = null): bool
+    {
+        if ($checksum === '' || $signature === '' || !function_exists('sodium_crypto_sign_verify_detached')) {
+            return false;
+        }
+        $keys = simad_update_public_keys();
+        $keyId = $keyId ?: 'simad-release-v1';
+        if (empty($keys[$keyId])) {
+            return false;
+        }
+        $public = base64_decode((string) $keys[$keyId], true);
+        $sig = base64_decode($signature, true);
+        if ($public === false || $sig === false || strlen($sig) !== SODIUM_CRYPTO_SIGN_BYTES) {
+            return false;
+        }
+        return sodium_crypto_sign_verify_detached($sig, $checksum, $public);
+    }
+}
+
+if (!function_exists('simad_update_history_schema')) {
+    function simad_update_history_schema(PDO $pdo): void
+    {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS simad_update_history (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            release_id INT UNSIGNED NULL,
+            version VARCHAR(30) NULL,
+            from_version VARCHAR(30) NULL,
+            action VARCHAR(30) NOT NULL,
+            status VARCHAR(30) NOT NULL,
+            signature_verified TINYINT(1) NOT NULL DEFAULT 0,
+            checksum_verified TINYINT(1) NOT NULL DEFAULT 0,
+            backup_path VARCHAR(255) NULL,
+            backup_db_path VARCHAR(255) NULL,
+            health_status VARCHAR(30) NULL,
+            message TEXT NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_simad_update_history_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    }
+}
+
+if (!function_exists('simad_update_record')) {
+    function simad_update_record(PDO $pdo, array $row): int
+    {
+        simad_update_history_schema($pdo);
+        $stmt = $pdo->prepare('INSERT INTO simad_update_history (release_id, version, from_version, action, status, signature_verified, checksum_verified, backup_path, backup_db_path, health_status, message, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
+        $stmt->execute([
+            $row['release_id'] ?? null,
+            $row['version'] ?? null,
+            $row['from_version'] ?? simad_update_version(),
+            $row['action'] ?? 'update',
+            $row['status'] ?? 'unknown',
+            !empty($row['signature_verified']) ? 1 : 0,
+            !empty($row['checksum_verified']) ? 1 : 0,
+            $row['backup_path'] ?? null,
+            $row['backup_db_path'] ?? null,
+            $row['health_status'] ?? null,
+            $row['message'] ?? null,
+            date('Y-m-d H:i:s'),
+        ]);
+        return (int) $pdo->lastInsertId();
+    }
+}
+
+if (!function_exists('simad_update_history')) {
+    function simad_update_history(PDO $pdo, int $limit = 30): array
+    {
+        simad_update_history_schema($pdo);
+        return $pdo->query('SELECT * FROM simad_update_history ORDER BY id DESC LIMIT ' . max(1, $limit))->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    }
+}
+
+if (!function_exists('simad_update_api')) {
+    function simad_update_api(PDO $pdo, string $method, string $path, array $payload = []): array
+    {
+        $config = simad_feature_client_config();
+        if (!simad_feature_credentials_configured()) {
+            return ['ok' => false, 'error' => 'credentials_missing'];
+        }
+        $body = $method === 'GET' ? '' : (json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}');
+        $url = $config['superadmin_base'] . $path;
+        $response = simad_feature_http_json($method, $url, $body, simad_feature_request_headers($body, $method));
+        if ($response['error'] !== null) {
+            return ['ok' => false, 'error' => $response['error']];
+        }
+        if (!simad_feature_verify_response($response['body'], $response['headers'])) {
+            return ['ok' => false, 'error' => 'response_signature_invalid', 'status' => $response['status']];
+        }
+        $decoded = json_decode($response['body'], true);
+        if (!is_array($decoded)) {
+            return ['ok' => false, 'error' => 'payload_invalid', 'status' => $response['status']];
+        }
+        if ($response['status'] < 200 || $response['status'] >= 300 || empty($decoded['success'])) {
+            return ['ok' => false, 'error' => $decoded['code'] ?? ('http_' . $response['status']), 'message' => $decoded['message'] ?? '', 'status' => $response['status']];
+        }
+        return ['ok' => true, 'data' => $decoded['data'] ?? null, 'message' => $decoded['message'] ?? '', 'policy' => $decoded['policy'] ?? null];
+    }
+}
+
+if (!function_exists('simad_update_check')) {
+    function simad_update_check(PDO $pdo): array
+    {
+        $result = simad_update_api($pdo, 'GET', '/api/v1/release/latest');
+        if (!$result['ok']) {
+            return $result;
+        }
+        $release = $result['data'];
+        if (!$release) {
+            return ['ok' => true, 'release' => null, 'message' => $result['message'] ?: 'Belum ada rilis yang diizinkan.', 'policy' => $result['policy']];
+        }
+        $signatureOk = simad_update_verify_checksum_signature(
+            (string) ($release['file']['checksum_sha256'] ?? ''),
+            (string) ($release['signature'] ?? ''),
+            $release['signing_key_id'] ?? null
+        );
+        $release['signature_verified'] = $signatureOk;
+        return ['ok' => true, 'release' => $release, 'policy' => $result['policy'], 'message' => $result['message']];
+    }
+}
+
+if (!function_exists('simad_update_http_download')) {
+    function simad_update_http_download(string $path, string $destination, array &$headers = []): array
+    {
+        $config = simad_feature_client_config();
+        $url = $config['superadmin_base'] . $path;
+        $body = '';
+        $requestHeaders = simad_feature_request_headers($body, 'GET');
+        $headerLines = [];
+        foreach ($requestHeaders as $name => $value) {
+            $headerLines[] = $name . ': ' . $value;
+        }
+        if (function_exists('curl_init')) {
+            $headers = [];
+            $fh = fopen($destination, 'wb');
+            if ($fh === false) return ['ok' => false, 'error' => 'destination_unwritable'];
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_FILE => $fh,
+                CURLOPT_HTTPHEADER => $headerLines,
+                CURLOPT_TIMEOUT => max(60, $config['timeout'] * 4),
+                CURLOPT_FOLLOWLOCATION => false,
+                CURLOPT_SSL_VERIFYPEER => $config['verify_ssl'],
+                CURLOPT_SSL_VERIFYHOST => $config['verify_ssl'] ? 2 : 0,
+                CURLOPT_HEADERFUNCTION => static function ($ch, string $line) use (&$headers): int {
+                    $pos = strpos($line, ':');
+                    if ($pos !== false) $headers[strtolower(trim(substr($line, 0, $pos)))] = trim(substr($line, $pos + 1));
+                    return strlen($line);
+                },
+            ]);
+            $ok = curl_exec($ch);
+            $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+            $error = $ok === false ? (curl_error($ch) ?: 'download_failed') : null;
+            curl_close($ch);
+            fclose($fh);
+            if ($error !== null) return ['ok' => false, 'error' => $error];
+            if ($status < 200 || $status >= 300) return ['ok' => false, 'error' => 'http_' . $status];
+            return ['ok' => true, 'headers' => $headers, 'status' => $status];
+        }
+        $context = stream_context_create(['http' => [
+            'method' => 'GET',
+            'header' => implode("\r\n", $headerLines),
+            'timeout' => max(60, $config['timeout'] * 4),
+            'ignore_errors' => true,
+        ], 'ssl' => [
+            'verify_peer' => $config['verify_ssl'],
+            'verify_peer_name' => $config['verify_ssl'],
+        ]]);
+        $in = @fopen($url, 'rb', false, $context);
+        if ($in === false) return ['ok' => false, 'error' => 'download_failed'];
+        $out = fopen($destination, 'wb');
+        stream_copy_to_stream($in, $out);
+        fclose($in);
+        fclose($out);
+        foreach ($http_response_header ?? [] as $line) {
+            $pos = strpos($line, ':');
+            if ($pos !== false) $headers[strtolower(trim(substr($line, 0, $pos)))] = trim(substr($line, $pos + 1));
+        }
+        return ['ok' => true, 'headers' => $headers, 'status' => 200];
+    }
+}
+
+if (!function_exists('simad_update_download')) {
+    function simad_update_download(PDO $pdo, array $release): array
+    {
+        $file = $release['file'] ?? null;
+        if (!$file || empty($file['download_path'])) {
+            return ['ok' => false, 'error' => 'release_file_missing'];
+        }
+        simad_update_ensure_dirs();
+        $path = simad_update_dirs()['work'] . '/release-' . preg_replace('/[^0-9A-Za-z._-]/', '_', (string) $release['version']) . '.zip';
+        @unlink($path);
+        $headers = [];
+        $download = simad_update_http_download((string) $file['download_path'], $path, $headers);
+        if (!$download['ok']) {
+            simad_update_record($pdo, ['release_id' => $release['release_id'] ?? null, 'version' => $release['version'] ?? null, 'action' => 'download', 'status' => 'failed', 'message' => $download['error']]);
+            return $download;
+        }
+        $checksum = hash_file('sha256', $path) ?: '';
+        $expected = (string) ($file['checksum_sha256'] ?? '');
+        if (!hash_equals($expected, $checksum)) {
+            @unlink($path);
+            simad_update_record($pdo, ['release_id' => $release['release_id'] ?? null, 'version' => $release['version'] ?? null, 'action' => 'download', 'status' => 'failed', 'checksum_verified' => false, 'message' => 'checksum_mismatch']);
+            return ['ok' => false, 'error' => 'checksum_mismatch'];
+        }
+        $signature = (string) ($headers['x-signature'] ?? ($release['signature'] ?? ''));
+        $keyId = (string) ($headers['x-signing-key-id'] ?? ($release['signing_key_id'] ?? 'simad-release-v1'));
+        if (!simad_update_verify_checksum_signature($checksum, $signature, $keyId)) {
+            @unlink($path);
+            simad_update_record($pdo, ['release_id' => $release['release_id'] ?? null, 'version' => $release['version'] ?? null, 'action' => 'download', 'status' => 'failed', 'checksum_verified' => true, 'signature_verified' => false, 'message' => 'signature_invalid']);
+            return ['ok' => false, 'error' => 'signature_invalid'];
+        }
+        simad_update_record($pdo, ['release_id' => $release['release_id'] ?? null, 'version' => $release['version'] ?? null, 'action' => 'download', 'status' => 'verified', 'checksum_verified' => true, 'signature_verified' => true]);
+        return ['ok' => true, 'path' => $path, 'checksum' => $checksum, 'signature' => $signature, 'key_id' => $keyId];
+    }
+}
+
+if (!function_exists('simad_update_backup_files')) {
+    function simad_update_backup_files(): array
+    {
+        if (!class_exists('ZipArchive')) {
+            return ['ok' => false, 'error' => 'zip_extension_missing'];
+        }
+        simad_update_ensure_dirs();
+        $root = simad_update_root();
+        $target = simad_update_dirs()['backup'] . '/files-' . date('Ymd-His') . '.zip';
+        $zip = new ZipArchive();
+        if ($zip->open($target, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            return ['ok' => false, 'error' => 'backup_open_failed'];
+        }
+        $skipPrefixes = ['.git', 'vendor', 'node_modules', 'cache/updates', 'backups/updates', 'storage', 'Temp'];
+        $iterator = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::LEAVES_ONLY
+        );
+        $count = 0;
+        foreach ($iterator as $file) {
+            if (!$file->isFile()) continue;
+            $absolute = str_replace('\\', '/', $file->getPathname());
+            $relative = ltrim(substr($absolute, strlen(str_replace('\\', '/', $root))), '/');
+            $skip = false;
+            foreach ($skipPrefixes as $prefix) {
+                if ($relative === $prefix || strpos($relative, $prefix . '/') === 0) { $skip = true; break; }
+            }
+            if ($skip) continue;
+            if (preg_match('#^(cache|logs|sessions|uploads|backups)/#', $relative)) continue;
+            if (in_array($relative, ['.env'], true)) continue;
+            if (preg_match('#^config/(database|feature_client|signing_public_keys)\.php$#', $relative)) continue;
+            $zip->addFile($file->getPathname(), $relative);
+            $count++;
+        }
+        $zip->close();
+        return ['ok' => true, 'path' => $target, 'files' => $count];
+    }
+}
+
+if (!function_exists('simad_update_backup_database')) {
+    function simad_update_backup_database(PDO $pdo): array
+    {
+        simad_update_ensure_dirs();
+        $target = simad_update_dirs()['backup'] . '/db-' . date('Ymd-His') . '.sql';
+        $host = defined('DB_HOST') ? DB_HOST : 'localhost';
+        $user = defined('DB_USER') ? DB_USER : '';
+        $pass = defined('DB_PASS') ? DB_PASS : '';
+        $name = defined('DB_NAME') ? DB_NAME : '';
+        $mysqldump = trim((string) @shell_exec('where mysqldump 2>NUL'));
+        $mysqldump = $mysqldump !== '' ? strtok($mysqldump, "\r\n") : trim((string) @shell_exec('command -v mysqldump 2>/dev/null'));
+        if ($mysqldump !== '') {
+            $cmd = escapeshellarg($mysqldump) . ' --host=' . escapeshellarg($host) . ' --user=' . escapeshellarg($user);
+            if ($pass !== '') $cmd .= ' --password=' . escapeshellarg($pass);
+            $cmd .= ' --single-transaction --routines --skip-lock-tables ' . escapeshellarg($name) . ' > ' . escapeshellarg($target) . ' 2>&1';
+            @exec($cmd, $output, $code);
+            if ($code === 0 && is_file($target) && filesize($target) > 0) {
+                return ['ok' => true, 'path' => $target, 'tool' => 'mysqldump'];
+            }
+            @unlink($target);
+        }
+        // PHP fallback: schema + data. Slower, but works on shared hosting.
+        $fh = fopen($target, 'wb');
+        if ($fh === false) return ['ok' => false, 'error' => 'db_backup_open_failed'];
+        fwrite($fh, "-- SIMAD database backup " . date('c') . "\nSET FOREIGN_KEY_CHECKS=0;\n");
+        $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+        foreach ($tables as $table) {
+            $create = $pdo->query('SHOW CREATE TABLE `' . str_replace('`', '', $table) . '`')->fetch(PDO::FETCH_ASSOC);
+            fwrite($fh, "\nDROP TABLE IF EXISTS `{$table}`;\n" . ($create['Create Table'] ?? '') . ";\n");
+            $rows = $pdo->query('SELECT * FROM `' . str_replace('`', '', $table) . '`');
+            while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
+                $columns = array_map(static fn ($c) => '`' . str_replace('`', '', $c) . '`', array_keys($row));
+                $values = array_map(static fn ($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), array_values($row));
+                fwrite($fh, "INSERT INTO `{$table}` (" . implode(',', $columns) . ') VALUES (' . implode(',', $values) . ");\n");
+            }
+        }
+        fwrite($fh, "\nSET FOREIGN_KEY_CHECKS=1;\n");
+        fclose($fh);
+        return ['ok' => true, 'path' => $target, 'tool' => 'php'];
+    }
+}
+
+if (!function_exists('simad_update_extract')) {
+    function simad_update_extract(string $zipPath, string $destination): array
+    {
+        if (!class_exists('ZipArchive')) return ['ok' => false, 'error' => 'zip_extension_missing'];
+        if (is_dir($destination)) {
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($destination, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($iterator as $item) {
+                $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+            }
+            @rmdir($destination);
+        }
+        @mkdir($destination, 0775, true);
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath) !== true) return ['ok' => false, 'error' => 'extract_open_failed'];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = (string) $zip->getNameIndex($i);
+            if ($name === '' || strpos($name, '..') !== false || str_starts_with($name, '/') || preg_match('#^[A-Za-z]:#', $name)) {
+                $zip->close();
+                return ['ok' => false, 'error' => 'unsafe_archive_path'];
+            }
+        }
+        if (!$zip->extractTo($destination)) {
+            $zip->close();
+            return ['ok' => false, 'error' => 'extract_failed'];
+        }
+        $zip->close();
+        // If the archive has one top-level directory, treat it as release root.
+        $entries = array_values(array_filter(scandir($destination) ?: [], static fn ($e) => $e !== '.' && $e !== '..'));
+        if (count($entries) === 1 && is_dir($destination . '/' . $entries[0])) {
+            return ['ok' => true, 'root' => $destination . '/' . $entries[0]];
+        }
+        return ['ok' => true, 'root' => $destination];
+    }
+}
+
+if (!function_exists('simad_update_copy_files')) {
+    function simad_update_copy_files(string $source, string $destination, bool $restoring = false): array
+    {
+        $protectedTop = ['config', 'uploads', 'cache', 'backups', 'sessions', 'vendor', 'node_modules', '.git', 'Temp'];
+        $protectedFiles = $restoring ? ['.env'] : ['.env', 'version.txt'];
+        $copied = 0;
+        $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($iterator as $item) {
+            $relative = ltrim(str_replace('\\', '/', substr($item->getPathname(), strlen($source))), '/');
+            $top = explode('/', $relative)[0];
+            if (in_array($top, $protectedTop, true)) continue;
+            if (in_array($relative, $protectedFiles, true)) continue;
+            $target = rtrim($destination, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            if ($item->isDir()) {
+                if (!is_dir($target) && !@mkdir($target, 0775, true) && !is_dir($target)) {
+                    return ['ok' => false, 'error' => 'mkdir_failed', 'path' => $relative];
+                }
+                continue;
+            }
+            $dir = dirname($target);
+            if (!is_dir($dir)) @mkdir($dir, 0775, true);
+            if (!@copy($item->getPathname(), $target)) {
+                return ['ok' => false, 'error' => 'copy_failed', 'path' => $relative];
+            }
+            $copied++;
+        }
+        return ['ok' => true, 'copied' => $copied];
+    }
+}
+
+if (!function_exists('simad_update_run_migrations')) {
+    function simad_update_run_migrations(PDO $pdo, string $source): array
+    {
+        $dirs = [$source . '/database/migrations', $source . '/migrations'];
+        $dir = null;
+        foreach ($dirs as $candidate) {
+            if (is_dir($candidate)) { $dir = $candidate; break; }
+        }
+        if ($dir === null) return ['ok' => true, 'applied' => 0, 'message' => 'Tidak ada migrasi pada paket.'];
+        $pdo->exec('CREATE TABLE IF NOT EXISTS simad_schema_migrations (migration VARCHAR(191) NOT NULL PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+        $appliedRows = $pdo->query('SELECT migration FROM simad_schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+        $files = glob($dir . '/*.sql') ?: [];
+        sort($files);
+        $applied = 0;
+        foreach ($files as $file) {
+            $name = basename($file);
+            if (in_array($name, $appliedRows, true)) continue;
+            $sql = (string) file_get_contents($file);
+            $sql = preg_replace('/^\s*--.*$/m', '', $sql) ?: $sql;
+            $statements = preg_split('/;\s*(?:\r?\n|$)/', $sql) ?: [];
+            foreach ($statements as $statement) {
+                $statement = trim($statement);
+                if ($statement === '') continue;
+                try {
+                    $pdo->exec($statement);
+                } catch (Throwable $e) {
+                    return ['ok' => false, 'error' => 'migration_failed', 'migration' => $name, 'message' => $e->getMessage()];
+                }
+            }
+            $stmt = $pdo->prepare('INSERT INTO simad_schema_migrations (migration, applied_at) VALUES (?, ?)');
+            $stmt->execute([$name, date('Y-m-d H:i:s')]);
+            $applied++;
+        }
+        return ['ok' => true, 'applied' => $applied];
+    }
+}
+
+if (!function_exists('simad_update_maintenance')) {
+    function simad_update_maintenance(bool $enable, string $message = ''): void
+    {
+        $file = simad_update_dirs()['maintenance'];
+        if ($enable) {
+            @mkdir(dirname($file), 0775, true);
+            file_put_contents($file, json_encode(['enabled_at' => date('c'), 'message' => $message ?: 'Pemeliharaan sistem. Coba lagi beberapa menit lagi.'], JSON_UNESCAPED_UNICODE));
+        } else {
+            @unlink($file);
+        }
+    }
+}
+
+if (!function_exists('simad_update_health_check')) {
+    function simad_update_health_check(PDO $pdo): array
+    {
+        try {
+            $pdo->query('SELECT 1')->fetchColumn();
+        } catch (Throwable $e) {
+            return ['ok' => false, 'status' => 'db_unhealthy', 'message' => $e->getMessage()];
+        }
+        $required = ['config/database.php', 'config/functions.php', 'index.php', 'login.php'];
+        foreach ($required as $relative) {
+            if (!is_file(simad_update_root() . '/' . $relative)) {
+                return ['ok' => false, 'status' => 'file_missing', 'message' => $relative];
+            }
+        }
+        if (!is_readable(simad_update_root() . '/version.txt')) {
+            return ['ok' => false, 'status' => 'version_missing', 'message' => 'version.txt tidak dapat dibaca'];
+        }
+        return ['ok' => true, 'status' => 'ok'];
+    }
+}
+
+if (!function_exists('simad_update_apply')) {
+    function simad_update_apply(PDO $pdo, array $release): array
+    {
+        $fromVersion = simad_update_version();
+        $releaseId = $release['release_id'] ?? null;
+        $toVersion = (string) ($release['version'] ?? '');
+        if (!simad_feature_credentials_configured()) {
+            return ['ok' => false, 'error' => 'credentials_missing'];
+        }
+
+        $download = simad_update_download($pdo, $release);
+        if (!$download['ok']) return $download;
+
+        $fileBackup = simad_update_backup_files();
+        if (!$fileBackup['ok']) {
+            return ['ok' => false, 'error' => 'file_backup_failed', 'detail' => $fileBackup];
+        }
+        $dbBackup = simad_update_backup_database($pdo);
+        $dbBackupPath = $dbBackup['ok'] ? $dbBackup['path'] : null;
+
+        simad_update_maintenance(true, 'Memasang pembaruan SIMAD ' . $toVersion);
+        $staging = simad_update_dirs()['work'] . '/stage-' . date('Ymd-His');
+        $extracted = simad_update_extract($download['path'], $staging);
+        if (!$extracted['ok']) {
+            simad_update_maintenance(false);
+            simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'failed', 'message' => $extracted['error'], 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
+            return $extracted;
+        }
+
+        $migrations = simad_update_run_migrations($pdo, $extracted['root']);
+        if (!$migrations['ok']) {
+            simad_update_restore_files($pdo, $fileBackup['path']);
+            if ($dbBackupPath) {
+                simad_update_restore_database($pdo, $dbBackupPath);
+            }
+            simad_update_maintenance(false);
+            simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'rolled_back', 'message' => 'Migrasi gagal: ' . ($migrations['message'] ?? $migrations['error']), 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
+            return ['ok' => false, 'error' => 'migration_failed', 'detail' => $migrations];
+        }
+
+        $copy = simad_update_copy_files($extracted['root'], simad_update_root());
+        if (!$copy['ok']) {
+            simad_update_restore_files($pdo, $fileBackup['path']);
+            if ($dbBackupPath) {
+                simad_update_restore_database($pdo, $dbBackupPath);
+            }
+            simad_update_maintenance(false);
+            simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'rolled_back', 'message' => 'Copy gagal: ' . ($copy['path'] ?? $copy['error']), 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
+            return ['ok' => false, 'error' => 'copy_failed', 'detail' => $copy];
+        }
+
+        file_put_contents(simad_update_root() . '/version.txt', $toVersion);
+        simad_update_maintenance(false);
+        $health = simad_update_health_check($pdo);
+        if (!$health['ok']) {
+            simad_update_rollback($pdo, $fileBackup['path'], $dbBackupPath, $releaseId, $toVersion, 'Health check gagal: ' . ($health['message'] ?? $health['status']));
+            return ['ok' => false, 'error' => 'health_check_failed', 'health' => $health];
+        }
+
+        $report = simad_update_api($pdo, 'POST', '/api/v1/update/report', [
+            'release_id' => $releaseId,
+            'version' => $toVersion,
+            'status' => 'installed',
+            'signature_verified' => 1,
+            'checksum_verified' => 1,
+            'backup_path' => basename((string) $fileBackup['path']),
+            'backup_db_path' => $dbBackupPath ? basename((string) $dbBackupPath) : null,
+            'health_status' => 'ok',
+        ]);
+        simad_update_record($pdo, [
+            'release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion,
+            'action' => 'install', 'status' => 'installed', 'signature_verified' => true, 'checksum_verified' => true,
+            'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath, 'health_status' => 'ok',
+            'message' => 'Migrasi: ' . ($migrations['applied'] ?? 0) . ', file: ' . ($copy['copied'] ?? 0) . '. Report: ' . ($report['ok'] ? 'ok' : ($report['error'] ?? 'failed')),
+        ]);
+        return ['ok' => true, 'version' => $toVersion, 'migrations' => $migrations, 'files' => $copy['copied'] ?? 0, 'backup' => $fileBackup['path'], 'backup_db' => $dbBackupPath, 'report' => $report];
+    }
+}
+
+if (!function_exists('simad_update_restore_files')) {
+    function simad_update_restore_files(PDO $pdo, string $zipPath): bool
+    {
+        if (!is_file($zipPath) || !class_exists('ZipArchive')) return false;
+        $temp = simad_update_dirs()['work'] . '/restore-' . date('Ymd-His');
+        @mkdir($temp, 0775, true);
+        $zip = new ZipArchive();
+        if ($zip->open($zipPath) !== true) return false;
+        $zip->extractTo($temp);
+        $zip->close();
+        $copy = simad_update_copy_files($temp, simad_update_root(), true);
+        return (bool) ($copy['ok'] ?? false);
+    }
+}
+
+if (!function_exists('simad_update_rollback')) {
+    function simad_update_rollback(PDO $pdo, string $zipPath = '', string $dbPath = '', $releaseId = null, string $version = '', string $reason = ''): array
+    {
+        simad_update_ensure_dirs();
+        if ($zipPath === '' || !is_file($zipPath)) {
+            $candidates = glob(simad_update_dirs()['backup'] . '/files-*.zip') ?: [];
+            rsort($candidates);
+            $zipPath = $candidates[0] ?? '';
+        }
+        if ($zipPath === '' || !is_file($zipPath)) {
+            return ['ok' => false, 'error' => 'backup_not_found'];
+        }
+        simad_update_maintenance(true, 'Rollback pembaruan SIMAD');
+        $ok = simad_update_restore_files($pdo, $zipPath);
+        if ($dbPath !== '' && is_file($dbPath)) {
+            simad_update_restore_database($pdo, $dbPath);
+        }
+        simad_update_maintenance(false);
+        simad_update_record($pdo, [
+            'release_id' => $releaseId, 'version' => $version, 'from_version' => simad_update_version(),
+            'action' => 'rollback', 'status' => $ok ? 'rolled_back' : 'failed',
+            'backup_path' => $zipPath, 'backup_db_path' => $dbPath ?: null,
+            'message' => $reason ?: 'Rollback manual dari backup.',
+        ]);
+        simad_update_api($pdo, 'POST', '/api/v1/update/report', [
+            'release_id' => $releaseId,
+            'version' => $version,
+            'status' => 'rolled_back',
+            'error_message' => $reason,
+        ]);
+        return ['ok' => $ok, 'backup' => $zipPath, 'database' => $dbPath];
+    }
+}
+
+if (!function_exists('simad_update_restore_database')) {
+    function simad_update_restore_database(PDO $pdo, string $sqlPath): bool
+    {
+        $sql = (string) file_get_contents($sqlPath);
+        if ($sql === '') return false;
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
+        $statements = preg_split('/;\s*(?:\r?\n|$)/', $sql) ?: [];
+        try {
+            foreach ($statements as $statement) {
+                $statement = trim($statement);
+                if ($statement === '' || str_starts_with($statement, '--')) continue;
+                $pdo->exec($statement);
+            }
+        } catch (Throwable $e) {
+            $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+            return false;
+        }
+        $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+        return true;
+    }
+}

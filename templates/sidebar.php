@@ -683,6 +683,18 @@ switch ($user_level) {
                 'active' => $current_page === 'pengaturan_endpoint.php'
             ],
             [
+                'title' => 'Registry Fitur',
+                'icon' => 'fas fa-cubes',
+                'url' => '../admin/feature_registry.php',
+                'active' => $current_page === 'feature_registry.php'
+            ],
+            [
+                'title' => 'Update Center',
+                'icon' => 'fas fa-cloud-download-alt',
+                'url' => '../admin/update_center.php',
+                'active' => $current_page === 'update_center.php'
+            ],
+            [
                 'title' => 'Referensi Kurikulum',
                 'icon' => 'fas fa-book-open',
                 'url' => '../admin/pengaturan_kurikulum.php',
@@ -691,8 +703,11 @@ switch ($user_level) {
             [
                 'title' => 'Pengaturan',
                 'icon' => 'fas fa-school',
-                'url' => '../admin/profil_madrasah.php',
-                'active' => $current_page === 'profil_madrasah.php'
+                'submenu' => [
+                    ['title' => 'Profil Madrasah', 'url' => '../admin/profil_madrasah.php', 'active' => $current_page === 'profil_madrasah.php'],
+                    ['title' => 'Lisensi & Aktivasi', 'url' => '../admin/lisensi.php', 'active' => $current_page === 'lisensi.php'],
+                ],
+                'active' => in_array($current_page, ['profil_madrasah.php', 'lisensi.php'])
             ],
             [
                 'title' => 'Pengguna',
@@ -953,6 +968,12 @@ switch ($user_level) {
                 'active' => in_array($current_page, ['data_agenda.php', 'agenda_kepala.php', 'jenis_rapat.php', 'rapat.php'])
             ],
             [
+                'title' => 'Lisensi & Aktivasi',
+                'icon' => 'fas fa-key',
+                'url' => '../admin/lisensi.php?session_type=kepala_madrasah',
+                'active' => $current_page === 'lisensi.php'
+            ],
+            [
                 'title' => 'Forum Guru',
                 'icon' => 'fas fa-comments',
                 'url' => '../guru/forum.php?session_type=kepala_madrasah',
@@ -1129,6 +1150,12 @@ switch ($user_level) {
         usort($menu_mid_tu, static function ($a, $b) { return strcasecmp($a['title'] ?? '', $b['title'] ?? ''); });
 
         $menu_bottom_tu = [
+            [
+                'title' => 'Lisensi & Aktivasi',
+                'icon' => 'fas fa-key',
+                'url' => '../admin/lisensi.php?session_type=tata_usaha',
+                'active' => $current_page === 'lisensi.php'
+            ],
             [
                 'title' => 'Backup & Restore',
                 'icon' => 'fas fa-hdd',

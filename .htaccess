@@ -50,6 +50,13 @@ Options -Indexes
     # File backup/arsip tidak boleh diunduh langsung dari web.
     RewriteRule ^backups/ - [F,L,NC]
 
+    # Cache internal (termasuk konfigurasi fitur bertanda tangan) tidak untuk web langsung.
+    RewriteRule ^cache/ - [F,L,NC]
+
+    # Modul internal fitur hanya dipanggil lewat include; halaman upgrade tetap publik.
+    RewriteRule ^features/(registry|client|gate|bootstrap)(\.php)?$ - [F,L,NC]
+    RewriteRule ^features/tests(/|$) - [F,L,NC]
+
     # Clean URL dikelola hanya di .htaccess.
     # GET ke file .php diarahkan ke URL tanpa ekstensi, POST dibiarkan aman.
     RewriteCond %{REQUEST_METHOD} GET [NC]

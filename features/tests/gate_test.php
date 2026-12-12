@@ -1,0 +1,135 @@
+<?php
+/**
+ * CLI authorization tests for the SIMAD feature gate.
+ * Run: php features/tests/gate_test.php
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only.');
+}
+
+$cacheFile = dirname(__DIR__, 2) . '/cache/feature_config_test.json';
+putenv('SIMAD_FEATURE_ENFORCE=1');
+putenv('SIMAD_FEATURE_LEGACY_ALLOW=0');
+putenv('SIMAD_FEATURE_API_SECRET=test-secret-1234567890');
+putenv('SIMAD_FEATURE_INSTALLATION_ID=TEST-INSTALLATION-0001');
+putenv('SIMAD_FEATURE_SUPERADMIN=https://example.invalid');
+putenv('SIMAD_FEATURE_CACHE_FILE=' . $cacheFile);
+putenv('SIMAD_FEATURE_CACHE_MAX_AGE_DAYS=30');
+putenv('SIMAD_FEATURE_VERIFY_SSL=0');
+
+require_once dirname(__DIR__) . '/gate.php';
+
+$passed = 0;
+$failed = 0;
+$assert = static function (string $label, bool $condition) use (&$passed, &$failed): void {
+    if ($condition) {
+        $passed++;
+        echo "  OK   {$label}\n";
+    } else {
+        $failed++;
+        echo "  FAIL {$label}\n";
+    }
+};
+
+$signature = static function (string $body): string {
+    return hash_hmac('sha256', $body, 'test-secret-1234567890');
+};
+
+$writeCache = static function (array $data, ?string $fetchedAt = null) use ($cacheFile, $signature): void {
+    $body = json_encode(['success' => true, 'data' => $data], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $cache = [
+        'payload' => $data,
+        'raw_body' => $body,
+        'signature' => $signature($body),
+        'checksum' => hash('sha256', $body),
+        'fetched_at' => $fetchedAt ?? date('c'),
+    ];
+    file_put_contents($cacheFile, json_encode($cache, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+};
+
+$baseConfig = [
+    'config_version' => 7,
+    'checksum' => str_repeat('a', 64),
+    'generated_at' => date('c'),
+    'package' => ['id' => 1, 'code' => 'starter', 'name' => 'Starter', 'is_internal' => false, 'is_trial' => false],
+    'features' => ['core.dashboard', 'core.students', 'attendance.students'],
+];
+
+echo "Gate: signed entitlement cache\n";
+$writeCache($baseConfig);
+simad_feature_cache_state(true);
+$assert('valid signed cache accepted', simad_feature_status()['valid']);
+$assert('entitled feature allowed', simad_feature_entitled('core.students'));
+$assert('not-entitled feature denied', !simad_feature_entitled('academic.grades'));
+$assert('unknown feature denied', !simad_feature_entitled('does.not.exist'));
+
+echo "Gate: internal package\n";
+$internal = $baseConfig;
+$internal['package']['is_internal'] = true;
+$internal['package']['name'] = 'Internal';
+$internal['features'] = [];
+$writeCache($internal);
+simad_feature_cache_state(true);
+$assert('internal package receives owner-approved features', simad_feature_entitled('academic.grades'));
+
+echo "Gate: signature integrity\n";
+$originalBody = json_encode(['success' => true, 'data' => $baseConfig], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+$tamperedBody = str_replace('core.students', 'academic.grades', (string) $originalBody);
+file_put_contents($cacheFile, json_encode([
+    'payload' => $baseConfig,
+    'raw_body' => $tamperedBody,
+    'signature' => $signature((string) $originalBody),
+    'checksum' => hash('sha256', $tamperedBody),
+    'fetched_at' => date('c'),
+], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+simad_feature_cache_state(true);
+$assert('tampered cache rejected', !simad_feature_status()['valid']);
+$assert('tampered cache blocks feature', !simad_feature_entitled('core.students'));
+
+echo "Gate: offline tolerance\n";
+$writeCache($baseConfig, date('c', time() - (31 * 86400)));
+simad_feature_cache_state(true);
+$assert('cache older than 30 days rejected', !simad_feature_status()['valid']);
+$assert('expired cache blocks feature', !simad_feature_entitled('core.students'));
+$writeCache($baseConfig, date('c', time() - (2 * 86400)));
+simad_feature_cache_state(true);
+$assert('cache inside grace accepted', simad_feature_status()['valid']);
+$assert('grace cache allows feature', simad_feature_entitled('core.students'));
+
+echo "Gate: direct path mapping\n";
+$assert('admin/data_siswa.php -> core.students', simad_feature_code_for_path('admin/data_siswa.php') === 'core.students');
+$assert('api/v1/students.php -> core.students', simad_feature_code_for_path('api/v1/students.php') === 'core.students');
+$assert('admin/nilai_harian.php -> academic.grades', simad_feature_code_for_path('admin/nilai_harian.php') === 'academic.grades');
+$assert('admin/surat_masuk.php -> letters.incoming', simad_feature_code_for_path('admin/surat_masuk.php') === 'letters.incoming');
+$assert('pembayaran path -> finance.payments', simad_feature_code_for_path('pembayaran/index.php') === 'finance.payments');
+$assert('admin/feature_registry.php exempt', simad_feature_path_is_exempt('admin/feature_registry.php'));
+$assert('features/upgrade.php exempt', simad_feature_path_is_exempt('features/upgrade.php'));
+$assert('unmapped page passes through', simad_feature_code_for_path('admin/unmapped_new_page.php') === null);
+
+echo "Gate: require() blocks denied feature\n";
+$blocked = false;
+try {
+    simad_feature_require('academic.grades');
+} catch (RuntimeException $e) {
+    $blocked = true;
+}
+$assert('require() throws for denied feature', $blocked);
+$allowed = true;
+try {
+    simad_feature_require('core.students');
+} catch (Throwable $e) {
+    $allowed = false;
+}
+$assert('require() passes for entitled feature', $allowed);
+
+echo "Gate: missing cache fail-closed after activation\n";
+@unlink($cacheFile);
+simad_feature_cache_state(true);
+$assert('missing cache rejected', !simad_feature_status()['valid']);
+$assert('missing cache blocks mapped feature', !simad_feature_entitled('core.students'));
+
+@unlink($cacheFile);
+echo "\n{$passed} passed, {$failed} failed\n";
+exit($failed === 0 ? 0 : 1);

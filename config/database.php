@@ -33,6 +33,14 @@ try {
     
     // Set Timezone PHP
     date_default_timezone_set('Asia/Jakarta');
+
+    // Feature/lisensi: registrar fitur lokal + gerbang otorisasi API.
+    // Tidak mengubah alur database yang sudah ada.
+    $featureBootstrap = dirname(__DIR__) . '/features/bootstrap.php';
+    if (is_file($featureBootstrap)) {
+        require_once $featureBootstrap;
+        simad_features_boot($pdo);
+    }
 } catch(PDOException $e) {
     // Log error instead of showing it to user
     error_log("Connection failed: " . $e->getMessage());

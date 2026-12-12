@@ -4467,3 +4467,9 @@ if (!function_exists('getJumlahJamMengajarMap')) {
         return $map;
     }
 }
+
+// Feature gate: hanya memeriksa halaman yang dipetakan ke kode fitur.
+// Halaman lain dibiarkan berjalan seperti sebelumnya.
+if (function_exists('simad_feature_guard_web_request')) {
+    simad_feature_guard_web_request();
+}

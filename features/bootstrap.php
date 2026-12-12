@@ -1,0 +1,38 @@
+<?php
+/**
+ * SIMAD feature module bootstrap.
+ * Loaded from config/database.php and config/functions.php (non-invasive hooks).
+ */
+
+if (!defined('SIMAD_FEATURE_MODULE')) {
+    define('SIMAD_FEATURE_MODULE', true);
+}
+
+require_once __DIR__ . '/../config/feature_client.php';
+require_once __DIR__ . '/registry.php';
+require_once __DIR__ . '/client.php';
+require_once __DIR__ . '/gate.php';
+
+if (!function_exists('simad_features_boot')) {
+    function simad_features_boot(PDO $pdo): void
+    {
+        static $booted = false;
+        if ($booted) {
+            return;
+        }
+        $booted = true;
+        try {
+            simad_feature_registry_schema($pdo);
+            simad_feature_registry_seed($pdo);
+        } catch (Throwable $e) {
+            error_log('Feature registry bootstrap failed: ' . $e->getMessage());
+            return;
+        }
+
+        // API endpoints do not start a session, so they are gated here.
+        $path = simad_feature_script_path();
+        if (preg_match('#^api/#', $path) === 1) {
+            simad_feature_guard_api_request();
+        }
+    }
+}
