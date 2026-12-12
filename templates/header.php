@@ -1030,9 +1030,46 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
     $_btn_css_v = is_readable($_btn_css_path) ? (string) filemtime($_btn_css_path) : '1';
     ?>
     <link rel="stylesheet" href="../assets/css/buttons-global.css?v=<?php echo htmlspecialchars($_btn_css_v, ENT_QUOTES, 'UTF-8'); ?>">
+    <style>
+        /* Banner masa uji: sejajar konten, di bawah navbar, tidak menutupi sidebar. */
+        .simad-license-banner {
+            margin: 70px 30px 0 280px;
+            border-radius: 12px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, .06);
+        }
+        /* flow-root mencegah margin-top banner "bocor" ke body (margin collapsing). */
+        body.has-license-banner .main-wrapper {
+            display: flow-root;
+        }
+        body.sidebar-mini .simad-license-banner {
+            margin-left: 90px;
+        }
+        @media (min-width: 992px) {
+            body.has-license-banner .main-content {
+                padding-top: 20px !important;
+            }
+        }
+        @media (max-width: 991.98px) {
+            .simad-license-banner {
+                margin: 76px 16px 0;
+            }
+            body.mobile-no-app-header .simad-license-banner {
+                margin-top: 12px;
+            }
+            body.has-license-banner .main-content {
+                padding-top: 12px !important;
+            }
+        }
+        @media (max-width: 575.98px) {
+            .simad-license-banner {
+                margin-left: 12px;
+                margin-right: 12px;
+            }
+        }
+    </style>
 </head>
 
-        <body class="<?php echo (in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) || !empty($pembayaran_dashboard_home)) ? 'mobile-no-app-header' : 'mobile-has-app-header'; ?><?php echo !empty($gaji_module_page) ? ' gaji-app' : ''; ?><?php echo !empty($tabungan_module_page) ? ' tabungan-app' : ''; ?>">
+        <body class="<?php echo (in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) || !empty($pembayaran_dashboard_home)) ? 'mobile-no-app-header' : 'mobile-has-app-header'; ?><?php echo !empty($gaji_module_page) ? ' gaji-app' : ''; ?><?php echo !empty($tabungan_module_page) ? ' tabungan-app' : ''; ?><?php echo !empty($show_license_banner) ? ' has-license-banner' : ''; ?>">
 <?php
 // Notifikasi aksi (flash): pesan sukses/error dari penyimpanan data (modul gaji, dsb)
 $__flash_success = isset($_SESSION['success']) ? trim((string)$_SESSION['success']) : '';
@@ -1074,23 +1111,6 @@ if ($__flash_success !== '' || $__flash_error !== ''):
 <?php endif; ?>
     <div id="app">
         <div class="main-wrapper">
-
-            <?php if (!empty($show_license_banner)): ?>
-            <div class="alert <?php echo $feature_trial['phase'] === 'restricted' ? 'alert-danger' : 'alert-warning'; ?> d-flex align-items-center justify-content-between flex-wrap gap-2"
-                 style="margin:16px 20px 0;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.06);">
-                <div>
-                    <i class="fas <?php echo $feature_trial['phase'] === 'restricted' ? 'fa-lock' : 'fa-hourglass-half'; ?> mr-2"></i>
-                    <?php if ($feature_trial['phase'] === 'restricted'): ?>
-                        Masa uji berakhir. SIMAD berjalan <strong>mode baca saja</strong>: data tetap bisa dilihat, dicetak, dan diekspor, tetapi input/ubah/hapus dinonaktifkan sampai lisensi diaktivasi.
-                    <?php else: ?>
-                        Masa uji SIMAD tersisa <strong><?php echo (int) $feature_trial['days_left']; ?> hari</strong>. Aktivasi lisensi sebelum masa uji berakhir agar input data tetap berjalan.
-                    <?php endif; ?>
-                </div>
-                <a href="<?php echo htmlspecialchars(app_url('/admin/lisensi.php'), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm <?php echo $feature_trial['phase'] === 'restricted' ? 'btn-danger' : 'btn-warning'; ?>">
-                    Aktivasi Lisensi
-                </a>
-            </div>
-            <?php endif; ?>
 
             <?php if (!in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) && empty($pembayaran_dashboard_home)): ?>
             <!-- Mobile App Page Header (mobile only) -->
@@ -1376,6 +1396,22 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                     </li>
                 </ul>
             </nav>
+
+            <?php if (!empty($show_license_banner)): ?>
+            <div class="simad-license-banner alert <?php echo $feature_trial['phase'] === 'restricted' ? 'alert-danger' : 'alert-warning'; ?> d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <i class="fas <?php echo $feature_trial['phase'] === 'restricted' ? 'fa-lock' : 'fa-hourglass-half'; ?> mr-2"></i>
+                    <?php if ($feature_trial['phase'] === 'restricted'): ?>
+                        Masa uji berakhir. SIMAD berjalan <strong>mode baca saja</strong>: data tetap bisa dilihat, dicetak, dan diekspor, tetapi input/ubah/hapus dinonaktifkan sampai lisensi diaktivasi.
+                    <?php else: ?>
+                        Masa uji SIMAD tersisa <strong><?php echo (int) $feature_trial['days_left']; ?> hari</strong>. Aktivasi lisensi sebelum masa uji berakhir agar input data tetap berjalan.
+                    <?php endif; ?>
+                </div>
+                <a href="<?php echo htmlspecialchars(app_url('/admin/lisensi.php'), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm <?php echo $feature_trial['phase'] === 'restricted' ? 'btn-danger' : 'btn-warning'; ?>">
+                    Aktivasi Lisensi
+                </a>
+            </div>
+            <?php endif; ?>
 
             <script>
             document.addEventListener('DOMContentLoaded', function() {
