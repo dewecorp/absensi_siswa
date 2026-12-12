@@ -103,6 +103,18 @@ echo Changes to be committed:
 git status --short
 echo.
 
+:: Safety net: never commit database dumps or archives (they may contain secrets)
+set "SENSITIVE_FILES="
+for /f "delims=" %%F in ('git diff --cached --name-only ^| findstr /I /C:".sql" /C:".zip" /C:".rar" /C:".tar.gz" /C:"backups/updates"') do set "SENSITIVE_FILES=!SENSITIVE_FILES!%%F "
+if defined SENSITIVE_FILES (
+    echo.
+    echo Error: Sensitive backup files are staged and would be pushed:
+    echo   !SENSITIVE_FILES!
+    echo Remove them from the index ^(git reset HEAD ^<file^>^) and add an ignore rule.
+    echo Commit and push cancelled.
+    goto :error
+)
+
 :: Check if there are changes to commit
 git diff --cached --quiet
 if %errorlevel% equ 0 (
