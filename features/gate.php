@@ -21,6 +21,161 @@ if (!function_exists('simad_feature_cache_max_age_days')) {
     }
 }
 
+if (!function_exists('simad_feature_trial_days')) {
+    function simad_feature_trial_days(): int
+    {
+        $value = getenv('SIMAD_FEATURE_TRIAL_DAYS');
+        if ($value === false || trim($value) === '') {
+            return 30;
+        }
+        return max(0, (int) $value);
+    }
+}
+
+if (!function_exists('simad_feature_license_row')) {
+    /**
+     * @return array<string,mixed>|null
+     */
+    function simad_feature_license_row(): ?array
+    {
+        $pdo = $GLOBALS['SIMAD_FEATURE_PDO'] ?? null;
+        if (!$pdo instanceof PDO) {
+            return null;
+        }
+        try {
+            $stmt = $pdo->query('SELECT installed_at, status, ends_at, activated_at FROM tb_app_license WHERE id = 1 LIMIT 1');
+            $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
+            return is_array($row) ? $row : null;
+        } catch (Throwable $e) {
+            return null;
+        }
+    }
+}
+
+if (!function_exists('simad_feature_trial_started_at')) {
+    /**
+     * Titik awal masa uji. Pakai tanggal instalasi terverifikasi bila ada,
+     * lalu penanda file agar tidak bisa di-reset dengan menghapus baris DB.
+     */
+    function simad_feature_trial_started_at(): ?int
+    {
+        $candidates = [];
+
+        $row = simad_feature_license_row();
+        if ($row && !empty($row['installed_at'])) {
+            $ts = strtotime((string) $row['installed_at']);
+            if ($ts !== false) {
+                $candidates[] = $ts;
+            }
+        }
+
+        $client = simad_feature_client_config();
+        $sentinel = dirname((string) $client['cache_file']) . DIRECTORY_SEPARATOR . 'feature_trial_started_at';
+        if (!is_file($sentinel)) {
+            $dir = dirname($sentinel);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            @file_put_contents($sentinel, (string) time(), LOCK_EX);
+        }
+        if (is_file($sentinel) && is_readable($sentinel)) {
+            $raw = trim((string) @file_get_contents($sentinel));
+            if ($raw !== '' && ctype_digit($raw)) {
+                $candidates[] = (int) $raw;
+            }
+        }
+
+        return $candidates ? min($candidates) : null;
+    }
+}
+
+if (!function_exists('simad_feature_license_phase')) {
+    /**
+     * evaluation | restricted | licensed | enforced
+     */
+    function simad_feature_license_phase(): string
+    {
+        $client = simad_feature_client_config();
+        if (!$client['enforce']) {
+            return 'enforced';
+        }
+        if (simad_feature_credentials_configured()) {
+            return 'licensed';
+        }
+
+        $startedAt = simad_feature_trial_started_at();
+        if ($startedAt === null) {
+            return 'evaluation';
+        }
+        $trialDays = simad_feature_trial_days();
+        if ($trialDays <= 0) {
+            return 'restricted';
+        }
+        return (time() - $startedAt) < ($trialDays * 86400) ? 'evaluation' : 'restricted';
+    }
+}
+
+if (!function_exists('simad_feature_is_read_only')) {
+    function simad_feature_is_read_only(): bool
+    {
+        return simad_feature_license_phase() === 'restricted';
+    }
+}
+
+if (!function_exists('simad_feature_trial_status')) {
+    /**
+     * @return array{phase:string,trial_days:int,started_at:?string,ends_at:?string,days_left:int,read_only:bool,enforce:bool}
+     */
+    function simad_feature_trial_status(): array
+    {
+        $phase = simad_feature_license_phase();
+        $trialDays = simad_feature_trial_days();
+        $startedAt = in_array($phase, ['evaluation', 'restricted'], true) ? simad_feature_trial_started_at() : null;
+        $endsAt = $startedAt !== null ? $startedAt + ($trialDays * 86400) : null;
+        $daysLeft = 0;
+        if ($phase === 'evaluation' && $endsAt !== null && $endsAt > time()) {
+            $daysLeft = (int) ceil(($endsAt - time()) / 86400);
+        }
+        return [
+            'phase' => $phase,
+            'trial_days' => $trialDays,
+            'started_at' => $startedAt !== null ? date('c', $startedAt) : null,
+            'ends_at' => $endsAt !== null ? date('c', $endsAt) : null,
+            'days_left' => $daysLeft,
+            'read_only' => $phase === 'restricted',
+            'enforce' => simad_feature_client_config()['enforce'],
+        ];
+    }
+}
+
+if (!function_exists('simad_feature_request_method')) {
+    function simad_feature_request_method(): string
+    {
+        return strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+    }
+}
+
+if (!function_exists('simad_feature_request_is_write')) {
+    /**
+     * Read-only memblokir metode tulis dan aksi tulis legacy yang memakai GET.
+     */
+    function simad_feature_request_is_write(): bool
+    {
+        $method = simad_feature_request_method();
+        if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+            return true;
+        }
+        $query = strtolower((string) ($_SERVER['QUERY_STRING'] ?? ''));
+        if ($query === '') {
+            return false;
+        }
+        if (preg_match('/(?:^|&)(?:action|act|do|cmd)=(?:delete|hapus|remove|simpan|save|update|edit|create|add|store|proses|process|import|upload|reset|aktifkan|nonaktifkan|approve|reject|verifikasi|validasi)(?:&|$)/', $query) === 1) {
+            return true;
+        }
+        return preg_match('/(?:^|&)(?:hapus|delete|simpan|update|tambah|create|edit|import|upload|reset|approve|reject)=/', $query) === 1;
+    }
+}
+
 if (!function_exists('simad_feature_config_override')) {
     /**
      * Test/diagnostic hook. Pass null to clear the override.
@@ -124,8 +279,19 @@ if (!function_exists('simad_feature_entitled')) {
         }
         $hasOverride = array_key_exists('SIMAD_FEATURE_CONFIG_OVERRIDE', $GLOBALS);
         if (!$hasOverride && !simad_feature_credentials_configured() && $client['legacy_allow_without_credentials']) {
-            // Instalasi lama belum terhubung lisensi: jangan matikan modul yang sudah berjalan.
+            // Mode lama: instalasi tanpa kredensial selalu diizinkan.
             return true;
+        }
+
+        // Sebelum aktivasi: masa uji penuh, lalu read-only.
+        if (!$hasOverride && !simad_feature_credentials_configured()) {
+            $phase = simad_feature_license_phase();
+            if ($phase === 'evaluation') {
+                return true;
+            }
+            if ($phase === 'restricted') {
+                return false;
+            }
         }
 
         $state = simad_feature_cache_state();
@@ -171,6 +337,8 @@ if (!function_exists('simad_feature_path_is_exempt')) {
             || preg_match('#^admin/feature_registry\.php$#', $path) === 1
             || preg_match('#^admin/update_center\.php$#', $path) === 1
             || preg_match('#^admin/lisensi\.php$#', $path) === 1
+            || preg_match('#^admin/bantuan\.php$#', $path) === 1
+            || preg_match('#^admin/support_thread\.php$#', $path) === 1
             || preg_match('#^api/v1/feature#', $path) === 1;
     }
 }
@@ -211,7 +379,9 @@ if (!function_exists('simad_feature_block')) {
         $package = is_array($config) ? (string) ($config['package']['name'] ?? '') : '';
         $message = $reason === 'config_unavailable' || $reason === 'config_expired'
             ? 'Konfigurasi paket belum tersedia atau sudah kedaluwarsa. Hubungkan ulang SIMAD ke Superadmin.'
-            : 'Fitur ini tidak termasuk dalam paket langganan Anda.';
+            : ($reason === 'read_only'
+                ? 'Masa uji sudah berakhir. SIMAD masuk mode baca saja sampai lisensi diaktivasi.'
+                : 'Fitur ini tidak termasuk dalam paket langganan Anda.');
 
         if (simad_feature_is_api_request()) {
             http_response_code(403);
@@ -272,6 +442,12 @@ if (!function_exists('simad_feature_guard_web_request')) {
         if ($code === null) {
             return;
         }
+        if (simad_feature_is_read_only()) {
+            if (simad_feature_request_is_write()) {
+                simad_feature_block($code, 'read_only');
+            }
+            return;
+        }
         if (!simad_feature_entitled($code)) {
             $state = simad_feature_cache_state();
             $reason = (!$state['valid'] || !simad_feature_config_fresh()) ? 'config_unavailable' : 'feature_not_entitled';
@@ -292,6 +468,12 @@ if (!function_exists('simad_feature_guard_api_request')) {
         }
         $code = simad_feature_code_for_path($path);
         if ($code === null) {
+            return;
+        }
+        if (simad_feature_is_read_only()) {
+            if (simad_feature_request_is_write()) {
+                simad_feature_block($code, 'read_only');
+            }
             return;
         }
         if (!simad_feature_entitled($code)) {

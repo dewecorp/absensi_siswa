@@ -106,7 +106,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($alreadyActive) {
                 simad_license_audit($pdo, 'license_replace_requested', 'success', 'Permintaan penggantian lisensi diajukan.', $actor);
             }
-            $res = simad_license_activate($pdo, $licenseKey, $actor);
+            $overrideInstallId = strtoupper(trim((string) ($_POST['installation_id'] ?? '')));
+            $overrideDomain = trim((string) ($_POST['domain'] ?? ''));
+            $res = simad_license_activate($pdo, $licenseKey, $actor, $overrideInstallId, $overrideDomain);
             $_SESSION['license_flash'] = [
                 'type' => $res['ok'] ? 'success' : 'danger',
                 'text' => $res['message'] ?? ($res['ok'] ? 'Aktivasi berhasil.' : 'Aktivasi gagal.'),
@@ -117,6 +119,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $text = $res['message'] ?? ($res['ok'] ? 'Sinkronisasi berhasil.' : 'Sinkronisasi gagal.');
             if (!$res['ok'] && !empty($res['feature_sync']['ok'])) {
                 $text .= ' Namun konfigurasi paket/fitur berhasil diperbarui dari cache server.';
+            }
+            $_SESSION['license_flash'] = ['type' => $res['ok'] ? 'success' : 'warning', 'text' => $text];
+        } elseif ($action === 'heartbeat') {
+            $res = simad_license_heartbeat($pdo, true);
+            $text = $res['message'] ?? ($res['ok'] ? 'Heartbeat terkirim.' : 'Heartbeat gagal dikirim.');
+            if (!empty($res['ok']) && array_key_exists('recorded', $res)) {
+                $text .= !empty($res['recorded'])
+                    ? ' Riwayat monitoring disimpan.'
+                    : ' Consent monitoring belum aktif, riwayat tidak disimpan.';
+            }
+            $_SESSION['license_flash'] = ['type' => $res['ok'] ? 'success' : 'warning', 'text' => $text];
+        } elseif ($action === 'save_monitoring') {
+            $enabled = isset($_POST['monitoring_consent']) && (string) $_POST['monitoring_consent'] === '1';
+            simad_license_set_monitoring_consent($pdo, $enabled);
+            simad_license_audit($pdo, 'monitoring_consent_changed', 'success', $enabled ? 'Consent monitoring operasional diaktifkan.' : 'Consent monitoring operasional dimatikan.', $actor);
+            $res = simad_license_heartbeat($pdo, true);
+            $text = $enabled
+                ? 'Consent monitoring disimpan. Metadata operasional akan dikirim melalui heartbeat.'
+                : 'Consent monitoring dimatikan. Riwayat heartbeat tidak lagi disimpan di Superadmin.';
+            if (empty($res['ok'])) {
+                $text .= ' Heartbeat belum terkirim: ' . (string) ($res['message'] ?? 'gagal.');
+            } else {
+                $text .= ' Heartbeat terkirim ke Superadmin.';
             }
             $_SESSION['license_flash'] = ['type' => $res['ok'] ? 'success' : 'warning', 'text' => $text];
         } elseif ($action === 'check_connection') {
@@ -144,6 +169,7 @@ $lic = $status['license'];
 $conn = $status['connection'];
 $featureStatus = $status['feature_status'];
 $row = simad_license_get_installation_row($pdo) ?: [];
+$monitoringConsent = (int) ($row['monitoring_consent'] ?? 0) === 1;
 $rowDomain = trim((string) ($row['domain'] ?? (simad_license_local_read()['domain'] ?? ($_SERVER['HTTP_HOST'] ?? ''))));
 $features = function_exists('simad_feature_registry_all') ? simad_feature_registry_all($pdo) : [];
 $entitled = array_map('strtolower', array_map('strval', $featureStatus['features'] ?? []));
@@ -178,6 +204,58 @@ include __DIR__ . '/../templates/sidebar.php';
 .license-page .feature-pill.on { background:#eaf7ee; color:#1f7a3f; }
 .license-page .feature-pill.off { background:#f8f9fc; color:#858796; }
 .license-page .skeleton-note { font-size: .78rem; color: #858796; }
+.license-page .card { border: 1px solid #e9edf5; border-radius: 16px; box-shadow: 0 8px 24px rgba(20, 35, 70, .06); }
+.license-page .card-header { background: #fff; border-bottom: 1px solid #f0f3f8; border-radius: 16px 16px 0 0; padding: 1rem 1.25rem; }
+.license-page .card-header h6 { font-size: .95rem; letter-spacing: .01em; }
+.license-page .info-label { color: #8a93a6; }
+.license-page .info-value { color: #1f2a44; }
+.license-page .info-box { border-bottom-color: #f1f4f9; }
+.license-page .table thead th { border-top: 0; border-bottom: 1px solid #e9edf5; background: #f7f9fc; color: #7b8499; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
+.license-page .table td { border-top: 1px solid #f2f4f9; vertical-align: middle; }
+.license-page .table-hover tbody tr:hover { background: #f8faff; }
+.license-page .badge { border-radius: 999px; padding: .42em .7em; font-weight: 600; letter-spacing: .01em; }
+.license-page .btn { border-radius: 10px; font-weight: 600; }
+.license-page .form-control { border-radius: 10px; border-color: #e1e6f0; }
+.license-page .form-control:focus { border-color: #b9c6ff; box-shadow: 0 0 0 .2rem rgba(78, 115, 223, .12); }
+.license-page .feature-pill { padding: .3rem .7rem; }
+.license-page .license-panel-card { display: flex; flex-direction: column; }
+.license-page .license-panel-card > .card-body { min-height: 0; }
+.license-page .license-scroll { max-height: 460px; overflow-y: auto; }
+.license-page .license-scroll thead th,
+.license-page .license-package-scroll thead th { position: sticky; top: 0; z-index: 2; background: #f7f9fc; }
+.license-page .license-panel-card > .card-body,
+.license-page .license-scroll,
+.license-page .license-package-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: #c6ccda transparent;
+    scroll-behavior: smooth;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+.license-page .license-panel-card > .card-body::-webkit-scrollbar,
+.license-page .license-scroll::-webkit-scrollbar,
+.license-page .license-package-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.license-page .license-panel-card > .card-body::-webkit-scrollbar-track,
+.license-page .license-scroll::-webkit-scrollbar-track,
+.license-page .license-package-scroll::-webkit-scrollbar-track { background: transparent; }
+.license-page .license-panel-card > .card-body::-webkit-scrollbar-thumb,
+.license-page .license-scroll::-webkit-scrollbar-thumb,
+.license-page .license-package-scroll::-webkit-scrollbar-thumb { background: #c6ccda; border-radius: 999px; border: 2px solid #fff; }
+.license-page .license-panel-card > .card-body::-webkit-scrollbar-thumb:hover,
+.license-page .license-scroll::-webkit-scrollbar-thumb:hover,
+.license-page .license-package-scroll::-webkit-scrollbar-thumb:hover { background: #9aa3b5; }
+.license-page .license-panel-card > .card-body::-webkit-scrollbar-corner,
+.license-page .license-scroll::-webkit-scrollbar-corner,
+.license-page .license-package-scroll::-webkit-scrollbar-corner { background: transparent; }
+@media (min-width: 1200px) {
+    .license-page .license-panel-row > [class*="col-"] { display: flex; }
+    .license-page .license-panel-card { width: 100%; height: clamp(460px, 58vh, 600px); }
+    .license-page .license-panel-card > .card-body { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
+    .license-page .license-package-scroll { overflow: visible; max-height: none; }
+}
+@media (max-width: 1199.98px) {
+    .license-page .license-package-scroll { max-height: 440px; overflow-y: auto; overflow-x: auto; }
+}
 </style>
 
 <div class="main-content">
@@ -191,13 +269,20 @@ include __DIR__ . '/../templates/sidebar.php';
         </div>
 
         <div class="section-body">
-<div class="container-fluid license-page">
+<div class="container-fluid px-0 license-page">
     <div class="d-sm-flex align-items-center justify-content-between mb-4">
         <div>
             <p class="mb-0 text-muted small">Informasi lisensi, identitas instalasi, dan status koneksi Superadmin SIMAD.</p>
         </div>
         <?php if ($canManage): ?>
         <div class="mt-3 mt-sm-0">
+            <form method="POST" class="d-inline" id="formHeartbeat">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                <input type="hidden" name="action" value="heartbeat">
+                <button type="submit" class="btn btn-outline-primary btn-sm" <?= $superadminConfigured ? '' : 'disabled' ?>>
+                    <i class="fas fa-heartbeat mr-1"></i> Kirim Heartbeat
+                </button>
+            </form>
             <form method="POST" class="d-inline" id="formCheckConnection">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="check_connection">
@@ -217,10 +302,14 @@ include __DIR__ . '/../templates/sidebar.php';
     </div>
 
     <?php if ($message): ?>
-        <div class="alert alert-<?= htmlspecialchars($message['type'], ENT_QUOTES, 'UTF-8') ?> alert-dismissible fade show" role="alert">
-            <?= htmlspecialchars($message['text'], ENT_QUOTES, 'UTF-8') ?>
-            <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-        </div>
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                var type = <?= json_encode((string) ($message['type'] ?? 'info')) ?>;
+                var icon = type === 'danger' ? 'error' : (type === 'warning' ? 'warning' : (type === 'success' ? 'success' : 'info'));
+                var title = type === 'danger' ? 'Gagal' : (type === 'warning' ? 'Perhatian' : (type === 'success' ? 'Berhasil' : 'Informasi'));
+                Swal.fire({ icon: icon, title: title, text: <?= json_encode((string) ($message['text'] ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>, confirmButtonText: 'OK' });
+            });
+        </script>
     <?php endif; ?>
 
     <?php if (!$superadminConfigured && $canManage): ?>
@@ -311,7 +400,7 @@ include __DIR__ . '/../templates/sidebar.php';
                         <div class="col-md-6">
                             <div class="info-box">
                                 <div class="info-label">Tanggal Aktivasi</div>
-                                <div class="info-value"><?= !empty($lic['activated_at']) ? htmlspecialchars(date('d M Y H:i', strtotime((string) $lic['activated_at'])), ENT_QUOTES, 'UTF-8') : '-' ?></div>
+                                <div class="info-value"><?php $activationAt = $lic['activated_at'] ?: ($lic['registered_at'] ?? null); ?><?= !empty($activationAt) ? htmlspecialchars(date('d M Y H:i', strtotime((string) $activationAt)), ENT_QUOTES, 'UTF-8') : '-' ?></div>
                             </div>
                             <div class="info-box">
                                 <div class="info-label">Tanggal Mulai Berlaku</div>
@@ -354,11 +443,24 @@ include __DIR__ . '/../templates/sidebar.php';
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="action" value="activate">
                             <input type="hidden" name="confirm_replace" id="confirmReplace" value="">
+                            <input type="hidden" name="superadmin_base" value="<?= htmlspecialchars((string) ($conn['superadmin_base'] ?: ''), ENT_QUOTES, 'UTF-8') ?>">
+                            <div class="form-row">
+                                <div class="form-group col-md-6 mb-2">
+                                    <label class="small font-weight-bold">Installation ID</label>
+                                    <input type="text" class="form-control form-control-sm" name="installation_id" value="<?= htmlspecialchars((string) $inst['installation_id'], ENT_QUOTES, 'UTF-8') ?>" placeholder="INS-2026-XXXXXXXX" required>
+                                    <small class="form-text text-muted">Harus sama persis dengan Superadmin.</small>
+                                </div>
+                                <div class="form-group col-md-6 mb-2">
+                                    <label class="small font-weight-bold">Domain</label>
+                                    <input type="text" class="form-control form-control-sm" name="domain" value="<?= htmlspecialchars((string) $rowDomain, ENT_QUOTES, 'UTF-8') ?>" placeholder="localhost / simad.test" required>
+                                    <small class="form-text text-muted">Harus sama persis dengan Superadmin.</small>
+                                </div>
+                            </div>
                             <div class="form-row align-items-end">
                                 <div class="form-group col-md-8 mb-2">
                                     <label for="license_key" class="small font-weight-bold">Token Aktivasi</label>
-                                    <input type="password" class="form-control" id="license_key" name="license_key" placeholder="Masukkan token aktivasi dari Superadmin" required minlength="8" autocomplete="off">
-                                    <small class="form-text text-muted">Token diverifikasi ke Superadmin melalui backend server. Token/secret tidak disimpan dalam bentuk lengkap di log.</small>
+                                    <textarea class="form-control" id="license_key" name="license_key" rows="4" placeholder="Masukkan token aktivasi dari Superadmin" required minlength="8" autocomplete="off" spellcheck="false" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; word-break: break-all; white-space: pre-wrap; resize: vertical;"></textarea>
+                                    <small class="form-text text-muted">Tempel token lengkap (64 karakter). Token diverifikasi ke Superadmin melalui backend server. Token/secret tidak disimpan dalam bentuk lengkap di log.</small>
                                 </div>
                                 <div class="form-group col-md-4 mb-2">
                                     <button type="button" class="btn btn-outline-secondary btn-block mb-2" id="btnToggleLicenseKey"><i class="far fa-eye mr-1"></i> Tampilkan</button>
@@ -378,9 +480,9 @@ include __DIR__ . '/../templates/sidebar.php';
         </div>
     </div>
 
-    <div class="row">
+    <div class="row license-panel-row">
         <div class="col-xl-7 mb-4">
-            <div class="card shadow h-100">
+            <div class="card shadow license-panel-card">
                 <div class="card-header py-3 d-flex align-items-center justify-content-between">
                     <h6 class="m-0 font-weight-bold text-primary">Paket &amp; Fitur</h6>
                     <span class="small text-muted"><?= count($entitled) ?> fitur aktif dari <?= count($features) ?> terdaftar</span>
@@ -389,7 +491,7 @@ include __DIR__ . '/../templates/sidebar.php';
                     <?php if (empty($features)): ?>
                         <div class="text-muted small">Data fitur belum tersedia. Jalankan sinkronisasi setelah aktivasi.</div>
                     <?php else: ?>
-                        <div class="table-responsive">
+                        <div class="table-responsive license-package-scroll">
                             <table class="table table-sm table-hover mb-0">
                                 <thead class="thead-light">
                                     <tr>
@@ -426,7 +528,7 @@ include __DIR__ . '/../templates/sidebar.php';
         </div>
 
         <div class="col-xl-5 mb-4">
-            <div class="card shadow h-100">
+            <div class="card shadow license-panel-card">
                 <div class="card-header py-3">
                     <h6 class="m-0 font-weight-bold text-primary">Status Koneksi Superadmin</h6>
                 </div>
@@ -444,6 +546,37 @@ include __DIR__ . '/../templates/sidebar.php';
                                 <span class="badge badge-warning">Belum pernah sinkron</span>
                             <?php endif; ?>
                         </div>
+                    </div>
+                    <div class="info-box">
+                        <div class="info-label">Monitoring Operasional</div>
+                        <div class="info-value">
+                            <?php if ($monitoringConsent): ?>
+                                <span class="text-success"><i class="fas fa-check-circle mr-1"></i>Aktif</span>
+                            <?php else: ?>
+                                <span class="text-muted"><i class="fas fa-minus-circle mr-1"></i>Nonaktif</span>
+                            <?php endif; ?>
+                            <div class="small text-muted mt-1 font-weight-normal">
+                                Hanya metadata operasional: versi aplikasi, PHP, pemakaian penyimpanan, status backup/update, dan domain.
+                                Tidak ada data siswa, rapor, atau dokumen madrasah yang dikirim.
+                            </div>
+                            <div class="small text-muted font-weight-normal">
+                                Heartbeat terakhir:
+                                <strong><?= !empty($row['last_heartbeat_at']) ? htmlspecialchars(date('d M Y H:i:s', strtotime((string) $row['last_heartbeat_at'])), ENT_QUOTES, 'UTF-8') : '-' ?></strong>
+                            </div>
+                        </div>
+                        <?php if ($canManage): ?>
+                        <form method="POST" class="mt-2">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="action" value="save_monitoring">
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="monitoringConsent" name="monitoring_consent" value="1" <?= $monitoringConsent ? 'checked' : '' ?>>
+                                <label class="custom-control-label small" for="monitoringConsent">Izinkan monitoring operasional</label>
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary btn-sm mt-2">
+                                <i class="fas fa-save mr-1"></i> Simpan Consent &amp; Kirim Heartbeat
+                            </button>
+                        </form>
+                        <?php endif; ?>
                     </div>
                     <div class="info-box">
                         <div class="info-label">Konfigurasi Koneksi Superadmin</div>
@@ -559,7 +692,7 @@ include __DIR__ . '/../templates/sidebar.php';
                     <span class="small text-muted">Maks. 15 aktivitas terakhir</span>
                 </div>
                 <div class="card-body p-0">
-                    <div class="table-responsive">
+                    <div class="table-responsive license-scroll">
                         <table class="table table-sm table-hover mb-0">
                             <thead class="thead-light">
                                 <tr>
@@ -621,10 +754,16 @@ include __DIR__ . '/../templates/sidebar.php';
     var toggle = document.getElementById('btnToggleLicenseKey');
     var keyInput = document.getElementById('license_key');
     if (toggle && keyInput) {
+        var keyHidden = true;
+        var applyKeyMask = function() {
+            keyInput.style.webkitTextSecurity = keyHidden ? 'disc' : '';
+            keyInput.style.textSecurity = keyHidden ? 'disc' : '';
+            toggle.innerHTML = keyHidden ? '<i class="far fa-eye mr-1"></i> Tampilkan' : '<i class="far fa-eye-slash mr-1"></i> Sembunyikan';
+        };
+        applyKeyMask();
         toggle.addEventListener('click', function() {
-            var isPwd = keyInput.type === 'password';
-            keyInput.type = isPwd ? 'text' : 'password';
-            toggle.innerHTML = isPwd ? '<i class="far fa-eye-slash mr-1"></i> Sembunyikan' : '<i class="far fa-eye mr-1"></i> Tampilkan';
+            keyHidden = !keyHidden;
+            applyKeyMask();
         });
     }
 
@@ -632,7 +771,8 @@ include __DIR__ . '/../templates/sidebar.php';
     if (form) {
         form.addEventListener('submit', function(e) {
             e.preventDefault();
-            var key = (keyInput && keyInput.value || '').trim();
+            var key = (keyInput && keyInput.value || '').trim().replace(/\s+/g, '');
+            if (keyInput) keyInput.value = key;
             if (key.length < 8) {
                 Swal.fire({ icon: 'warning', title: 'License Key belum valid', text: 'Masukkan License Key yang valid.' });
                 return;

@@ -31,6 +31,13 @@ $user_level = isset($_GET['session_type']) && in_array($_GET['session_type'], ['
 global $menu_items;
 $menu_items = [];
 
+// Badge balasan tiket Superadmin (variabel disiapkan templates/header.php).
+$support_badge = null;
+$__support_unread = (int) ($support_inbox_unread ?? 0);
+if ($__support_unread > 0) {
+    $support_badge = $__support_unread > 99 ? '99+' : $__support_unread;
+}
+
 // Function to get dynamic breadcrumb based on current page and menu structure
 if (!function_exists('get_dynamic_breadcrumb')) {
     function get_dynamic_breadcrumb($menu_items, $current_page, $page_title = '') {
@@ -706,8 +713,9 @@ switch ($user_level) {
                 'submenu' => [
                     ['title' => 'Profil Madrasah', 'url' => '../admin/profil_madrasah.php', 'active' => $current_page === 'profil_madrasah.php'],
                     ['title' => 'Lisensi & Aktivasi', 'url' => '../admin/lisensi.php', 'active' => $current_page === 'lisensi.php'],
+                    ['title' => 'Bantuan & Permintaan', 'url' => '../admin/bantuan.php', 'active' => $current_page === 'bantuan.php', 'badge' => $support_badge],
                 ],
-                'active' => in_array($current_page, ['profil_madrasah.php', 'lisensi.php'])
+                'active' => in_array($current_page, ['profil_madrasah.php', 'lisensi.php', 'bantuan.php'])
             ],
             [
                 'title' => 'Pengguna',
@@ -974,6 +982,13 @@ switch ($user_level) {
                 'active' => $current_page === 'lisensi.php'
             ],
             [
+                'title' => 'Bantuan & Permintaan',
+                'icon' => 'fas fa-headset',
+                'url' => '../admin/bantuan.php?session_type=kepala_madrasah',
+                'active' => $current_page === 'bantuan.php',
+                'badge' => $support_badge
+            ],
+            [
                 'title' => 'Forum Guru',
                 'icon' => 'fas fa-comments',
                 'url' => '../guru/forum.php?session_type=kepala_madrasah',
@@ -1155,6 +1170,13 @@ switch ($user_level) {
                 'icon' => 'fas fa-key',
                 'url' => '../admin/lisensi.php?session_type=tata_usaha',
                 'active' => $current_page === 'lisensi.php'
+            ],
+            [
+                'title' => 'Bantuan & Permintaan',
+                'icon' => 'fas fa-headset',
+                'url' => '../admin/bantuan.php?session_type=tata_usaha',
+                'active' => $current_page === 'bantuan.php',
+                'badge' => $support_badge
             ],
             [
                 'title' => 'Backup & Restore',

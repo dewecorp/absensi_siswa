@@ -10,6 +10,8 @@
  *   SIMAD_FEATURE_INSTALLATION_ID
  *   SIMAD_FEATURE_API_SECRET
  *   SIMAD_FEATURE_ENFORCE      1 (default) | 0
+ *   SIMAD_FEATURE_TRIAL_DAYS   30 (default) masa uji penuh sebelum aktivasi
+ *   SIMAD_FEATURE_LEGACY_ALLOW 0 (default) | 1 (izinkan tanpa batas, perilaku lama)
  *   SIMAD_FEATURE_CACHE_FILE   path cache konfigurasi
  */
 
@@ -53,7 +55,7 @@ if (!function_exists('simad_feature_client_config')) {
             'timeout' => max(3, (int) $env('SIMAD_FEATURE_TIMEOUT', '15')),
             'verify_ssl' => $env('SIMAD_FEATURE_VERIFY_SSL', '1') === '1',
             'enforce' => $env('SIMAD_FEATURE_ENFORCE', '1') === '1',
-            'legacy_allow_without_credentials' => $env('SIMAD_FEATURE_LEGACY_ALLOW', '1') === '1',
+            'legacy_allow_without_credentials' => $env('SIMAD_FEATURE_LEGACY_ALLOW', '0') === '1',
             'cache_file' => $cacheFile,
             'user_agent' => 'SIMAD-Feature-Client/1.0',
         ];

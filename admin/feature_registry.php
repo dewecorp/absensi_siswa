@@ -62,7 +62,7 @@ include '../templates/sidebar.php';
         </div>
 
         <div class="section-body">
-<div class="container-fluid">
+<div class="container-fluid px-0">
 
 <div class="d-sm-flex align-items-center justify-content-between mb-4">
     <div>
@@ -77,7 +77,14 @@ include '../templates/sidebar.php';
 </div>
 
 <?php if ($message): ?>
-    <div class="alert alert-<?= htmlspecialchars($message['type'], ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($message['text'], ENT_QUOTES, 'UTF-8') ?></div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var type = <?= json_encode((string) ($message['type'] ?? 'info')) ?>;
+    var icon = type === 'danger' ? 'error' : (type === 'warning' ? 'warning' : (type === 'success' ? 'success' : 'info'));
+    var title = type === 'danger' ? 'Gagal' : (type === 'warning' ? 'Perhatian' : (type === 'success' ? 'Berhasil' : 'Informasi'));
+    Swal.fire({ icon: icon, title: title, text: <?= json_encode((string) ($message['text'] ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>, confirmButtonText: 'OK' });
+});
+</script>
 <?php endif; ?>
 
 <div class="row">

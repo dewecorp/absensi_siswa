@@ -41,6 +41,8 @@ if (!function_exists('simad_license_schema')) {
                 last_sync_at DATETIME NULL,
                 last_validation_at DATETIME NULL,
                 last_validation_status VARCHAR(40) NULL,
+                monitoring_consent TINYINT(1) NOT NULL DEFAULT 0,
+                last_heartbeat_at DATETIME NULL,
                 last_error TEXT NULL,
                 superadmin_base VARCHAR(255) NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -66,6 +68,8 @@ if (!function_exists('simad_license_schema')) {
             'domain' => "ALTER TABLE tb_app_license ADD COLUMN domain VARCHAR(190) NULL AFTER superadmin_base",
             'license_number' => "ALTER TABLE tb_app_license ADD COLUMN license_number VARCHAR(100) NULL AFTER license_key_hash",
             'perpetual_token' => "ALTER TABLE tb_app_license ADD COLUMN perpetual_token TEXT NULL AFTER update_expires_at",
+            'monitoring_consent' => "ALTER TABLE tb_app_license ADD COLUMN monitoring_consent TINYINT(1) NOT NULL DEFAULT 0 AFTER last_validation_status",
+            'last_heartbeat_at' => "ALTER TABLE tb_app_license ADD COLUMN last_heartbeat_at DATETIME NULL AFTER monitoring_consent",
         ];
         foreach ($extraCols as $col => $sql) {
             try {
@@ -344,6 +348,21 @@ if (!function_exists('simad_license_http_post')) {
         ], $payload);
         $body = json_encode($bodyArr, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}';
         $url = $base . $path;
+
+        // Debug ringan (tanpa token/secret): cek field wajib aktivasi.
+        if (str_contains($path, '/activate')) {
+            $required = ['installation_id', 'activation_token', 'domain'];
+            $missing = [];
+            foreach ($required as $k) {
+                if (!isset($bodyArr[$k]) || trim((string) $bodyArr[$k]) === '') {
+                    $missing[] = $k;
+                }
+            }
+            error_log('[SIMAD LICENSE] activate payload: installation_id=' . (string) ($bodyArr['installation_id'] ?? '')
+                . ' | domain=' . (string) ($bodyArr['domain'] ?? '')
+                . ' | token_len=' . strlen((string) ($bodyArr['activation_token'] ?? ''))
+                . ' | missing=' . (implode(',', $missing) ?: '-'));
+        }
 
         $headers = [
             'Content-Type' => 'application/json',

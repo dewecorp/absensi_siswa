@@ -1961,6 +1961,10 @@ if (!function_exists('simadNotifAudienceTokens')) {
         $tokens = [];
         if (in_array($level, ['admin', 'kepala_madrasah'], true)) {
             $tokens[] = 'admin_kepala';
+            $tokens[] = 'admin_kepala_tu';
+        }
+        if ($level === 'tata_usaha') {
+            $tokens[] = 'admin_kepala_tu';
         }
         if (in_array($level, ['guru', 'wali'], true)) {
             $tokens[] = 'guru_wali';

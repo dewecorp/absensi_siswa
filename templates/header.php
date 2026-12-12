@@ -42,6 +42,26 @@ if (!isLoggedIn()) {
 // Get current page title
 $page_title = isset($page_title) ? $page_title : 'Dashboard';
 
+// Status masa uji / read-only (sebelum aktivasi lisensi)
+$feature_trial = function_exists('simad_feature_trial_status') ? simad_feature_trial_status() : null;
+$show_license_banner = is_array($feature_trial)
+    && in_array((string) ($feature_trial['phase'] ?? ''), ['evaluation', 'restricted'], true)
+    && in_array($user_level, ['admin', 'kepala_madrasah', 'tata_usaha'], true);
+
+// Kotak masuk balasan tiket Superadmin (untuk admin/kepala/TU). Throttle internal 5 menit.
+$support_inbox_unread = 0;
+if (isset($_SESSION['user_id'])
+    && in_array($user_level, ['admin', 'kepala_madrasah', 'tata_usaha'], true)
+    && is_file(__DIR__ . '/../features/support_inbox.php')) {
+    require_once __DIR__ . '/../features/support_inbox.php';
+    try {
+        simad_support_inbox_sync($pdo);
+        $support_inbox_unread = simad_support_inbox_unread_count($pdo);
+    } catch (Throwable $e) {
+        error_log('Support inbox error: ' . $e->getMessage());
+    }
+}
+
 // Pre-fetch notifications: tampil 24 jam (sudah dibaca tetap ada, badge hitung yg belum dibaca)
 $unread_notifs = [];
 $unread_count = 0;
@@ -1054,6 +1074,23 @@ if ($__flash_success !== '' || $__flash_error !== ''):
 <?php endif; ?>
     <div id="app">
         <div class="main-wrapper">
+
+            <?php if (!empty($show_license_banner)): ?>
+            <div class="alert <?php echo $feature_trial['phase'] === 'restricted' ? 'alert-danger' : 'alert-warning'; ?> d-flex align-items-center justify-content-between flex-wrap gap-2"
+                 style="margin:16px 20px 0;border-radius:12px;box-shadow:0 4px 14px rgba(0,0,0,.06);">
+                <div>
+                    <i class="fas <?php echo $feature_trial['phase'] === 'restricted' ? 'fa-lock' : 'fa-hourglass-half'; ?> mr-2"></i>
+                    <?php if ($feature_trial['phase'] === 'restricted'): ?>
+                        Masa uji berakhir. SIMAD berjalan <strong>mode baca saja</strong>: data tetap bisa dilihat, dicetak, dan diekspor, tetapi input/ubah/hapus dinonaktifkan sampai lisensi diaktivasi.
+                    <?php else: ?>
+                        Masa uji SIMAD tersisa <strong><?php echo (int) $feature_trial['days_left']; ?> hari</strong>. Aktivasi lisensi sebelum masa uji berakhir agar input data tetap berjalan.
+                    <?php endif; ?>
+                </div>
+                <a href="<?php echo htmlspecialchars(app_url('/admin/lisensi.php'), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm <?php echo $feature_trial['phase'] === 'restricted' ? 'btn-danger' : 'btn-warning'; ?>">
+                    Aktivasi Lisensi
+                </a>
+            </div>
+            <?php endif; ?>
 
             <?php if (!in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) && empty($pembayaran_dashboard_home)): ?>
             <!-- Mobile App Page Header (mobile only) -->

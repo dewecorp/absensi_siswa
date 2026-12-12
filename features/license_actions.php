@@ -32,6 +32,33 @@ if (!function_exists('simad_license_read_token')) {
     }
 }
 
+if (!function_exists('simad_license_normalize_update_entitlement')) {
+    /**
+     * Superadmin mengirim enum: none | included | paid_upgrade.
+     * Nilai "none" tidak boleh dianggap truthy.
+     */
+    function simad_license_normalize_update_entitlement($value): ?bool
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_bool($value)) {
+            return $value;
+        }
+        if (is_int($value) || is_float($value)) {
+            return (int) $value === 1;
+        }
+        $normalized = strtolower(trim((string) $value));
+        if (in_array($normalized, ['none', 'no', 'false', '0', 'excluded', 'not_included'], true)) {
+            return false;
+        }
+        if (in_array($normalized, ['included', 'paid_upgrade', 'yes', 'true', '1'], true)) {
+            return true;
+        }
+        return null;
+    }
+}
+
 if (!function_exists('simad_license_apply_remote_data')) {
     /**
      * Terapkan data lisensi/paket dari Superadmin ke DB lokal (tanpa menyimpan secret ke log).
@@ -66,9 +93,16 @@ if (!function_exists('simad_license_apply_remote_data')) {
         $starts = $license['starts_at'] ?? $license['start_date'] ?? $data['starts_at'] ?? null;
         $ends = $license['ends_at'] ?? $license['end_date'] ?? $data['ends_at'] ?? null;
         $activatedAt = $license['activated_at'] ?? $data['activated_at'] ?? null;
+        if (empty($activatedAt) && $status === 'active' && empty($row['activated_at'])) {
+            // Server lama mungkin belum mengirim activated_at; catat saat kontak sukses
+            // tanpa menimpa tanggal aktivasi yang sudah tersimpan.
+            $activatedAt = simad_license_now();
+        }
         $payment = $license['payment_status'] ?? $data['payment_status'] ?? null;
         $userLimit = isset($license['user_limit']) ? (int) $license['user_limit'] : (isset($data['user_limit']) ? (int) $data['user_limit'] : null);
-        $updateEntitled = $license['update_entitled'] ?? $license['update_entitlement'] ?? $package['update_entitled'] ?? $data['update_entitled'] ?? $data['update_entitlement'] ?? null;
+        $updateEntitled = simad_license_normalize_update_entitlement(
+            $license['update_entitled'] ?? $license['update_entitlement'] ?? $package['update_entitled'] ?? $data['update_entitled'] ?? $data['update_entitlement'] ?? null
+        );
         $updateExpires = $license['update_expires_at'] ?? $package['update_expires_at'] ?? $data['update_expires_at'] ?? null;
         $licenseNumber = trim((string) ($data['license_number'] ?? $license['license_number'] ?? ''));
         $perpetualToken = $data['perpetual_token'] ?? $license['perpetual_token'] ?? null;
@@ -146,19 +180,45 @@ if (!function_exists('simad_license_apply_remote_data')) {
 }
 
 if (!function_exists('simad_license_activate')) {
-    function simad_license_activate(PDO $pdo, string $licenseKey, array $actor = []): array
+    function simad_license_activate(PDO $pdo, string $licenseKey, array $actor = [], string $overrideInstallationId = '', string $overrideDomain = ''): array
     {
         $licenseKey = trim($licenseKey);
+        // Token berupa hex; buang spasi/baris baru akibat copy-paste.
+        $licenseKey = preg_replace('/\s+/', '', $licenseKey) ?? $licenseKey;
         if ($licenseKey === '' || strlen($licenseKey) < 8) {
             return ['ok' => false, 'error' => 'invalid_format', 'message' => 'Token aktivasi / License Key tidak valid.'];
         }
         $row = simad_license_ensure_installation($pdo);
         $actor = $actor ?: simad_license_actor();
         $local = simad_license_local_read();
-        $domain = trim((string) ($local['domain'] ?? ''));
+
+        $domain = trim($overrideDomain);
+        if ($domain === '') $domain = trim((string) ($local['domain'] ?? ''));
         if ($domain === '') $domain = trim((string) ($row['domain'] ?? ''));
         if ($domain === '') $domain = trim((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
-        $installationId = trim((string) ($row['installation_id'] ?? $local['installation_id'] ?? ''));
+        $domain = preg_replace('#^https?://#i', '', $domain);
+        $domain = trim((string) $domain, "/ \t\n\r\0\x0B");
+
+        $installationId = strtoupper(trim($overrideInstallationId));
+        if ($installationId === '') $installationId = trim((string) ($row['installation_id'] ?? ''));
+        if ($installationId === '') $installationId = trim((string) ($local['installation_id'] ?? ''));
+        if ($installationId === '') {
+            return ['ok' => false, 'error' => 'installation_id_missing', 'message' => 'Installation ID kosong. Muat ulang halaman lalu coba lagi.'];
+        }
+        if ($domain === '') {
+            return ['ok' => false, 'error' => 'domain_missing', 'message' => 'Domain instalasi kosong. Isi domain di Konfigurasi Koneksi Superadmin.'];
+        }
+
+        // Simpan override (jika ada) agar DB/local store konsisten sebelum aktivasi.
+        if ($installationId !== (string) ($row['installation_id'] ?? '') || $domain !== (string) ($row['domain'] ?? '')) {
+            $local['installation_id'] = $installationId;
+            $local['domain'] = $domain;
+            simad_license_local_write($local);
+            try {
+                $pdo->prepare("UPDATE tb_app_license SET installation_id = ?, domain = ?, updated_at = NOW() WHERE id = 1")
+                    ->execute([$installationId, $domain]);
+            } catch (Throwable $e) {}
+        }
 
         // Payload sesuai spec Superadmin (activation_token) + kompatibilitas field lama.
         $payload = [
@@ -200,6 +260,94 @@ if (!function_exists('simad_license_activate')) {
         }
 
         return ['ok' => true, 'message' => $res['message'] ?: 'Lisensi berhasil diaktivasi.', 'data' => $data, 'sync' => $sync];
+    }
+}
+
+if (!function_exists('simad_license_set_monitoring_consent')) {
+    function simad_license_set_monitoring_consent(PDO $pdo, bool $enabled): bool
+    {
+        simad_license_ensure_installation($pdo);
+        try {
+            $stmt = $pdo->prepare('UPDATE tb_app_license SET monitoring_consent = ?, updated_at = NOW() WHERE id = 1');
+            return $stmt->execute([$enabled ? 1 : 0]);
+        } catch (Throwable $e) {
+            error_log('License monitoring consent save failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+}
+
+if (!function_exists('simad_license_heartbeat')) {
+    /**
+     * Kirim heartbeat metadata operasional ke Superadmin.
+     * Tidak mengirim konten madrasah; riwayat hanya disimpan bila consent aktif.
+     *
+     * @return array{ok:bool,message:string,consent?:bool,recorded?:bool,error?:string}
+     */
+    function simad_license_heartbeat(PDO $pdo, bool $manual = false): array
+    {
+        $row = simad_license_ensure_installation($pdo);
+        if (!simad_feature_credentials_configured()) {
+            return ['ok' => false, 'error' => 'credentials_missing', 'message' => 'Instalasi belum teraktivasi / kredensial belum tersedia.'];
+        }
+
+        $local = simad_license_local_read();
+        $domain = trim((string) ($local['domain'] ?? ''));
+        if ($domain === '') $domain = trim((string) ($row['domain'] ?? ''));
+        if ($domain === '') $domain = trim((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+
+        $consent = (int) ($row['monitoring_consent'] ?? 0) === 1;
+
+        $storageUsed = null;
+        try {
+            $used = $pdo->query('SELECT SUM(data_length + index_length) FROM information_schema.TABLES WHERE table_schema = DATABASE()')->fetchColumn();
+            if ($used !== false && $used !== null) $storageUsed = round(((float) $used) / 1048576, 2);
+        } catch (Throwable $e) {
+            $storageUsed = null;
+        }
+        $storageLimit = null;
+        try {
+            $total = @disk_total_space(dirname(__DIR__));
+            if ($total !== false) $storageLimit = round(((float) $total) / 1048576, 2);
+        } catch (Throwable $e) {
+            $storageLimit = null;
+        }
+
+        $payload = [
+            'domain' => $domain,
+            'app_version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
+            'php_version' => PHP_VERSION,
+            'storage_used_mb' => $storageUsed,
+            'storage_limit_mb' => $storageLimit,
+            'backup_status' => 'unknown',
+            'update_status' => 'idle',
+            'monitoring_consent' => $consent ? 1 : 0,
+            'manual' => $manual,
+        ];
+
+        $res = simad_license_http_post($pdo, '/api/v1/installation/heartbeat', $payload, false);
+        if (empty($res['ok'])) {
+            return [
+                'ok' => false,
+                'error' => (string) ($res['error'] ?? 'heartbeat_failed'),
+                'message' => (string) ($res['message'] ?? 'Heartbeat gagal dikirim.'),
+                'consent' => $consent,
+            ];
+        }
+
+        try {
+            $pdo->prepare('UPDATE tb_app_license SET last_heartbeat_at = NOW(), updated_at = NOW() WHERE id = 1')->execute();
+        } catch (Throwable $e) {
+            // non-fatal
+        }
+
+        $data = is_array($res['data'] ?? null) ? $res['data'] : [];
+        return [
+            'ok' => true,
+            'message' => (string) ($res['message'] ?? 'Heartbeat terkirim.'),
+            'consent' => !empty($data['monitoring_consent']),
+            'recorded' => !empty($data['recorded']),
+        ];
     }
 }
 
@@ -247,14 +395,9 @@ if (!function_exists('simad_license_sync')) {
         simad_feature_client_config(true);
         simad_license_audit($pdo, 'license_sync_success', 'success', $manual ? 'Sinkronisasi lisensi manual berhasil.' : 'Sinkronisasi lisensi berhasil.', $actor);
 
-        // Best-effort heartbeat (spec Superadmin).
+        // Heartbeat metadata operasional (path & payload mengikuti spec Superadmin).
         try {
-            simad_license_http_post($pdo, '/api/v1/installations/heartbeat', [
-                'installation_id' => (string) ($row['installation_id'] ?? ''),
-                'domain' => $domain,
-                'version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
-                'status' => (string) ($data['status'] ?? $row['status'] ?? 'active'),
-            ], false);
+            simad_license_heartbeat($pdo, $manual);
         } catch (Throwable $e) {
             // non-fatal
         }
@@ -286,8 +429,12 @@ if (!function_exists('simad_license_check_connection')) {
             'version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
         ];
 
-        // Coba heartbeat/validate (signed bila secret ada), lalu fallback ke package/config.
-        $res = simad_license_http_post($pdo, '/api/v1/installations/heartbeat', $payload, false);
+        // Coba heartbeat bertanda tangan, lalu fallback ke validate/package config.
+        $hb = simad_license_heartbeat($pdo);
+        $res = [
+            'ok' => !empty($hb['ok']),
+            'message' => (string) ($hb['message'] ?? ''),
+        ];
         if (!$res['ok']) {
             $res = simad_license_http_post($pdo, '/api/v1/license/validate', $payload, false);
         }

@@ -17,12 +17,15 @@ $level = strtolower((string) ($_SESSION['level'] ?? ''));
 $dashboardUrl = function_exists('app_url') ? app_url('admin/dashboard') : '/admin/dashboard';
 $loginUrl = function_exists('app_url') ? app_url('login') : '/login';
 $registryUrl = function_exists('app_url') ? app_url('admin/feature_registry') : '/admin/feature_registry';
+$licenseUrl = function_exists('app_url') ? app_url('admin/lisensi') : '/admin/lisensi';
 
 $reasonText = match ($reason) {
     'config_unavailable' => 'Konfigurasi paket belum tersedia atau tidak dapat diverifikasi.',
     'config_expired' => 'Cache konfigurasi paket sudah melewati batas toleransi offline.',
+    'read_only' => 'Masa uji SIMAD sudah berakhir. Input, ubah, dan hapus data dinonaktifkan sampai lisensi diaktivasi. Data lama tetap aman dan bisa dilihat, dicetak, serta diekspor.',
     default => 'Fitur ini tidak termasuk dalam paket langganan yang aktif.',
 };
+$isReadOnly = $reason === 'read_only';
 ?>
 <!doctype html>
 <html lang="id">
@@ -52,8 +55,8 @@ $reasonText = match ($reason) {
 </head>
 <body>
 <div class="card">
-    <span class="badge">Paket perlu ditingkatkan</span>
-    <h1>Fitur ini belum tersedia pada paket Anda</h1>
+    <span class="badge"><?= $isReadOnly ? 'Masa uji berakhir' : 'Paket perlu ditingkatkan' ?></span>
+    <h1><?= $isReadOnly ? 'SIMAD dalam mode baca saja' : 'Fitur ini belum tersedia pada paket Anda' ?></h1>
     <p><?= htmlspecialchars($reasonText, ENT_QUOTES, 'UTF-8') ?></p>
     <?php if ($feature !== ''): ?>
         <p>Kode fitur: <code><?= htmlspecialchars($feature, ENT_QUOTES, 'UTF-8') ?></code></p>
@@ -72,6 +75,9 @@ $reasonText = match ($reason) {
             <a class="btn btn-primary" href="<?= htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') ?>">Masuk ke SIMAD</a>
         <?php endif; ?>
         <?php if (in_array($level, ['admin', 'super_admin'], true)): ?>
+            <?php if ($isReadOnly): ?>
+                <a class="btn btn-primary" href="<?= htmlspecialchars($licenseUrl, ENT_QUOTES, 'UTF-8') ?>">Aktivasi lisensi</a>
+            <?php endif; ?>
             <a class="btn btn-secondary" href="<?= htmlspecialchars($registryUrl, ENT_QUOTES, 'UTF-8') ?>">Status fitur &amp; sinkronisasi</a>
         <?php endif; ?>
     </div>

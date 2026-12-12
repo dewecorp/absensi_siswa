@@ -21,6 +21,8 @@ if (!function_exists('simad_features_boot')) {
             return;
         }
         $booted = true;
+        // Dipakai gate untuk menghitung masa uji sebelum aktivasi.
+        $GLOBALS['SIMAD_FEATURE_PDO'] = $pdo;
         try {
             simad_feature_registry_schema($pdo);
             simad_feature_registry_seed($pdo);
