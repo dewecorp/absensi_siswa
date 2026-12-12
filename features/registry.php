@@ -20,6 +20,7 @@ if (!function_exists('simad_feature_registry_schema')) {
                 description TEXT NULL,
                 category VARCHAR(80) NULL,
                 module VARCHAR(120) NULL,
+                group_name VARCHAR(120) NULL,
                 version VARCHAR(30) NULL,
                 status VARCHAR(20) NOT NULL DEFAULT 'active',
                 first_seen_at DATETIME NULL,
@@ -29,6 +30,11 @@ if (!function_exists('simad_feature_registry_schema')) {
                 UNIQUE KEY uniq_feature_code (code)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        try {
+            $pdo->query('SELECT group_name FROM tb_feature_registry LIMIT 1');
+        } catch (PDOException $e) {
+            $pdo->exec('ALTER TABLE tb_feature_registry ADD COLUMN group_name VARCHAR(120) NULL AFTER module');
+        }
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS tb_feature_registry_meta (
                 meta_key VARCHAR(80) NOT NULL PRIMARY KEY,
@@ -36,6 +42,7 @@ if (!function_exists('simad_feature_registry_schema')) {
                 updated_at DATETIME NULL
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        $pdo->exec("UPDATE tb_feature_registry SET group_name = category WHERE group_name IS NULL OR group_name = ''");
     }
 }
 
@@ -88,13 +95,14 @@ if (!function_exists('simad_feature_registry_register')) {
         }
         $name = trim((string) ($feature['name'] ?? '')) ?: $code;
         $stmt = $pdo->prepare("
-            INSERT INTO tb_feature_registry (code, name, description, category, module, version, status, first_seen_at, last_seen_at)
-            VALUES (?, ?, ?, ?, ?, ?, 'active', NOW(), NOW())
+            INSERT INTO tb_feature_registry (code, name, description, category, module, group_name, version, status, first_seen_at, last_seen_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'active', NOW(), NOW())
             ON DUPLICATE KEY UPDATE
                 name = VALUES(name),
                 description = VALUES(description),
                 category = VALUES(category),
                 module = VALUES(module),
+                group_name = VALUES(group_name),
                 version = VALUES(version),
                 last_seen_at = VALUES(last_seen_at),
                 updated_at = NOW()
@@ -105,6 +113,7 @@ if (!function_exists('simad_feature_registry_register')) {
             trim((string) ($feature['description'] ?? '')) ?: null,
             mb_substr(trim((string) ($feature['category'] ?? '')), 0, 80) ?: null,
             mb_substr(trim((string) ($feature['module'] ?? '')), 0, 120) ?: null,
+            mb_substr(trim((string) ($feature['group'] ?? $feature['category'] ?? '')), 0, 120) ?: null,
             mb_substr(trim((string) ($feature['version'] ?? '')), 0, 30) ?: null,
         ]);
     }
@@ -121,7 +130,11 @@ if (!function_exists('simad_feature_registry_seed')) {
         if (!$force && simad_feature_registry_meta_get($pdo, 'manifest_hash') === $hash) {
             return;
         }
-        foreach (simad_feature_manifest() as $code => $feature) {
+        $manifest = simad_feature_manifest();
+        if (count(array_filter($manifest, static fn(array $feature): bool => empty($feature['category']) || empty($feature['group']) || empty($feature['module']) || empty($feature['description']))) > 0) {
+            throw new RuntimeException('Feature manifest metadata is incomplete.');
+        }
+        foreach ($manifest as $code => $feature) {
             $feature['code'] = $code;
             simad_feature_registry_register($pdo, $feature);
         }
@@ -142,7 +155,7 @@ if (!function_exists('simad_feature_registry_all')) {
 if (!function_exists('simad_feature_manifest_version')) {
     function simad_feature_manifest_version(PDO $pdo): string
     {
-        $rows = $pdo->query('SELECT code, version FROM tb_feature_registry ORDER BY code')->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $pdo->query('SELECT code, category, module, group_name FROM tb_feature_registry ORDER BY code')->fetchAll(PDO::FETCH_ASSOC);
         return substr(hash('sha256', json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '[]'), 0, 16);
     }
 }
@@ -151,21 +164,30 @@ if (!function_exists('simad_feature_manifest_payload')) {
     function simad_feature_manifest_payload(PDO $pdo): array
     {
         $features = [];
+        $groups = [];
         foreach (simad_feature_registry_all($pdo) as $row) {
+            $group = trim((string) ($row['group_name'] ?? '')) ?: (trim((string) ($row['category'] ?? '')) ?: 'Lainnya');
             $features[] = [
                 'code' => $row['code'],
                 'name' => $row['name'],
                 'description' => $row['description'],
                 'category' => $row['category'],
                 'module' => $row['module'],
+                'group' => $group,
                 'version' => $row['version'],
                 'status' => $row['status'],
             ];
+            $groups[$group] = ($groups[$group] ?? 0) + 1;
         }
         return [
             'manifest_version' => simad_feature_manifest_version($pdo),
             'app_version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')),
             'generated_at' => date('c'),
+            'groups' => array_map(
+                static fn(string $name, int $count): array => ['name' => $name, 'feature_count' => $count],
+                array_keys($groups),
+                array_values($groups)
+            ),
             'features' => $features,
         ];
     }

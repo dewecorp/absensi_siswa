@@ -695,12 +695,7 @@ switch ($user_level) {
                 'url' => '../admin/feature_registry.php',
                 'active' => $current_page === 'feature_registry.php'
             ],
-            [
-                'title' => 'Referensi Kurikulum',
-                'icon' => 'fas fa-book-open',
-                'url' => '../admin/pengaturan_kurikulum.php',
-                'active' => $current_page === 'pengaturan_kurikulum.php'
-            ],
+            ['title' => 'Referensi Kurikulum', 'icon' => 'fas fa-book-open', 'url' => '../admin/pengaturan_kurikulum.php', 'active' => $current_page === 'pengaturan_kurikulum.php'],
             [
                 'title' => 'Pengaturan',
                 'icon' => 'fas fa-school',

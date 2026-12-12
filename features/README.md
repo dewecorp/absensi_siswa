@@ -37,9 +37,16 @@ akan hilang dari konfigurasi bertanda tangan. Setelah SIMAD melakukan sinkronisa
 halaman/API diblokir dan menu sidebar disembunyikan. Paket **Internal** juga mengikuti
 centang fitur paket, tidak otomatis menerima semua fitur aktif, sehingga bisa dikurangi.
 
-## Sinkronisasi
+## Manifest katalog Superadmin
 
-Manual dari admin: `admin/feature_registry.php` → **Sinkronisasi sekarang**.
+Payload `features/sync` menyimpan `category`, `group`, dan `module` untuk tiap fitur.
+`category` tetap kategori produk; `group` menentukan pengelompokan katalog; `module`
+menjelaskan bagian aplikasi. Field lama (`code`, `name`, `description`, `category`,
+`version`, `status`) tetap dikirim agar integrasi Superadmin existing tidak putus.
+Kode fitur tidak berubah; registri lokal menambah kolom kelompok secara otomatis saat
+bootstrap, termasuk instalasi yang sudah berjalan.
+
+
 
 CLI/cron:
 
@@ -76,4 +83,5 @@ identitas fitur harus stabil agar entitlement pelanggan tidak rusak.
 ```bash
 php features/tests/registry_test.php
 php features/tests/gate_test.php
+php features/tests/path_coverage_test.php
 ```
