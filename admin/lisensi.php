@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $set[] = 'installation_id = ?'; $params[] = $postedInstallId;
             }
             $params[] = 1;
-            $pdo->prepare("UPDATE tb_app_license SET " . implode(', ', $set) . " WHERE id = 1")->execute($params);
+            $pdo->prepare("UPDATE tb_app_license SET " . implode(', ', $set) . " WHERE id = ?")->execute($params);
 
             simad_feature_client_config(true);
             simad_license_audit($pdo, 'superadmin_endpoint_saved', $ok ? 'success' : 'failed', 'Konfigurasi endpoint/domain instalasi diperbarui.', $actor);
