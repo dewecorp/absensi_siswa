@@ -183,6 +183,10 @@ if (!function_exists('simad_feature_config_override')) {
      */
     function simad_feature_config_override(?array $payload): void
     {
+        if ($payload === null) {
+            unset($GLOBALS['SIMAD_FEATURE_CONFIG_OVERRIDE']);
+            return;
+        }
         $GLOBALS['SIMAD_FEATURE_CONFIG_OVERRIDE'] = $payload;
     }
 }
@@ -302,9 +306,6 @@ if (!function_exists('simad_feature_entitled')) {
             return false;
         }
         $config = $state['config'];
-        if (!empty($config['package']['is_internal'])) {
-            return true;
-        }
         $features = array_map('strtolower', array_map('strval', (array) ($config['features'] ?? [])));
         return in_array($code, $features, true);
     }
@@ -336,6 +337,7 @@ if (!function_exists('simad_feature_path_is_exempt')) {
             || preg_match('#^(login|logout)\.php$#', $path) === 1
             || preg_match('#^admin/feature_registry\.php$#', $path) === 1
             || preg_match('#^admin/update_center\.php$#', $path) === 1
+            || preg_match('#^admin/update_github\.php$#', $path) === 1
             || preg_match('#^admin/lisensi\.php$#', $path) === 1
             || preg_match('#^admin/bantuan\.php$#', $path) === 1
             || preg_match('#^admin/support_thread\.php$#', $path) === 1
@@ -353,6 +355,37 @@ if (!function_exists('simad_feature_code_for_path')) {
             }
         }
         return null;
+    }
+}
+
+if (!function_exists('simad_feature_menu_allowed')) {
+    /**
+     * Whether a sidebar/menu URL should stay visible for the current package.
+     * Unmapped and exempt URLs stay visible; the page gate still protects them.
+     */
+    function simad_feature_menu_allowed(?string $url): bool
+    {
+        if (!function_exists('simad_feature_entitled')) {
+            return true;
+        }
+        $path = trim((string) $url);
+        if ($path === '' || $path === '#' || str_starts_with($path, 'javascript:')) {
+            return true;
+        }
+        $path = (string) preg_replace('#\?.*$#', '', html_entity_decode($path, ENT_QUOTES));
+        $path = (string) preg_replace('#^\.\./#', '', $path);
+        $path = ltrim($path, '/');
+        if ($path === '' || $path === '#') {
+            return true;
+        }
+        if (simad_feature_path_is_exempt($path)) {
+            return true;
+        }
+        $code = simad_feature_code_for_path($path);
+        if ($code === null) {
+            return true;
+        }
+        return simad_feature_entitled($code);
     }
 }
 

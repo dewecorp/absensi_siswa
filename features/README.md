@@ -6,6 +6,7 @@ Modul ini menghubungkan SIMAD Madrasah ke Superadmin untuk:
 - menarik konfigurasi paket bertanda tangan (`GET /api/v1/package/config`),
 - menyimpan cache konfigurasi terverifikasi,
 - memblokir fitur yang tidak termasuk paket di server (URL/API langsung),
+- menyembunyikan menu sidebar yang fiturnya tidak termasuk paket,
 - menampilkan halaman pemberitahuan upgrade tanpa menghapus data.
 
 ## Konfigurasi server
@@ -30,6 +31,11 @@ diaktivasi. Halaman lisensi, bantuan, update center, dan login tetap dapat diaks
 kredensial selalu diizinkan tanpa batas waktu. Default sekarang `0`.
 Setelah kredensial diisi, gate bersifat fail-closed bila cache hilang, rusak, tanda
 tangan tidak valid, atau melewati batas offline.
+
+Fitur yang dinonaktifkan di Superadmin (`status = inactive`) atau dilepas dari paket
+akan hilang dari konfigurasi bertanda tangan. Setelah SIMAD melakukan sinkronisasi,
+halaman/API diblokir dan menu sidebar disembunyikan. Paket **Internal** juga mengikuti
+centang fitur paket, tidak otomatis menerima semua fitur aktif, sehingga bisa dikurangi.
 
 ## Sinkronisasi
 

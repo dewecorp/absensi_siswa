@@ -2047,6 +2047,38 @@ foreach ($menu_items as &$item) {
         }
     }
 }
+unset($item);
+
+// Hide menus whose feature is not entitled by the signed package config.
+// Pages/APIs are still blocked server-side; this only prevents dead menu links.
+if (!function_exists('simad_sidebar_menu_url_allowed')) {
+    function simad_sidebar_menu_url_allowed(?string $url): bool
+    {
+        if (function_exists('simad_feature_menu_allowed')) {
+            return simad_feature_menu_allowed($url);
+        }
+        return true;
+    }
+}
+
+foreach ($menu_items as $idx => $item) {
+    if (isset($item['submenu']) && is_array($item['submenu'])) {
+        $filtered = [];
+        foreach ($item['submenu'] as $sub) {
+            if (simad_sidebar_menu_url_allowed($sub['url'] ?? '')) {
+                $filtered[] = $sub;
+            }
+        }
+        if ($filtered === []) {
+            unset($menu_items[$idx]);
+            continue;
+        }
+        $menu_items[$idx]['submenu'] = $filtered;
+    } elseif (!simad_sidebar_menu_url_allowed($item['url'] ?? '')) {
+        unset($menu_items[$idx]);
+    }
+}
+$menu_items = array_values($menu_items);
 
 // Sort all menu items alphabetically, keeping Dashboard first and Logout last
 sort_all_menu_items($menu_items);
