@@ -383,7 +383,17 @@ if (!function_exists('simad_license_http_post')) {
 
         $response = simad_feature_http_json('POST', $url, $body, $headers);
         if ($response['error'] !== null) {
-            return ['ok' => false, 'error' => 'network_error', 'message' => 'Gagal menghubungi Superadmin.'];
+            $detail = trim((string) $response['error']);
+            if ($detail === '' || $detail === 'request_failed') {
+                $detail = 'tidak ada respons / DNS gagal';
+            }
+            error_log('[SIMAD LICENSE] HTTP error ke ' . $url . ': ' . $detail);
+            return [
+                'ok' => false,
+                'error' => 'network_error',
+                'message' => 'Gagal menghubungi Superadmin (' . $url . '): ' . $detail,
+                'target_url' => $url,
+            ];
         }
         $status = (int) ($response['status'] ?? 0);
         $raw = (string) ($response['body'] ?? '');

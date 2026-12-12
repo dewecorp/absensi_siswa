@@ -450,7 +450,13 @@ if (!function_exists('simad_license_check_connection')) {
                 }
                 $msg = 'Koneksi gagal: ' . (string) ($pull['error'] ?? 'unknown');
                 simad_license_audit($pdo, 'connection_check', 'failed', $msg);
-                return ['ok' => false, 'error' => (string) ($pull['error'] ?? 'connection_failed'), 'message' => 'Superadmin tidak dapat dihubungi. Periksa URL/kredensial/domain/Installation ID.'];
+                $hint = trim((string) ($res['message'] ?? ''));
+                return [
+                    'ok' => false,
+                    'error' => (string) ($pull['error'] ?? 'connection_failed'),
+                    'message' => 'Superadmin tidak dapat dihubungi (' . $base . '). '
+                        . ($hint !== '' ? $hint : 'Periksa URL/kredensial/domain/Installation ID.'),
+                ];
             } catch (Throwable $e) {
                 simad_license_audit($pdo, 'connection_check', 'failed', 'Exception saat cek koneksi.');
                 return ['ok' => false, 'error' => 'connection_failed', 'message' => 'Superadmin tidak dapat dihubungi.'];
