@@ -248,68 +248,216 @@ function app_url(string $path): string {
     return ($base !== '' ? $base : '') . '/' . $cleanPath . $query . $fragment;
 }
 
-sendSecurityHeaders();
-
-if (session_status() == PHP_SESSION_NONE) {
-    // --- SESSION CONFIGURATION PHP 8+ ---
-    
-    // Tentukan folder sesi lokal untuk menghindari limitasi server
-    $session_dir = dirname(__DIR__) . '/sessions';
-    if (!is_dir($session_dir)) {
-        @mkdir($session_dir, 0755, true);
+if (!function_exists('simad_session_storage_days')) {
+    /** Batas penyimpanan file sesi (bukan batas idle). */
+    function simad_session_storage_days(): int
+    {
+        $value = getenv('SIMAD_SESSION_STORAGE_DAYS');
+        if ($value !== false && is_numeric($value)) {
+            return max(1, min(30, (int) $value));
+        }
+        return 7;
     }
+}
 
-    $is_https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['SERVER_PORT'] ?? '') === '443');
-    @ini_set('session.use_strict_mode', '1');
-    @ini_set('session.use_only_cookies', '1');
-    @ini_set('session.cookie_httponly', '1');
-    @ini_set('session.cookie_samesite', 'Lax');
-    if ($is_https) {
-        @ini_set('session.cookie_secure', '1');
+if (!function_exists('simad_session_idle_seconds')) {
+    /** Batas idle aplikasi. Default 2 jam, bisa diatur lewat env. */
+    function simad_session_idle_seconds(): int
+    {
+        $value = getenv('SIMAD_SESSION_IDLE_MINUTES');
+        if ($value !== false && is_numeric($value)) {
+            return max(5, min(1440, (int) $value)) * 60;
+        }
+        return 2 * 3600;
     }
+}
 
-    // Gunakan folder lokal jika writable
-    if (is_writable($session_dir)) {
-        @session_save_path($session_dir);
-        
-        // Bersihkan file sesi yang lebih dari 24 jam (86400 detik)
-        // Probabilitas 5% untuk menghindari beban server di setiap request
-        if (rand(1, 100) <= 5) {
-            $files = glob($session_dir . '/sess_*');
-            $now = time();
-            foreach ($files as $file) {
-                if (is_file($file) && ($now - filemtime($file) >= 86400)) {
-                    @unlink($file);
+if (!function_exists('simad_session_prepare_dir')) {
+    function simad_session_prepare_dir(string $dir): bool
+    {
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+            return false;
+        }
+        @chmod($dir, 0775);
+        if (!is_writable($dir)) {
+            return false;
+        }
+        // is_writable() bisa menyesatkan pada NFS/ACL; uji tulis nyata.
+        $probe = $dir . DIRECTORY_SEPARATOR . 'write-test-' . bin2hex(random_bytes(4));
+        $ok = @file_put_contents($probe, '1', LOCK_EX) === 1;
+        @unlink($probe);
+        return $ok;
+    }
+}
+
+if (!function_exists('simad_session_storage_dir')) {
+    /** Folder sesi privat aplikasi, agar tidak dibersihkan GC/cron hosting. */
+    function simad_session_storage_dir(): ?string
+    {
+        static $resolved = false;
+        static $dir = null;
+        if ($resolved) {
+            return $dir;
+        }
+        $resolved = true;
+        $root = dirname(__DIR__);
+        $candidates = [
+            $root . DIRECTORY_SEPARATOR . 'sessions',
+            $root . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'sessions',
+            rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR
+                . 'simad-sessions-' . substr(sha1($root), 0, 12),
+        ];
+        foreach ($candidates as $candidate) {
+            try {
+                if (simad_session_prepare_dir($candidate)) {
+                    $dir = $candidate;
+                    break;
                 }
+            } catch (Throwable $e) {
+                error_log('Session directory check failed: ' . $e->getMessage());
+            }
+        }
+        if ($dir === null) {
+            error_log('SIMAD session: no writable private session directory; using server default.');
+        }
+        return $dir;
+    }
+}
+
+if (!function_exists('simad_session_cleanup')) {
+    /** Bersihkan file sesi yang melewati masa simpan, bukan masa idle. */
+    function simad_session_cleanup(?string $dir, int $storageLifetime): void
+    {
+        if ($dir === null) {
+            return;
+        }
+        $files = @glob($dir . DIRECTORY_SEPARATOR . 'sess_*');
+        if (!is_array($files)) {
+            return;
+        }
+        $cutoff = time() - ($storageLifetime + 3600);
+        foreach ($files as $file) {
+            if (is_file($file) && @filemtime($file) < $cutoff) {
+                @unlink($file);
             }
         }
     }
+}
 
-    $session_lifetime = 604800; // 7 hari
-    @ini_set('session.gc_maxlifetime', $session_lifetime);
-    @ini_set('session.cookie_lifetime', $session_lifetime);
+if (!function_exists('simad_session_boot')) {
+    /**
+     * Mulai sesi dengan penyimpanan privat dan masa hidup yang tidak
+     * bergantung pada session.gc_maxlifetime/cron hosting.
+     */
+    function simad_session_boot(): void
+    {
+        if (session_status() !== PHP_SESSION_NONE) {
+            return;
+        }
 
-    if (PHP_VERSION_ID >= 70300) {
-        @session_set_cookie_params([
-            'lifetime' => $session_lifetime,
-            'path' => '/',
-            'secure' => $is_https,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        $storageLifetime = simad_session_storage_days() * 86400;
+        $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+            || (($_SERVER['SERVER_PORT'] ?? '') === '443');
+
+        @ini_set('session.use_strict_mode', '1');
+        @ini_set('session.use_only_cookies', '1');
+        @ini_set('session.cookie_httponly', '1');
+        @ini_set('session.cookie_samesite', 'Lax');
+        if ($isHttps) {
+            @ini_set('session.cookie_secure', '1');
+        }
+
+        // Jangan biarkan GC PHP memakai gc_maxlifetime hosting yang pendek.
+        // Nilai ini harus tetap diset walau folder privat tidak tersedia.
+        @ini_set('session.gc_probability', '0');
+        @ini_set('session.gc_maxlifetime', (string) $storageLifetime);
+        @ini_set('session.cookie_lifetime', (string) $storageLifetime);
+
+        $dir = simad_session_storage_dir();
+        if ($dir !== null) {
+            @session_save_path($dir);
+        }
+
+        if (PHP_VERSION_ID >= 70300) {
+            @session_set_cookie_params([
+                'lifetime' => $storageLifetime,
+                'path' => '/',
+                'secure' => $isHttps,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+        }
+
+        @session_start();
+
+        if ($dir !== null && rand(1, 100) <= 5) {
+            simad_session_cleanup($dir, $storageLifetime);
+        }
     }
+}
 
-    @session_start();
+if (!function_exists('simad_session_idle_expired')) {
+    /** Apakah sesi melewati batas idle aplikasi (default 2 jam). */
+    function simad_session_idle_expired(): bool
+    {
+        $last = (int) ($_SESSION['last_activity'] ?? 0);
+        return $last > 0 && (time() - $last) >= simad_session_idle_seconds();
+    }
+}
+
+if (!function_exists('simad_session_destroy')) {
+    /** Hapus sesi dan cookie sesi di browser. */
+    function simad_session_destroy(): void
+    {
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            @session_destroy();
+        }
+        if (!headers_sent()) {
+            $params = session_get_cookie_params();
+            @setcookie(session_name(), '', [
+                'expires' => time() - 3600,
+                'path' => $params['path'] ?: '/',
+                'domain' => $params['domain'] ?? '',
+                'secure' => (bool) ($params['secure'] ?? false),
+                'httponly' => (bool) ($params['httponly'] ?? true),
+                'samesite' => $params['samesite'] ?? 'Lax',
+            ]);
+        }
+    }
+}
+
+if (!function_exists('simad_session_touch')) {
+    /**
+     * Perbarui aktivitas selama sesi belum melewati batas idle.
+     * Dipanggil juga oleh request AJAX yang hanya memakai isLoggedIn().
+     */
+    function simad_session_touch(): void
+    {
+        if (empty($_SESSION['user_id'])) {
+            return;
+        }
+        if (simad_session_idle_expired()) {
+            return; // biarkan isLoggedIn()/isAuthorized() yang menghapus sesi
+        }
+        $_SESSION['last_activity'] = time();
+    }
+}
+
+sendSecurityHeaders();
+
+if (session_status() === PHP_SESSION_NONE) {
+    simad_session_boot();
 }
 
 // Function to switch session context
 function startUserSession(string $level): void {
-    if (session_status() == PHP_SESSION_NONE) {
-        $session_dir = dirname(__DIR__) . '/sessions';
-        if (is_dir($session_dir) && is_writable($session_dir)) {
-            @session_save_path($session_dir);
+    if (session_status() === PHP_SESSION_NONE) {
+        if (function_exists('simad_session_boot')) {
+            simad_session_boot();
+        } else {
+            @session_start();
         }
-        @session_start();
     }
 }
 
@@ -344,7 +492,16 @@ function redirect(string $page): void {
 
 // Function to check if user is logged in
 function isLoggedIn(): bool {
-    return isset($_SESSION['user_id']);
+    if (!isset($_SESSION['user_id'])) {
+        return false;
+    }
+    if (simad_session_idle_expired()) {
+        simad_session_destroy();
+        return false;
+    }
+    // Request AJAX sering hanya memanggil isLoggedIn(); tetap hitung aktif.
+    simad_session_touch();
+    return true;
 }
 
 // Function to get user level
@@ -438,23 +595,8 @@ function isAuthorized(array $allowed_levels = []): bool {
         return false;
     }
 
-    // Idle timeout: lebih dari 2 jam tanpa aktivitas -> logout otomatis
-    $idle_limit = 2 * 3600; // 2 jam
-    $now_ts = time();
-    if (isset($_SESSION['last_activity']) && ($now_ts - (int)$_SESSION['last_activity'] > $idle_limit)) {
-        $_SESSION = [];
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            @session_destroy();
-        }
-        return false;
-    }
-    $_SESSION['last_activity'] = $now_ts;
-
     if (!isActiveStudentSession()) {
-        $_SESSION = [];
-        if (session_status() === PHP_SESSION_ACTIVE) {
-            @session_destroy();
-        }
+        simad_session_destroy();
         return false;
     }
     

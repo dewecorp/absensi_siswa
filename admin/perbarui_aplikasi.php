@@ -24,6 +24,21 @@ function isLocalRequest(): bool {
         || str_ends_with($host, '.local');
 }
 
+function reportUpdateCompletion(PDO $pdo): void {
+    $file = dirname(__DIR__) . '/features/license_actions.php';
+    if (!is_file($file)) {
+        return;
+    }
+    try {
+        require_once $file;
+        if (function_exists('simad_license_heartbeat')) {
+            simad_license_heartbeat($pdo);
+        }
+    } catch (Throwable $e) {
+        error_log('Laporan pembaruan ke Superadmin gagal: ' . $e->getMessage());
+    }
+}
+
 function failUpdateAndLock(string $message): void {
     appSaveRuntimeSettings(['self_update_enabled' => false]);
     echo json_encode(['success' => false, 'message' => $message . ' Update sistem otomatis dinonaktifkan kembali.']);
@@ -163,6 +178,7 @@ if ($request_method === 'POST' && $action === 'update_app') {
 
                 if ($all_success) {
                     @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+                    reportUpdateCompletion($pdo);
                     appSaveRuntimeSettings(['self_update_enabled' => false]);
                     logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Pembaruan aplikasi berhasil');
                     echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.']);
@@ -311,6 +327,7 @@ if ($request_method === 'POST' && $action === 'update_app') {
 
             logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', "Update via ZIP diferensial berhasil ($updatedFiles berkas disinkronkan)");
             @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+            reportUpdateCompletion($pdo);
             appSaveRuntimeSettings(['self_update_enabled' => false]);
             echo json_encode([
                 'success' => true,
