@@ -1480,7 +1480,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
 
                         Swal.fire({
                             title: 'Update Sistem Sekarang?',
-                            html: 'Aplikasi akan diperbarui dari repositori GitHub.<br><strong>Backup source dibuat otomatis sebelum update.</strong>',
+                            html: 'Aplikasi akan diperbarui ke versi terbaru.<br><strong>Backup source dibuat otomatis sebelum update.</strong>',
                             icon: 'warning',
                             showCancelButton: true,
                             confirmButtonColor: '#3085d6',

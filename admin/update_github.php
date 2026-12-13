@@ -236,12 +236,12 @@ if ($request_method === 'POST' && $action === 'update_from_github') {
                 if ($all_success) {
                     @file_put_contents($project_root . '/version.txt', date('YmdHis'));
                     appSaveRuntimeSettings(['self_update_enabled' => false]);
-                    logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Update via Git berhasil');
-                    echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui via Git. Update sistem otomatis dinonaktifkan kembali.']);
+                    logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Pembaruan aplikasi berhasil');
+                    echo json_encode(['success' => true, 'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.']);
                     exit;
                 }
 
-                error_log('Git update gagal: ' . implode("\n", array_slice($last_output, -20)));
+                error_log('Pembaruan aplikasi gagal: ' . implode("\n", array_slice($last_output, -20)));
             }
         }
 
@@ -294,7 +294,7 @@ if ($request_method === 'POST' && $action === 'update_from_github') {
         }
 
         if ($zip_content === false) {
-            failUpdateAndLock('Gagal mengunduh update dari GitHub: ' . $curl_error);
+            failUpdateAndLock('Gagal mengunduh paket pembaruan: ' . $curl_error);
         }
 
         if (@file_put_contents($temp_zip, $zip_content) === false) {
