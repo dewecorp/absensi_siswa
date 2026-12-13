@@ -365,7 +365,7 @@ if (!function_exists('simad_feature_path_is_exempt')) {
             || preg_match('#^features/#', $path) === 1
             || preg_match('#^(login|logout)\.php$#', $path) === 1
             || preg_match('#^admin/feature_registry\.php$#', $path) === 1
-            || preg_match('#^admin/update_github\.php$#', $path) === 1
+            || preg_match('#^admin/perbarui_aplikasi\.php$#', $path) === 1
             || preg_match('#^admin/lisensi\.php$#', $path) === 1
             || preg_match('#^admin/bantuan\.php$#', $path) === 1
             || preg_match('#^admin/support_thread\.php$#', $path) === 1

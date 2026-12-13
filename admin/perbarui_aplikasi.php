@@ -24,71 +24,6 @@ function isLocalRequest(): bool {
         || str_ends_with($host, '.local');
 }
 
-function createSourceBackupBeforeUpdate(string $project_root): array {
-    if (!class_exists('ZipArchive')) {
-        return ['success' => false, 'message' => 'PHP ZipArchive tidak aktif, backup source sebelum update tidak bisa dibuat.'];
-    }
-
-    $backup_dir = $project_root . '/backups';
-    $backup_file = $backup_dir . '/source_backup.zip';
-    if (!is_dir($backup_dir) && !@mkdir($backup_dir, 0755, true)) {
-        return ['success' => false, 'message' => 'Folder backups tidak bisa dibuat/ditulis.'];
-    }
-    if (is_file($backup_file) && !@unlink($backup_file)) {
-        return ['success' => false, 'message' => 'Backup lama tidak bisa diganti.'];
-    }
-
-    $zip = new ZipArchive();
-    if ($zip->open($backup_file, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
-        return ['success' => false, 'message' => 'File backup source tidak bisa dibuat.'];
-    }
-
-    // Exclude folder berat dan library statis agar backup source super cepat (~1 detik)
-    $excluded_dirs = [
-        '.git', 'backups', 'node_modules', 'vendor', 'sessions', 'cache', 'tmp', 'temp',
-        'update_temp_folder', 'uploads', 'assets/uploads', 'assets/vendor', 'assets/fonts',
-        'assets/fontawesome', 'pembayaran/vendor'
-    ];
-    $excluded_files = ['update_temp.zip', 'source_backup.zip'];
-    $allowed_exts = ['php', 'js', 'css', 'json', 'sql', 'html', 'txt'];
-    $root_len = strlen(rtrim($project_root, '/\\')) + 1;
-    $file_count = 0;
-
-    try {
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($project_root, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::SELF_FIRST
-        );
-
-        foreach ($iterator as $file) {
-            $path = $file->getPathname();
-            $relative = str_replace('\\', '/', substr($path, $root_len));
-            $parts = explode('/', $relative);
-
-            if (array_intersect($parts, $excluded_dirs) || in_array(basename($relative), $excluded_files, true)) {
-                continue;
-            }
-            if ($file->isFile()) {
-                $ext = strtolower($file->getExtension());
-                if (in_array($ext, $allowed_exts, true)) {
-                    $zip->addFile($path, $relative);
-                    $file_count++;
-                }
-            }
-        }
-    } catch (Throwable $e) {
-        error_log('createSourceBackupBeforeUpdate warning: ' . $e->getMessage());
-    }
-
-    @$zip->close();
-    if ($file_count === 0 || !is_file($backup_file) || filesize($backup_file) <= 0) {
-        @unlink($backup_file);
-        return ['success' => false, 'message' => 'Backup source kosong, update dibatalkan.'];
-    }
-
-    return ['success' => true, 'file' => $backup_file, 'count' => $file_count];
-}
-
 function failUpdateAndLock(string $message): void {
     appSaveRuntimeSettings(['self_update_enabled' => false]);
     echo json_encode(['success' => false, 'message' => $message . ' Update sistem otomatis dinonaktifkan kembali.']);
@@ -186,7 +121,7 @@ if (!APP_SELF_UPDATE_ENABLED && !isLocalRequest()) {
     exit;
 }
 
-if ($request_method === 'POST' && $action === 'update_from_github') {
+if ($request_method === 'POST' && $action === 'update_app') {
     @ini_set('display_errors', '0');
     error_reporting(0);
     @set_time_limit(300);
@@ -199,13 +134,6 @@ if ($request_method === 'POST' && $action === 'update_from_github') {
     $project_root = dirname(__DIR__);
 
     try {
-        $backup = createSourceBackupBeforeUpdate($project_root);
-        if (!$backup['success']) {
-            appSaveRuntimeSettings(['self_update_enabled' => false]);
-            echo json_encode(['success' => false, 'message' => $backup['message'] . ' Update sistem otomatis dinonaktifkan kembali.']);
-            exit;
-        }
-
         // --- METHOD 1: GIT PULL (hanya jika exec aktif dan folder .git tersedia) ---
         $git_available = isExecAvailable() && is_dir($project_root . '/.git');
         if ($git_available) {

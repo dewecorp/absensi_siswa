@@ -1384,7 +1384,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                             <a href="#" id="btn-toggle-self-update" class="dropdown-item has-icon <?php echo APP_SELF_UPDATE_ENABLED ? 'text-warning' : 'text-muted'; ?>" data-enabled="<?php echo APP_SELF_UPDATE_ENABLED ? '1' : '0'; ?>">
                                 <i class="fas <?php echo APP_SELF_UPDATE_ENABLED ? 'fa-toggle-on' : 'fa-toggle-off'; ?>"></i> <?php echo APP_SELF_UPDATE_ENABLED ? 'Nonaktifkan Update Sistem' : 'Aktifkan Update Sistem'; ?>
                             </a>
-                            <a href="#" id="btn-update-github" class="dropdown-item has-icon text-primary">
+                            <a href="#" id="btn-perbarui-aplikasi" class="dropdown-item has-icon text-primary">
                                 <i class="fas fa-sync-alt"></i> Update Sistem
                             </a>
                             <div class="dropdown-divider"></div>
@@ -1417,7 +1417,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
             document.addEventListener('DOMContentLoaded', function() {
                 const updateCsrfToken = <?php echo json_encode(appCsrfToken()); ?>;
                 const btnToggleUpdate = document.getElementById('btn-toggle-self-update');
-                const btnUpdate = document.getElementById('btn-update-github');
+                const btnUpdate = document.getElementById('btn-perbarui-aplikasi');
                 let selfUpdateEnabled = btnToggleUpdate ? btnToggleUpdate.getAttribute('data-enabled') === '1' : false;
 
                 function isLocalHost() {
@@ -1443,7 +1443,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                         const nextEnabled = !selfUpdateEnabled;
                         Swal.fire({
                             title: nextEnabled ? 'Aktifkan Update Sistem?' : 'Nonaktifkan Update Sistem?',
-                            text: nextEnabled ? 'Aktifkan hanya saat maintenance dan setelah backup tersedia.' : 'Update dari web akan dikunci kembali.',
+                            text: nextEnabled ? 'Aktifkan hanya saat maintenance.' : 'Update dari web akan dikunci kembali.',
                             icon: nextEnabled ? 'warning' : 'question',
                             showCancelButton: true,
                             confirmButtonColor: nextEnabled ? '#f59e0b' : '#6777ef',
@@ -1454,7 +1454,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                             if (!result.isConfirmed) return;
 
                             $.ajax({
-                                url: 'update_github.php',
+                                url: 'perbarui_aplikasi.php',
                                 type: 'POST',
                                 data: { action: 'set_self_update', enabled: nextEnabled ? '1' : '0', csrf_token: updateCsrfToken },
                                 dataType: 'json',
@@ -1480,7 +1480,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
 
                         Swal.fire({
                             title: 'Update Sistem Sekarang?',
-                            html: 'Aplikasi akan diperbarui ke versi terbaru.<br><strong>Backup source dibuat otomatis sebelum update.</strong>',
+                            text: 'Aplikasi akan diperbarui ke versi terbaru.',
                             icon: 'warning',
                             showCancelButton: true,
                             confirmButtonColor: '#3085d6',
@@ -1500,7 +1500,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                     if (isLocalHost()) return;
                     var lastSha = localStorage.getItem('simad_last_sha') || '';
                     $.ajax({
-                        url: 'update_github.php',
+                        url: 'perbarui_aplikasi.php',
                         type: 'POST',
                         data: { action: 'check_update', csrf_token: updateCsrfToken },
                         dataType: 'json',
@@ -1537,9 +1537,9 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                         });
 
                         $.ajax({
-                            url: 'update_github.php',
+                            url: 'perbarui_aplikasi.php',
                             type: 'POST',
-                            data: { action: 'update_from_github', csrf_token: updateCsrfToken },
+                            data: { action: 'update_app', csrf_token: updateCsrfToken },
                             dataType: 'json',
                             success: function(response) {
                                 if (response.success) {
@@ -1579,7 +1579,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
 
                     if (!selfUpdateEnabled && !isLocalHost()) {
                         $.ajax({
-                            url: 'update_github.php',
+                            url: 'perbarui_aplikasi.php',
                             type: 'POST',
                             data: { action: 'set_self_update', enabled: '1', csrf_token: updateCsrfToken },
                             dataType: 'json',
