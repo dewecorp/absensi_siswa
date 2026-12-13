@@ -89,12 +89,35 @@ if (!function_exists('simad_feature_trial_started_at')) {
     }
 }
 
+if (!function_exists('simad_feature_is_local_environment')) {
+    /**
+     * Lingkungan lokal (localhost/127.0.0.1/::1/.test/.local) adalah proyek utama
+     * yang terhubung ke Superadmin, sehingga seluruh fitur harus tetap berfungsi.
+     */
+    function simad_feature_is_local_environment(): bool
+    {
+        $host = strtolower((string) ($_SERVER['HTTP_HOST'] ?? ''));
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+        if ($host === '') {
+            return false;
+        }
+        return $host === 'localhost'
+            || $host === '127.0.0.1'
+            || $host === '::1'
+            || str_ends_with($host, '.test')
+            || str_ends_with($host, '.local');
+    }
+}
+
 if (!function_exists('simad_feature_license_phase')) {
     /**
      * evaluation | restricted | licensed | enforced
      */
     function simad_feature_license_phase(): string
     {
+        if (simad_feature_is_local_environment()) {
+            return 'licensed';
+        }
         $client = simad_feature_client_config();
         if (!$client['enforce']) {
             return 'enforced';
@@ -118,6 +141,9 @@ if (!function_exists('simad_feature_license_phase')) {
 if (!function_exists('simad_feature_is_read_only')) {
     function simad_feature_is_read_only(): bool
     {
+        if (simad_feature_is_local_environment()) {
+            return false;
+        }
         return simad_feature_license_phase() === 'restricted';
     }
 }
@@ -275,6 +301,9 @@ if (!function_exists('simad_feature_entitled')) {
     {
         $code = strtolower(trim($code));
         if ($code === '') {
+            return true;
+        }
+        if (simad_feature_is_local_environment()) {
             return true;
         }
         $client = simad_feature_client_config();

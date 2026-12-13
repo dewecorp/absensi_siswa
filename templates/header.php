@@ -1420,6 +1420,12 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                 const btnUpdate = document.getElementById('btn-update-github');
                 let selfUpdateEnabled = btnToggleUpdate ? btnToggleUpdate.getAttribute('data-enabled') === '1' : false;
 
+                function isLocalHost() {
+                    var host = location.hostname;
+                    return host === 'localhost' || host === '127.0.0.1' || host === '::1'
+                        || host.endsWith('.test') || host.endsWith('.local');
+                }
+
                 function refreshUpdateToggle(enabled) {
                     selfUpdateEnabled = enabled;
                     if (!btnToggleUpdate) return;
@@ -1472,23 +1478,26 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                     btnUpdate.addEventListener('click', function(e) {
                         e.preventDefault();
 
-                        if (!selfUpdateEnabled) {
-                            Swal.fire({
-                                icon: 'info',
-                                title: 'Update Sistem Nonaktif',
-                                text: 'Aktifkan Update Sistem dulu dari menu akun saat maintenance.'
-                            });
-                            return;
-                        }
-
-                        runUpdateProcess();
+                        Swal.fire({
+                            title: 'Update Sistem Sekarang?',
+                            html: 'Aplikasi akan diperbarui dari repositori GitHub.<br><strong>Backup source dibuat otomatis sebelum update.</strong>',
+                            icon: 'warning',
+                            showCancelButton: true,
+                            confirmButtonColor: '#3085d6',
+                            cancelButtonColor: '#6c757d',
+                            confirmButtonText: 'Ya, Update',
+                            cancelButtonText: 'Batal'
+                        }).then((result) => {
+                            if (!result.isConfirmed) return;
+                            runUpdateProcess();
+                        });
                     });
                 }
 
                 // Auto-check update on page load (hosting only, skip local)
                 <?php if (getUserLevel() === 'admin'): ?>
                 (function checkUpdate() {
-                    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname.endsWith('.test')) return;
+                    if (isLocalHost()) return;
                     var lastSha = localStorage.getItem('simad_last_sha') || '';
                     $.ajax({
                         url: 'update_github.php',
@@ -1568,7 +1577,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                         });
                     }
 
-                    if (!selfUpdateEnabled) {
+                    if (!selfUpdateEnabled && !isLocalHost()) {
                         $.ajax({
                             url: 'update_github.php',
                             type: 'POST',
