@@ -20,6 +20,7 @@ putenv('SIMAD_FEATURE_CACHE_MAX_AGE_DAYS=30');
 putenv('SIMAD_FEATURE_VERIFY_SSL=0');
 
 require_once dirname(__DIR__) . '/gate.php';
+require_once dirname(__DIR__) . '/client.php';
 
 $passed = 0;
 $failed = 0;
@@ -139,6 +140,13 @@ try {
     $allowed = false;
 }
 $assert('require() passes for entitled feature', $allowed);
+
+echo "Gate: config refresh throttle\n";
+$assert('refresh helper available', function_exists('simad_feature_maybe_refresh_config'));
+$assert('missing cache is due for refresh', simad_feature_refresh_due(null, 1000, 5));
+$assert('old cache is due for refresh', simad_feature_refresh_due(1000 - 301, 1000, 5));
+$assert('fresh cache is not due for refresh', !simad_feature_refresh_due(1000 - 60, 1000, 5));
+$assert('zero interval always refreshes', simad_feature_refresh_due(1000, 1000, 0));
 
 echo "Gate: missing cache fail-closed after activation\n";
 @unlink($cacheFile);

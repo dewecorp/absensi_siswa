@@ -19,6 +19,7 @@ SIMAD_FEATURE_ENFORCE=1
 SIMAD_FEATURE_TRIAL_DAYS=30
 SIMAD_FEATURE_LEGACY_ALLOW=0
 SIMAD_FEATURE_CACHE_MAX_AGE_DAYS=30
+SIMAD_FEATURE_CONFIG_REFRESH_MINUTES=5
 ```
 
 Sebelum aktivasi, SIMAD berjalan penuh selama `SIMAD_FEATURE_TRIAL_DAYS` (default 30
@@ -36,6 +37,11 @@ Fitur yang dinonaktifkan di Superadmin (`status = inactive`) atau dilepas dari p
 akan hilang dari konfigurasi bertanda tangan. Setelah SIMAD melakukan sinkronisasi,
 halaman/API diblokir dan menu sidebar disembunyikan. Paket **Internal** juga mengikuti
 centang fitur paket, tidak otomatis menerima semua fitur aktif, sehingga bisa dikurangi.
+
+Halaman admin yang sedang login menarik konfigurasi baru secara otomatis paling sering
+sekali per `SIMAD_FEATURE_CONFIG_REFRESH_MINUTES` (default 5 menit). Jadi perubahan paket
+tetap berlaku tanpa cron. Isi `0` hanya bila ingin memaksa tarik konfigurasi di setiap
+request (tidak disarankan). Cron tetap berguna untuk instalasi yang jarang dibuka.
 
 ## Manifest katalog Superadmin
 

@@ -4494,6 +4494,19 @@ if (function_exists('simad_features_boot')) {
         }
     }
 }
+// Pull the signed package config on normal admin page loads (throttled).
+// This keeps menu/URL entitlements in sync after Superadmin package edits
+// even when scripts/sync_features.php is not scheduled on the host.
+if (function_exists('simad_feature_maybe_refresh_config')) {
+    $refreshPdo = $GLOBALS['pdo'] ?? ($pdo ?? null);
+    if ($refreshPdo instanceof PDO) {
+        try {
+            simad_feature_maybe_refresh_config($refreshPdo);
+        } catch (Throwable $e) {
+            error_log('Feature config refresh failed: ' . $e->getMessage());
+        }
+    }
+}
 if (function_exists('simad_feature_guard_web_request')) {
     simad_feature_guard_web_request();
 }
