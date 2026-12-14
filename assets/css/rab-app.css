@@ -17,7 +17,7 @@
 
 /* Theme variants */
 .rab-hero-card.theme-madrasah {
-    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 55%, #0284c7 100%);
+    background: var(--simad-hero-gradient);
 }
 .rab-hero-card.theme-ekstra {
     background: linear-gradient(135deg, #0f172a 0%, #065f46 55%, #059669 100%);
@@ -238,7 +238,7 @@
     font-size: 13px;
 }
 
-.rab-stat-ico.tone-blue { background: #eff6ff; color: #2563eb; }
+.rab-stat-ico.tone-blue { background: var(--simad-primary-tint); color: var(--simad-primary); }
 .rab-stat-ico.tone-green { background: #ecfdf5; color: #059669; }
 .rab-stat-ico.tone-red { background: #fef2f2; color: #dc2626; }
 .rab-stat-ico.tone-dark { background: #f1f5f9; color: #334155; }
@@ -257,7 +257,7 @@
     text-overflow: ellipsis;
 }
 
-.rab-stat-val.c-blue { color: #2563eb; }
+.rab-stat-val.c-blue { color: var(--simad-primary); }
 .rab-stat-val.c-green { color: #059669; }
 .rab-stat-val.c-red { color: #dc2626; }
 .rab-stat-val.c-dark { color: #1e293b; }
@@ -299,9 +299,9 @@
 }
 
 .rab-chip-btn.chip-primary {
-    background: #2563eb;
+    background: var(--simad-primary);
     color: #ffffff;
-    box-shadow: 0 4px 10px rgba(37, 99, 235, .25);
+    box-shadow: 0 4px 10px rgba(var(--simad-primary-rgb), .25);
 }
 .rab-chip-btn.chip-primary:hover {
     background: #1d4ed8;
@@ -370,7 +370,7 @@
 }
 
 .rab-card-title i {
-    color: #2563eb;
+    color: var(--simad-primary);
 }
 
 .rab-card-actions {
@@ -431,8 +431,8 @@
 
 .rab-card .dataTables_filter input[type="search"]:focus {
     background-color: #ffffff !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, .15) !important;
+    border-color: var(--simad-primary) !important;
+    box-shadow: 0 0 0 3px rgba(var(--simad-primary-rgb), .15) !important;
 }
 
 /* Eliminate bottom line and empty space below table */
@@ -473,7 +473,7 @@
 }
 
 .rab-card table tr.rab-group-row.rab-group-level-0 td {
-    background: #eff6ff !important;
+    background: var(--simad-primary-tint) !important;
 }
 
 .rab-card table tr.rab-group-row.rab-group-level-1 td {
@@ -690,12 +690,12 @@
         max-width: 100% !important;
         box-sizing: border-box !important;
         background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%) !important;
-        border: 1px solid #bfdbfe !important;
-        border-left: 4.5px solid #2563eb !important;
+        border: 1px solid var(--simad-primary-border) !important;
+        border-left: 4.5px solid var(--simad-primary) !important;
         border-radius: 12px !important;
         padding: 10px 14px !important;
         margin: 18px 0 10px 0 !important;
-        box-shadow: 0 2px 8px rgba(37, 99, 235, .08) !important;
+        box-shadow: 0 2px 8px rgba(var(--simad-primary-rgb), .08) !important;
     }
 
     table.rab-table-responsive tbody tr.rab-group-row.rab-group-level-1 {

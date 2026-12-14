@@ -7,6 +7,7 @@ if (!isset($_SESSION)) {
 // Include functions and database connection
 require_once '../config/database.php';
 require_once '../config/functions.php';
+require_once __DIR__ . '/theme.php';
 
 // Get school profile
 $school_profile = getSchoolProfile($pdo);
@@ -47,6 +48,7 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
 <html lang="en">
 <head>
     <script>document.documentElement.className += ' js';</script>
+    <?php simad_theme_render_init(); ?>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no" name="viewport">
     <title><?php echo isset($page_title) ? $page_title : 'Dashboard'; ?> | Sistem Informasi Madrasah</title>
@@ -614,7 +616,7 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
         }
         .main-navbar .dropdown-menu .dropdown-item.text-primary,
         .main-navbar .dropdown-menu .dropdown-item.text-primary i {
-            color: #6777ef !important;
+            color: var(--simad-primary) !important;
         }
         .main-navbar .dropdown-menu .dropdown-item.text-danger,
         .main-navbar .dropdown-menu .dropdown-item.text-danger i {
@@ -698,7 +700,7 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
             font-weight: 600 !important;
         }
         .section .section-header .section-header-breadcrumb .breadcrumb-item.active {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
         }
         .section .section-header .section-header-back .btn {
             background: rgba(255, 255, 255, 0.6) !important;
@@ -707,7 +709,7 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
             border: 1px solid rgba(255, 255, 255, 0.75) !important;
         }
         .section .section-header .section-header-back .btn:hover {
-            background: #2563eb !important;
+            background: var(--simad-primary) !important;
             color: #fff !important;
         }
     </style>
@@ -718,6 +720,12 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
     $_btn_css_v_u = is_readable($_btn_css_path_u) ? (string) filemtime($_btn_css_path_u) : '1';
     ?>
     <link rel="stylesheet" href="../assets/css/buttons-global.css?v=<?php echo htmlspecialchars($_btn_css_v_u, ENT_QUOTES, 'UTF-8'); ?>">
+    <!-- Tema warna: variabel dan komponen pemilih (dimuat paling akhir) -->
+    <?php
+    $_theme_css_path_u = __DIR__ . '/../assets/css/theme.css';
+    $_theme_css_v_u = is_readable($_theme_css_path_u) ? (string) filemtime($_theme_css_path_u) : '1';
+    ?>
+    <link rel="stylesheet" href="../assets/css/theme.css?v=<?php echo htmlspecialchars($_theme_css_v_u, ENT_QUOTES, 'UTF-8'); ?>">
 </head>
 
 <body class="<?php echo in_array(basename($_SERVER['PHP_SELF']), ['dashboard.php', 'simple_dashboard.php']) ? 'mobile-no-app-header' : 'mobile-has-app-header'; ?><?php echo !empty($gaji_module_page) ? ' gaji-app' : ''; ?>">
@@ -820,6 +828,7 @@ $notif_list_h_u = $n_notif_nav_u <= 0 ? 'height:auto;max-height:140px;overflow:h
                         </div>
                     </li>
                     <?php endif; ?>
+                    <?php simad_theme_render_menu(); ?>
                     <li class="dropdown">
                         <?php
                         // Get user data to display personalized avatar

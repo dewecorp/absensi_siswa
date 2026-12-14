@@ -72,7 +72,7 @@
 
 .pembayaran-app .form-control:focus,
 .pembayaran-app .custom-select:focus {
-    border-color: #93c5fd;
+    border-color: var(--simad-primary-border-strong);
     box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
 }
 
@@ -307,7 +307,7 @@
 }
 
 .pembayaran-app .pb-line.is-berjalan {
-    background: #eff6ff;
+    background: var(--simad-primary-tint);
     border-color: #dbeafe;
 }
 

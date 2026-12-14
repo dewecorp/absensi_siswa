@@ -1,0 +1,448 @@
+/*
+ * SIMAD - Pilihan tema warna
+ * Dimuat paling akhir agar variabel tema menimpa warna bawaan.
+ */
+
+:root {
+  --simad-primary: #6777ef;
+  --simad-primary-rgb: 103, 119, 239;
+  --simad-primary-dark: #394eea;
+  --simad-primary-light: #95a0f4;
+  --simad-primary-shadow: #acb5f6;
+  --simad-primary-soft: #f6f7fe;
+  --simad-primary-tint: #e8effe;
+  --simad-primary-tint-text: #93c5fd;
+  --simad-primary-border: #bfdbfe;
+  --simad-primary-border-strong: #93c5fd;
+  --simad-button-gradient-end: #3abaf4;
+  --simad-button-gradient: linear-gradient(135deg, var(--simad-primary) 0%, var(--simad-button-gradient-end) 100%);
+  --simad-button-gradient-hover: linear-gradient(135deg, var(--simad-primary-dark) 0%, var(--simad-button-gradient-end) 100%);
+  --simad-navbar-gradient: none;
+  --simad-primary-gradient: linear-gradient(135deg, var(--simad-primary) 0%, var(--simad-primary-dark) 60%, var(--simad-sidebar-end) 100%);
+  --simad-hero-gradient: linear-gradient(135deg, #0f172a 0%, #1e3a8a 38%, #2563eb 78%, #0284c7 100%);
+  --simad-sidebar-start: #4f63e7;
+  --simad-sidebar-mid: #3d50d6;
+  --simad-sidebar-end: #2e40bf;
+  --simad-sidebar-start-glass: rgba(79, 99, 231, 0.96);
+  --simad-sidebar-end-glass: rgba(61, 80, 214, 0.92);
+  --simad-sidebar-shadow: rgba(46, 64, 191, 0.25);
+}
+
+html[data-simad-theme="hijau"] {
+  --simad-primary: #15803d;
+  --simad-primary-rgb: 21, 128, 61;
+  --simad-primary-dark: #166534;
+  --simad-primary-light: #22c55e;
+  --simad-primary-shadow: #86efac;
+  --simad-primary-soft: #f0fdf4;
+  --simad-primary-tint: #dcfce7;
+  --simad-primary-tint-text: #86efac;
+  --simad-primary-border: #bbf7d0;
+  --simad-primary-border-strong: #86efac;
+  --simad-button-gradient-end: #22c55e;
+  --simad-hero-gradient: linear-gradient(135deg, #052e16 0%, #14532d 38%, #166534 78%, #15803d 100%);
+  --simad-sidebar-start: #15803d;
+  --simad-sidebar-mid: #166534;
+  --simad-sidebar-end: #14532d;
+  --simad-sidebar-start-glass: rgba(21, 128, 61, 0.96);
+  --simad-sidebar-end-glass: rgba(22, 101, 52, 0.92);
+  --simad-sidebar-shadow: rgba(20, 83, 45, 0.25);
+}
+
+html[data-simad-theme="tosca"] {
+  --simad-primary: #0f766e;
+  --simad-primary-rgb: 15, 118, 110;
+  --simad-primary-dark: #115e59;
+  --simad-primary-light: #14b8a6;
+  --simad-primary-shadow: #99f6e4;
+  --simad-primary-soft: #f0fdfa;
+  --simad-primary-tint: #ccfbf1;
+  --simad-primary-tint-text: #99f6e4;
+  --simad-primary-border: #99f6e4;
+  --simad-primary-border-strong: #5eead4;
+  --simad-button-gradient-end: #14b8a6;
+  --simad-hero-gradient: linear-gradient(135deg, #042f2e 0%, #115e59 38%, #0f766e 78%, #0d9488 100%);
+  --simad-sidebar-start: #0f766e;
+  --simad-sidebar-mid: #115e59;
+  --simad-sidebar-end: #134e4a;
+  --simad-sidebar-start-glass: rgba(15, 118, 110, 0.96);
+  --simad-sidebar-end-glass: rgba(17, 94, 89, 0.92);
+  --simad-sidebar-shadow: rgba(19, 78, 74, 0.25);
+}
+
+html[data-simad-theme="ungu"] {
+  --simad-primary: #7c3aed;
+  --simad-primary-rgb: 124, 58, 237;
+  --simad-primary-dark: #6d28d9;
+  --simad-primary-light: #a78bfa;
+  --simad-primary-shadow: #ddd6fe;
+  --simad-primary-soft: #f5f3ff;
+  --simad-primary-tint: #ede9fe;
+  --simad-primary-tint-text: #ddd6fe;
+  --simad-primary-border: #ddd6fe;
+  --simad-primary-border-strong: #c4b5fd;
+  --simad-button-gradient-end: #a78bfa;
+  --simad-hero-gradient: linear-gradient(135deg, #2e1065 0%, #4c1d95 38%, #6d28d9 78%, #7c3aed 100%);
+  --simad-sidebar-start: #7c3aed;
+  --simad-sidebar-mid: #6d28d9;
+  --simad-sidebar-end: #5b21b6;
+  --simad-sidebar-start-glass: rgba(124, 58, 237, 0.96);
+  --simad-sidebar-end-glass: rgba(109, 40, 217, 0.92);
+  --simad-sidebar-shadow: rgba(91, 33, 182, 0.25);
+}
+
+html[data-simad-theme="oranye"] {
+  --simad-primary: #c2410c;
+  --simad-primary-rgb: 194, 65, 12;
+  --simad-primary-dark: #9a3412;
+  --simad-primary-light: #fb923c;
+  --simad-primary-shadow: #fdba74;
+  --simad-primary-soft: #fff7ed;
+  --simad-primary-tint: #ffedd5;
+  --simad-primary-tint-text: #fed7aa;
+  --simad-primary-border: #fed7aa;
+  --simad-primary-border-strong: #fdba74;
+  --simad-button-gradient-end: #fb923c;
+  --simad-hero-gradient: linear-gradient(135deg, #431407 0%, #7c2d12 38%, #9a3412 78%, #c2410c 100%);
+  --simad-sidebar-start: #c2410c;
+  --simad-sidebar-mid: #9a3412;
+  --simad-sidebar-end: #7c2d12;
+  --simad-sidebar-start-glass: rgba(194, 65, 12, 0.96);
+  --simad-sidebar-end-glass: rgba(154, 52, 18, 0.92);
+  --simad-sidebar-shadow: rgba(124, 45, 18, 0.25);
+}
+
+html[data-simad-theme="merah"] {
+  --simad-primary: #be123c;
+  --simad-primary-rgb: 190, 18, 60;
+  --simad-primary-dark: #9f1239;
+  --simad-primary-light: #fb7185;
+  --simad-primary-shadow: #fecdd3;
+  --simad-primary-soft: #fff1f2;
+  --simad-primary-tint: #ffe4e6;
+  --simad-primary-tint-text: #fecdd3;
+  --simad-primary-border: #fecdd3;
+  --simad-primary-border-strong: #fda4af;
+  --simad-button-gradient-end: #fb7185;
+  --simad-hero-gradient: linear-gradient(135deg, #4c0519 0%, #881337 38%, #9f1239 78%, #be123c 100%);
+  --simad-sidebar-start: #be123c;
+  --simad-sidebar-mid: #9f1239;
+  --simad-sidebar-end: #881337;
+  --simad-sidebar-start-glass: rgba(190, 18, 60, 0.96);
+  --simad-sidebar-end-glass: rgba(159, 18, 57, 0.92);
+  --simad-sidebar-shadow: rgba(136, 19, 55, 0.25);
+}
+
+/* -------------------------------------------------
+ * Tema gradasi: warna dominan tetap solid agar teks
+ * aman, sedangkan navbar/sidebar/tombol memakai gradien.
+ * ------------------------------------------------- */
+html[data-simad-theme="samudra"] {
+  --simad-primary: #0369a1;
+  --simad-primary-rgb: 3, 105, 161;
+  --simad-primary-dark: #075985;
+  --simad-primary-light: #38bdf8;
+  --simad-primary-shadow: #7dd3fc;
+  --simad-primary-soft: #f0f9ff;
+  --simad-primary-tint: #e0f2fe;
+  --simad-primary-tint-text: #7dd3fc;
+  --simad-primary-border: #bae6fd;
+  --simad-primary-border-strong: #7dd3fc;
+  --simad-button-gradient-end: #4338ca;
+  --simad-button-gradient: linear-gradient(135deg, #0369a1 0%, #2563eb 55%, #4338ca 100%);
+  --simad-button-gradient-hover: linear-gradient(135deg, #0369a1 0%, #1d4ed8 55%, #3730a3 100%);
+  --simad-navbar-gradient: linear-gradient(135deg, #0369a1 0%, #1d4ed8 60%, #4338ca 100%);
+  --simad-hero-gradient: linear-gradient(135deg, #082f49 0%, #075985 38%, #0369a1 78%, #1d4ed8 100%);
+  --simad-sidebar-start: #0369a1;
+  --simad-sidebar-mid: #1d4ed8;
+  --simad-sidebar-end: #3730a3;
+  --simad-sidebar-start-glass: rgba(3, 105, 161, 0.96);
+  --simad-sidebar-end-glass: rgba(29, 78, 216, 0.92);
+  --simad-sidebar-shadow: rgba(55, 48, 163, 0.25);
+}
+
+html[data-simad-theme="senja"] {
+  --simad-primary: #9f1239;
+  --simad-primary-rgb: 159, 18, 57;
+  --simad-primary-dark: #881337;
+  --simad-primary-light: #fb7185;
+  --simad-primary-shadow: #fecdd3;
+  --simad-primary-soft: #fff1f2;
+  --simad-primary-tint: #ffe4e6;
+  --simad-primary-tint-text: #fecdd3;
+  --simad-primary-border: #fecdd3;
+  --simad-primary-border-strong: #fda4af;
+  --simad-button-gradient-end: #7c3aed;
+  --simad-button-gradient: linear-gradient(135deg, #e11d48 0%, #be185d 55%, #7c3aed 100%);
+  --simad-button-gradient-hover: linear-gradient(135deg, #be123c 0%, #9f1239 55%, #6d28d9 100%);
+  --simad-navbar-gradient: linear-gradient(135deg, #9f1239 0%, #be185d 55%, #7c3aed 100%);
+  --simad-hero-gradient: linear-gradient(135deg, #4c0519 0%, #9f1239 38%, #be185d 78%, #7c3aed 100%);
+  --simad-sidebar-start: #9f1239;
+  --simad-sidebar-mid: #be185d;
+  --simad-sidebar-end: #7c3aed;
+  --simad-sidebar-start-glass: rgba(159, 18, 57, 0.96);
+  --simad-sidebar-end-glass: rgba(190, 24, 93, 0.92);
+  --simad-sidebar-shadow: rgba(124, 58, 237, 0.25);
+}
+
+html[data-simad-theme="aurora"] {
+  --simad-primary: #047857;
+  --simad-primary-rgb: 4, 120, 87;
+  --simad-primary-dark: #065f46;
+  --simad-primary-light: #34d399;
+  --simad-primary-shadow: #6ee7b7;
+  --simad-primary-soft: #ecfdf5;
+  --simad-primary-tint: #d1fae5;
+  --simad-primary-tint-text: #6ee7b7;
+  --simad-primary-border: #a7f3d0;
+  --simad-primary-border-strong: #6ee7b7;
+  --simad-button-gradient-end: #1d4ed8;
+  --simad-button-gradient: linear-gradient(135deg, #047857 0%, #0f766e 55%, #1d4ed8 100%);
+  --simad-button-gradient-hover: linear-gradient(135deg, #065f46 0%, #115e59 55%, #1e40af 100%);
+  --simad-navbar-gradient: linear-gradient(135deg, #047857 0%, #0f766e 55%, #1d4ed8 100%);
+  --simad-hero-gradient: linear-gradient(135deg, #022c22 0%, #065f46 38%, #0d9488 78%, #1d4ed8 100%);
+  --simad-sidebar-start: #047857;
+  --simad-sidebar-mid: #0f766e;
+  --simad-sidebar-end: #1d4ed8;
+  --simad-sidebar-start-glass: rgba(4, 120, 87, 0.96);
+  --simad-sidebar-end-glass: rgba(15, 118, 110, 0.92);
+  --simad-sidebar-shadow: rgba(29, 78, 216, 0.25);
+}
+
+/* Navbar dan header mobile memakai gradien saat tema gradasi aktif. */
+html[data-simad-theme="samudra"] .navbar-bg,
+html[data-simad-theme="senja"] .navbar-bg,
+html[data-simad-theme="aurora"] .navbar-bg,
+html[data-simad-theme="samudra"] .mobile-app-header,
+html[data-simad-theme="senja"] .mobile-app-header,
+html[data-simad-theme="aurora"] .mobile-app-header {
+  background-image: var(--simad-navbar-gradient) !important;
+}
+
+/* Sidebar memakai variabel tema. */
+.main-sidebar {
+  background: linear-gradient(165deg, var(--simad-sidebar-start) 0%, var(--simad-sidebar-mid) 45%, var(--simad-sidebar-end) 100%) !important;
+  box-shadow: 4px 0 24px var(--simad-sidebar-shadow), inset -1px 0 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+body.sidebar-mini .main-sidebar:after {
+  background: linear-gradient(165deg, var(--simad-sidebar-start) 0%, var(--simad-sidebar-mid) 45%, var(--simad-sidebar-end) 100%) !important;
+  box-shadow: 4px 0 24px var(--simad-sidebar-shadow) !important;
+}
+
+.main-sidebar .sidebar-brand,
+.main-sidebar .sidebar-brand-sm {
+  background: linear-gradient(180deg, var(--simad-sidebar-start-glass) 0%, var(--simad-sidebar-end-glass) 100%) !important;
+}
+
+.main-sidebar .sidebar-menu > li.nav-item.dropdown.active > a {
+  color: #ffffff !important;
+}
+
+/* Aksen utama di elemen yang masih memakai warna langsung. */
+html[data-simad-theme] .bottom-nav-row a.nav-link.bottom-nav-active,
+html[data-simad-theme] .bottom-nav-row a.nav-link.bottom-nav-active i,
+html[data-simad-theme] .bottom-nav-row a.nav-link.bottom-nav-active .bottom-nav-label {
+  color: var(--simad-primary) !important;
+}
+
+html[data-simad-theme] .section .section-header .section-header-breadcrumb .breadcrumb-item.active {
+  color: var(--simad-primary) !important;
+}
+
+html[data-simad-theme] .main-navbar .dropdown-menu .dropdown-item.text-primary,
+html[data-simad-theme] .main-navbar .dropdown-menu .dropdown-item.text-primary i {
+  color: var(--simad-primary) !important;
+}
+
+/* -------------------------------------------------
+ * Pemilih tema (desktop)
+ * ------------------------------------------------- */
+.simad-theme-toggle {
+  position: relative;
+}
+
+.simad-theme-menu {
+  width: 286px;
+  padding: 14px;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+/* Aturan .navbar .dropdown-menu di global_dropdown.css memakai padding 0
+   dan overflow hidden; di sini dikembalikan agar isi pemilih tidak mepet. */
+.navbar .simad-theme-menu.dropdown-menu {
+  padding: 14px !important;
+  margin-top: 8px !important;
+  overflow: visible !important;
+  border: 1px solid #e8edf5 !important;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06) !important;
+}
+
+.simad-theme-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #eef2f7;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.simad-theme-menu-head span {
+  color: #94a3b8;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
+}
+
+.simad-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.simad-theme-subhead {
+  margin: 12px 0 8px;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.simad-theme-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 4px 9px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.simad-theme-choice:hover,
+.simad-theme-choice:focus-visible {
+  border-color: #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  outline: none;
+}
+
+.simad-theme-choice.is-active {
+  border-color: var(--simad-primary);
+  background: var(--simad-primary-soft);
+  color: var(--simad-primary);
+  box-shadow: 0 0 0 2px rgba(var(--simad-primary-rgb), 0.14);
+}
+
+.simad-theme-swatch {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--simad-swatch, var(--simad-primary));
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12);
+}
+
+.simad-theme-check {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 10px;
+  text-shadow: 0 1px 2px rgba(15, 23, 42, 0.35);
+  visibility: hidden;
+}
+
+.simad-theme-choice.is-active .simad-theme-check {
+  visibility: visible;
+}
+
+.simad-theme-reset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 9px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.simad-theme-reset:hover,
+.simad-theme-reset:focus-visible {
+  border-color: var(--simad-primary);
+  background: var(--simad-primary-soft);
+  color: var(--simad-primary);
+  outline: none;
+}
+
+/* -------------------------------------------------
+ * Pemilih tema (modal mobile)
+ * ------------------------------------------------- */
+.simad-theme-mobile {
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid #e2e8f0;
+  background: linear-gradient(180deg, var(--simad-primary-soft) 0%, #ffffff 100%);
+}
+
+.simad-theme-mobile-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 10px;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.simad-theme-mobile-head i {
+  color: var(--simad-primary);
+}
+
+.simad-theme-mobile .simad-theme-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.simad-theme-mobile .simad-theme-choice {
+  padding: 7px 3px 6px;
+  background: #ffffff;
+}
+
+.simad-theme-mobile .simad-theme-reset {
+  margin-top: 8px;
+  background: #ffffff;
+}
+
+@media (max-width: 575.98px) {
+  .simad-theme-menu {
+    width: min(286px, calc(100vw - 24px));
+  }
+}

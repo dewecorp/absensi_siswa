@@ -76,7 +76,7 @@
 
 .gaji-app .form-control:focus,
 .gaji-app .custom-select:focus {
-    border-color: #93c5fd;
+    border-color: var(--simad-primary-border-strong);
     box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
 }
 
@@ -371,12 +371,12 @@ body.modal-open .modal .modal-footer {
 /* Hero Salary Card (E-Wallet Card Style) */
 .gaji-hero-card {
     position: relative;
-    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 38%, #2563eb 78%, #0284c7 100%);
+    background: var(--simad-hero-gradient);
     border-radius: 22px;
     padding: 26px 28px;
     color: #ffffff;
     overflow: hidden;
-    box-shadow: 0 16px 36px -10px rgba(37, 99, 235, .45), 0 4px 16px rgba(15, 23, 42, .12);
+    box-shadow: 0 16px 36px -10px rgba(var(--simad-primary-rgb), .45), 0 4px 16px rgba(15, 23, 42, .12);
     margin-bottom: 24px;
     border: 1px solid rgba(255, 255, 255, 0.12);
 }
@@ -605,8 +605,8 @@ body.modal-open .modal .modal-footer {
 }
 
 .gaji-stat-ico.tone-blue {
-    background: #eff6ff;
-    color: #2563eb;
+    background: var(--simad-primary-tint);
+    color: var(--simad-primary);
 }
 
 .gaji-stat-ico.tone-green {
@@ -675,7 +675,7 @@ body.modal-open .modal .modal-footer {
 }
 
 .gaji-breakdown-title i {
-    color: #2563eb;
+    color: var(--simad-primary);
     font-size: 1.15rem;
 }
 

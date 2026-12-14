@@ -1,16 +1,16 @@
 /* ============================================================
    SIMAD Mobile App - full-app look (mobile only, <=991.98px)
    Desktop (>=992px) TIDAK tersentuh.
-   Header tetap BIRU template (#6777ef/#2f6ef0), bukan hijau.
+   Header mengikuti warna tema (var(--simad-primary)), bukan hijau.
    Stat 2x2 pastel, Menu Cepat 4 ikon,
    list-card Akademik/Supervisi/Laporan,
    grid Lainnya 3 kolom, bottom-nav 5 tab.
    ============================================================ */
 @media (max-width: 991.98px) {
   :root {
-    --mapp-green: #2f6ef0;
-    --mapp-green-dark: #2449b8;
-    --mapp-green-light: #e8effe;
+    --mapp-green: var(--simad-primary);
+    --mapp-green-dark: var(--simad-primary-dark);
+    --mapp-green-light: var(--simad-primary-tint);
     --mapp-bg: #f4f6f5;
     --mapp-card-radius: 18px;
     --mapp-shadow: 0 6px 18px rgba(47, 110, 240, .10);
@@ -41,7 +41,7 @@
   /* ---------- Navbar mobile terpusat: SIMAD + sekolah + bel + avatar ---------- */
   .mapp-navbar {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    background: linear-gradient(135deg, #6777ef 0%, #3abaf4 100%);
+    background: var(--simad-button-gradient);
     color: #fff; border-radius: 0 0 24px 24px;
     padding: 14px 16px 18px; margin: 0 -20px 14px;
     box-shadow: 0 8px 20px rgba(47, 110, 240, .28);
@@ -59,7 +59,7 @@
   /* ---------- Box sambutan baru: salam | nama | jabatan, rata kiri + siluet biru ---------- */
   .mapp-greetbox {
     position: relative; overflow: hidden; text-align: left;
-    background: linear-gradient(135deg, #6777ef 0%, #3abaf4 100%);
+    background: var(--simad-button-gradient);
     color: #fff; border: none;
     border-radius: 18px; box-shadow: 0 8px 20px rgba(47, 110, 240, .28);
     padding: 16px 132px 16px 16px; margin-bottom: 14px;
@@ -85,7 +85,7 @@
   /* ---------- Top bar BIRU template (Beranda) ---------- */
   .mapp-topbar {
     display: flex; align-items: center; justify-content: space-between;
-    background: linear-gradient(135deg, #6777ef 0%, #3abaf4 100%);
+    background: var(--simad-button-gradient);
     color: #fff; border-radius: 0 0 24px 24px;
     padding: 14px 16px 20px; margin: 0 -20px 14px;
     box-shadow: 0 8px 20px rgba(47, 110, 240, .28);
@@ -148,7 +148,7 @@
   .mapp-greet::after {
     content: '\f6ad'; font-family: 'Font Awesome 5 Free'; font-weight: 900;
     position: absolute; right: 6px; bottom: -18px; font-size: 110px;
-    color: #2f6ef0; opacity: .06; pointer-events: none;
+    color: var(--simad-primary); opacity: .06; pointer-events: none;
   }
   .mapp-greet-title { font-size: 13px; color: #64748b; margin-bottom: 2px; }
   .mapp-greet-name { font-size: 15px; font-weight: 800; color: #0f172a; line-height: 1.35; }
@@ -318,7 +318,7 @@
     width: 100% !important;
     margin: 0 !important;
     z-index: 1030 !important;
-    background: linear-gradient(135deg, #2f6ef0 0%, #5a8ff7 100%) !important;
+    background: linear-gradient(135deg, var(--simad-primary) 0%, var(--simad-primary-light) 100%) !important;
     border-radius: 0 0 22px 22px !important;
     padding: 14px 16px 18px !important;
     box-shadow: 0 8px 20px rgba(47, 110, 240, .28) !important;
@@ -329,7 +329,7 @@
   /* Navbar per-dashboard tetap BIRU template, bentuk full-bleed */
   .main-content > .d-md-none.shadow-sm[style*="6777ef"],
   .main-content > .d-md-none.shadow-sm[style*="2f6ef0"] {
-    background: linear-gradient(135deg, #6777ef 0%, #3abaf4 100%) !important;
+    background: var(--simad-button-gradient) !important;
     border-radius: 0 0 24px 24px !important;
     margin: -16px -20px 14px !important;
     padding: 16px 16px 22px !important;
@@ -353,7 +353,7 @@
   }
   .main-content .row.d-lg-none > .col-12.mb-3 > .card[style*="6777ef"] .wb-chip,
   .main-content .row.d-lg-none > .col-12.mb-3 > .card[style*="2f6ef0"] .wb-chip {
-    background: #e8effe !important; color: #2f6ef0 !important;
+    background: var(--simad-primary-tint) !important; color: var(--simad-primary) !important;
     border: 1px solid #cfddfb !important; text-shadow: none !important; font-weight: 700 !important;
   }
   /* Profile-box guru/wali/siswa (card biru besar) -> putih juga agar konsisten */
@@ -537,7 +537,7 @@
     flex: 0 0 auto; width: 42px; height: 42px; border-radius: 13px;
     display: inline-flex !important; align-items: center; justify-content: center;
     font-size: 17px !important; margin: 0 !important;
-    background: #e8effe !important; color: #2f6ef0 !important;
+    background: var(--simad-primary-tint) !important; color: var(--simad-primary) !important;
   }
   body.mobile-no-app-header .mapp-link-card .btn-block::after { display: none; }
   body.mobile-no-app-header .mapp-link-card .btn-block:active { transform: scale(.97); }
@@ -825,7 +825,7 @@
    ============================================================ */
 .mapp-day-banner {
   display: flex; align-items: center; gap: 10px;
-  background: linear-gradient(135deg, #6777ef 0%, #3abaf4 100%);
+  background: var(--simad-button-gradient);
   color: #fff; border-radius: 16px; padding: 9px 12px; margin-bottom: 10px;
   box-shadow: 0 6px 16px rgba(47, 110, 240, .22);
 }
@@ -852,7 +852,7 @@
 .mapp-agenda-list { display: flex; flex-direction: column; gap: 8px; }
 .mapp-agenda-item {
   display: flex; gap: 10px; align-items: stretch;
-  background: #fff; border: 1.5px solid #e6ebf5; border-left: 5px solid #6777ef;
+  background: #fff; border: 1.5px solid #e6ebf5; border-left: 5px solid var(--simad-primary);
   border-radius: 12px; padding: 8px 10px;
   transition: transform .15s ease, box-shadow .15s ease;
 }
@@ -861,7 +861,7 @@
   flex: 0 0 52px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: #eef2ff; border-radius: 9px; padding: 4px 4px; line-height: 1.1;
 }
-.mapp-agenda-clock .jam { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: #6777ef; letter-spacing: .4px; }
+.mapp-agenda-clock .jam { font-size: 9.5px; font-weight: 700; text-transform: uppercase; color: var(--simad-primary); letter-spacing: .4px; }
 .mapp-agenda-clock .val { font-size: 15px; font-weight: 800; color: #3f4aa8; margin-top: 1px; }
 .mapp-agenda-body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
 .mapp-agenda-mapel { font-size: 14px; font-weight: 800; color: #1e293b; line-height: 1.25; }
@@ -871,12 +871,12 @@
   font-size: 10.5px; font-weight: 700; color: #475569;
   background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 20px; padding: 2px 9px;
 }
-.mapp-chip i { color: #6777ef; font-size: 10px; }
+.mapp-chip i { color: var(--simad-primary); font-size: 10px; }
 
 .mapp-empty-state { text-align: center; padding: 18px 14px; }
 .mapp-empty-state .ico {
   width: 54px; height: 54px; margin: 0 auto 10px; border-radius: 50%;
-  background: #eef2ff; color: #6777ef; display: flex; align-items: center; justify-content: center; font-size: 24px;
+  background: #eef2ff; color: var(--simad-primary); display: flex; align-items: center; justify-content: center; font-size: 24px;
 }
 .mapp-empty-state h6 { font-weight: 800; color: #1e293b; margin-bottom: 4px; }
 .mapp-empty-state p { font-size: 12.5px; color: #64748b; line-height: 1.5; margin: 0 auto; max-width: 360px; }
@@ -918,7 +918,7 @@
   background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px;
   padding: 8px 10px; margin-bottom: 10px; font-size: 11.5px; color: #475569; line-height: 1.45;
 }
-.mapp-att-hint i { color: #6777ef; font-size: 14px; margin-top: 1px; }
+.mapp-att-hint i { color: var(--simad-primary); font-size: 14px; margin-top: 1px; }
 
 .mapp-att-label {
   font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px;

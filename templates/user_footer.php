@@ -107,16 +107,16 @@ if (!isset($school_profile)) {
         .bottom-nav-row a.nav-link:active i { transform: scale(.88); }
         .bottom-nav-row .bottom-nav-label { font-weight: 500; font-size: 11px !important; margin-top: 1px; color: inherit; letter-spacing: -0.1px; }
         .bottom-nav-row a.nav-link.bottom-nav-active {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
             outline: none !important;
             box-shadow: none !important;
         }
         .bottom-nav-row a.nav-link.bottom-nav-active i {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
             transform: scale(1.08);
         }
         .bottom-nav-row a.nav-link.bottom-nav-active .bottom-nav-label {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
             font-weight: 700;
         }
     }
@@ -297,6 +297,7 @@ if (!isset($school_profile)) {
                     </button>
                 </div>
                 <div class="modal-body p-0">
+                    <?php require_once __DIR__ . '/theme.php'; simad_theme_render_mobile(); ?>
                     <div class="mapp-lainnya-grid">
                         <a href="<?php echo htmlspecialchars(app_url($bottom_profile_url), ENT_QUOTES, 'UTF-8'); ?>" class="mapp-lainnya-item">
                             <span class="mapp-lainnya-icon mg-c3"><i class="bi bi-person-fill"></i></span>
@@ -345,6 +346,7 @@ if (!isset($school_profile)) {
     <?php endif; ?>
 
     <!-- Template JS File -->
+    <script src="../assets/js/theme.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/theme.js') ?>"></script>
     <script src="../assets/js/scripts.js?v=<?= (int) @filemtime(__DIR__ . '/../assets/js/scripts.js') ?>"></script>
     <script src="../assets/js/custom.js"></script>
     <script src="../assets/js/global_dropdown.js?v=<?= filemtime(__DIR__ . '/../assets/js/global_dropdown.js') ?>"></script>
@@ -617,8 +619,8 @@ if (!isset($school_profile)) {
         width: calc(100% + 20px);
         height: calc(100% + 20px);
         border-radius: 50%;
-        border: 5px solid rgba(47, 110, 240, .15);
-        border-top-color: #2f6ef0;
+        border: 5px solid rgba(var(--simad-primary-rgb), .15);
+        border-top-color: var(--simad-primary);
         animation: pageRingSpin .8s linear infinite;
     }
     .page-loader-text {

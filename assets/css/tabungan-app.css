@@ -137,7 +137,7 @@
 .tabungan-app .form-control:focus,
 .tabungan-app .custom-select:focus,
 .tabungan-app .form-select:focus {
-    border-color: #93c5fd;
+    border-color: var(--simad-primary-border-strong);
     box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
 }
 
@@ -405,7 +405,7 @@ body.modal-open .modal .modal-footer {
     transition: box-shadow .16s, transform .16s, border-color .16s;
 }
 
-.tb-pick:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(15, 23, 42, .08); border-color: #bfdbfe; }
+.tb-pick:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(15, 23, 42, .08); border-color: var(--simad-primary-border); }
 
 .tb-pick-ava {
     flex: 0 0 auto;
@@ -414,8 +414,8 @@ body.modal-open .modal .modal-footer {
     border-radius: 11px;
     display: grid;
     place-items: center;
-    background: #eff6ff;
-    color: #2563eb;
+    background: var(--simad-primary-tint);
+    color: var(--simad-primary);
     font-weight: 900;
     font-size: .8rem;
 }

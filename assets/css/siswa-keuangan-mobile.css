@@ -29,8 +29,8 @@
 }
 
 .sfin-hero-card.theme-primary {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 60%, #1e40af 100%);
-    box-shadow: 0 8px 24px rgba(37, 99, 235, 0.22);
+    background: var(--simad-primary-gradient);
+    box-shadow: 0 8px 24px rgba(var(--simad-primary-rgb), 0.22);
 }
 
 .sfin-hero-card.theme-amber {
@@ -466,7 +466,7 @@
 .sfin-exam-total {
     font-size: 14px;
     font-weight: 800;
-    color: #2563eb;
+    color: var(--simad-primary);
     text-align: right;
     white-space: nowrap;
 }

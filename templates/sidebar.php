@@ -2235,12 +2235,12 @@ if (!function_exists('get_bottom_nav_quick_links')) {
 
 <div class="main-sidebar">
     <style>
-        /* ── Glass Sidebar (Konsisten dengan Biru Header #6777ef) ─── */
+        /* ── Glass Sidebar (Konsisten dengan Tema Header) ─── */
 
         /* Brand / logo area */
         .main-sidebar .sidebar-brand,
         .main-sidebar .sidebar-brand-sm {
-            background: linear-gradient(180deg, rgba(79, 99, 231, 0.96) 0%, rgba(61, 80, 214, 0.92) 100%) !important;
+            background: linear-gradient(180deg, var(--simad-sidebar-start-glass) 0%, var(--simad-sidebar-end-glass) 100%) !important;
             backdrop-filter: blur(12px) !important;
             -webkit-backdrop-filter: blur(12px) !important;
             border-bottom: 1px solid rgba(255,255,255,0.14) !important;
@@ -2312,7 +2312,7 @@ if (!function_exists('get_bottom_nav_quick_links')) {
         /* Active single item — white glass pill */
         .main-sidebar .sidebar-menu li.active > a,
         .main-sidebar .sidebar-menu > li.active:not(.dropdown) > a {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
             font-weight: 700 !important;
             background: rgba(255, 255, 255, 0.95) !important;
             backdrop-filter: blur(14px) !important;
@@ -2323,7 +2323,7 @@ if (!function_exists('get_bottom_nav_quick_links')) {
         }
         .main-sidebar .sidebar-menu li.active > a i,
         .main-sidebar .sidebar-menu > li.active:not(.dropdown) > a i {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
         }
 
         /* Active dropdown parent */
@@ -2377,7 +2377,7 @@ if (!function_exists('get_bottom_nav_quick_links')) {
         /* Submenu active */
         .main-sidebar .sidebar-menu ul.dropdown-menu li a.active,
         .main-sidebar .sidebar-menu ul.dropdown-menu li.active > a {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
             font-weight: 700 !important;
             background: rgba(255, 255, 255, 0.92) !important;
             backdrop-filter: blur(10px) !important;
@@ -2398,8 +2398,8 @@ if (!function_exists('get_bottom_nav_quick_links')) {
             width: 6px !important;
             height: 6px !important;
             border-radius: 50% !important;
-            background: #2563eb !important;
-            box-shadow: 0 0 6px rgba(37, 99, 235, 0.8) !important;
+            background: var(--simad-primary) !important;
+            box-shadow: 0 0 6px rgba(var(--simad-primary-rgb), 0.8) !important;
         }
 
         /* Badge */

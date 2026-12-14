@@ -7,6 +7,7 @@ if (!isset($_SESSION)) {
 // Include functions and database connection
 require_once '../config/database.php';
 require_once '../config/functions.php';
+require_once __DIR__ . '/theme.php';
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id']) && !isset($_SESSION['username'])) {
@@ -220,6 +221,7 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
 <html lang="en">
 <head>
     <script>document.documentElement.className += ' js';</script>
+    <?php simad_theme_render_init(); ?>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no" name="viewport">
     <title><?php echo $page_title; ?> | Sistem Informasi Madrasah</title>
@@ -517,7 +519,7 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
         }
         .main-navbar .dropdown-menu .dropdown-item.text-primary,
         .main-navbar .dropdown-menu .dropdown-item.text-primary i {
-            color: #6777ef !important;
+            color: var(--simad-primary) !important;
         }
         .main-navbar .dropdown-menu .dropdown-item.text-danger,
         .main-navbar .dropdown-menu .dropdown-item.text-danger i {
@@ -601,7 +603,7 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
             font-weight: 600 !important;
         }
         .section .section-header .section-header-breadcrumb .breadcrumb-item.active {
-            color: #2563eb !important;
+            color: var(--simad-primary) !important;
         }
         .section .section-header .section-header-back .btn {
             background: rgba(255, 255, 255, 0.6) !important;
@@ -610,7 +612,7 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
             border: 1px solid rgba(255, 255, 255, 0.75) !important;
         }
         .section .section-header .section-header-back .btn:hover {
-            background: #2563eb !important;
+            background: var(--simad-primary) !important;
             color: #fff !important;
         }
 
@@ -986,8 +988,8 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
         }
         .pembayaran-app .dataTables_wrapper .dataTables_paginate .paginate_button.current,
         .pembayaran-app .dataTables_wrapper .dataTables_paginate .paginate_button.current:hover {
-            border-color: #6777ef;
-            background: #6777ef !important;
+            border-color: var(--simad-primary);
+            background: var(--simad-primary) !important;
             color: #fff !important;
         }
         .pembayaran-app .dataTables_wrapper .dataTables_paginate .paginate_button.disabled,
@@ -1030,6 +1032,12 @@ if (getUserLevel() === 'siswa' && isset($_SESSION['user_id'])) {
     $_btn_css_v = is_readable($_btn_css_path) ? (string) filemtime($_btn_css_path) : '1';
     ?>
     <link rel="stylesheet" href="../assets/css/buttons-global.css?v=<?php echo htmlspecialchars($_btn_css_v, ENT_QUOTES, 'UTF-8'); ?>">
+    <!-- Tema warna: variabel dan komponen pemilih (dimuat paling akhir) -->
+    <?php
+    $_theme_css_path = __DIR__ . '/../assets/css/theme.css';
+    $_theme_css_v = is_readable($_theme_css_path) ? (string) filemtime($_theme_css_path) : '1';
+    ?>
+    <link rel="stylesheet" href="../assets/css/theme.css?v=<?php echo htmlspecialchars($_theme_css_v, ENT_QUOTES, 'UTF-8'); ?>">
     <style>
         /* Banner masa uji: sejajar konten, di bawah navbar, tidak menutupi sidebar. */
         .simad-license-banner {
@@ -1310,6 +1318,8 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                     </li>
                     <?php endif; ?>
 
+                    <?php simad_theme_render_menu(); ?>
+
                     <li class="dropdown d-none d-lg-block">
                         <?php
                         // Get user data to display personalized avatar
@@ -1446,7 +1456,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                             text: nextEnabled ? 'Aktifkan hanya saat maintenance.' : 'Update dari web akan dikunci kembali.',
                             icon: nextEnabled ? 'warning' : 'question',
                             showCancelButton: true,
-                            confirmButtonColor: nextEnabled ? '#f59e0b' : '#6777ef',
+                            confirmButtonColor: nextEnabled ? '#f59e0b' : (getComputedStyle(document.documentElement).getPropertyValue('--simad-primary').trim() || '#6777ef'),
                             cancelButtonColor: '#6c757d',
                             confirmButtonText: nextEnabled ? 'Ya, Aktifkan' : 'Ya, Nonaktifkan',
                             cancelButtonText: 'Batal'
