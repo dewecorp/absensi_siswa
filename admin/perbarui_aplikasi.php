@@ -24,6 +24,75 @@ function isLocalRequest(): bool {
         || str_ends_with($host, '.local');
 }
 
+/**
+ * Ambil commit terbaru dari feed Atom publik. Tidak memakai API/token sehingga
+ * tidak terkena batas kuota GitHub. Versi memakai waktu commit dalam WIB agar
+ * sama dengan versi rilis yang ditarik Superadmin.
+ *
+ * @return array{sha:string,version:string}
+ */
+function latestSourceRelease(): array {
+    $fallback = ['sha' => '', 'version' => ''];
+    if (!function_exists('curl_init') || !function_exists('simplexml_load_string')) {
+        return $fallback;
+    }
+    $ch = curl_init();
+    curl_setopt_array($ch, [
+        CURLOPT_URL => 'https://github.com/dewecorp/absensi_siswa/commits/main.atom',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 10,
+        CURLOPT_USERAGENT => 'SIMAD-Auto-Updater/1.0',
+        CURLOPT_HTTPHEADER => ['Accept: application/atom+xml'],
+        CURLOPT_SSL_VERIFYPEER => true,
+    ]);
+    $body = curl_exec($ch);
+    $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($http !== 200 || !is_string($body) || $body === '') {
+        return $fallback;
+    }
+    $xml = @simplexml_load_string($body);
+    if ($xml === false || !isset($xml->entry[0])) {
+        return $fallback;
+    }
+    $entry = $xml->entry[0];
+    $id = (string) ($entry->id ?? '');
+    if (!preg_match('/[0-9a-f]{40}/i', $id, $match)) {
+        return $fallback;
+    }
+    $updated = trim((string) ($entry->updated ?? ''));
+    if ($updated === '') {
+        return $fallback;
+    }
+    try {
+        $when = (new DateTimeImmutable($updated))->setTimezone(new DateTimeZone('Asia/Jakarta'));
+    } catch (Throwable $e) {
+        return $fallback;
+    }
+    return ['sha' => strtolower($match[0]), 'version' => $when->format('YmdHis')];
+}
+
+function gitHeadVersion(string $root): string {
+    if (!isExecAvailable()) {
+        return '';
+    }
+    $output = [];
+    $return = 1;
+    @exec('git -C ' . escapeshellarg($root) . ' log -1 --format=%ct 2>&1', $output, $return);
+    $timestamp = (int) trim((string) ($output[0] ?? ''));
+    if ($return !== 0 || $timestamp <= 0) {
+        return '';
+    }
+    return (new DateTimeImmutable('@' . $timestamp))->setTimezone(new DateTimeZone('Asia/Jakarta'))->format('YmdHis');
+}
+
+function writeAppVersion(string $root, string $version): void {
+    if (!preg_match('/^\d{14}$/', $version)) {
+        return;
+    }
+    @file_put_contents($root . '/version.txt', $version);
+}
+
 function reportUpdateCompletion(PDO $pdo): void {
     $file = dirname(__DIR__) . '/features/license_actions.php';
     if (!is_file($file)) {
@@ -96,36 +165,16 @@ if ($request_method === 'POST' && $action === 'check_update') {
         exit;
     }
 
-    $local_ver = '';
-    $ver_file = dirname(__DIR__) . '/version.txt';
-    if (is_file($ver_file)) {
-        $local_ver = trim(@file_get_contents($ver_file));
-    }
-
-    $ch = curl_init();
-    curl_setopt_array($ch, [
-        CURLOPT_URL => 'https://api.github.com/repos/dewecorp/absensi_siswa/commits/main',
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 10,
-        CURLOPT_USERAGENT => 'SIMadrasah-Update-Checker/1.0',
-        CURLOPT_HTTPHEADER => ['Accept: application/vnd.github.v3+json'],
-        CURLOPT_SSL_VERIFYPEER => true,
-    ]);
-    $resp = curl_exec($ch);
-    $http = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-
-    if ($http !== 200 || $resp === false) {
+    $latest = latestSourceRelease();
+    if ($latest['sha'] === '') {
         echo json_encode(['success' => true, 'update_available' => false, 'message' => 'Tidak bisa memeriksa pembaruan.']);
         exit;
     }
 
-    $data = json_decode($resp, true);
-    $remote_sha = $data['sha'] ?? '';
-
     echo json_encode([
         'success' => true,
-        'sha' => $remote_sha
+        'sha' => $latest['sha'],
+        'version' => $latest['version'],
     ]);
     exit;
 }
@@ -147,6 +196,7 @@ if ($request_method === 'POST' && $action === 'update_app') {
     header('Content-Type: application/json');
 
     $project_root = dirname(__DIR__);
+    $latest_source = latestSourceRelease();
 
     try {
         // --- METHOD 1: GIT PULL (hanya jika exec aktif dan folder .git tersedia) ---
@@ -177,7 +227,11 @@ if ($request_method === 'POST' && $action === 'update_app') {
                 }
 
                 if ($all_success) {
-                    @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+                    $version = gitHeadVersion($project_root);
+                    if ($version === '') {
+                        $version = $latest_source['version'] !== '' ? $latest_source['version'] : date('YmdHis');
+                    }
+                    writeAppVersion($project_root, $version);
                     reportUpdateCompletion($pdo);
                     appSaveRuntimeSettings(['self_update_enabled' => false]);
                     logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Pembaruan aplikasi berhasil');
@@ -197,10 +251,14 @@ if ($request_method === 'POST' && $action === 'update_app') {
             failUpdateAndLock('Fitur PHP cURL belum aktif di server hosting ini.');
         }
 
-        $zip_urls = [
-            'https://codeload.github.com/dewecorp/absensi_siswa/zip/refs/heads/main',
-            'https://github.com/dewecorp/absensi_siswa/archive/refs/heads/main.zip'
-        ];
+        $zip_urls = [];
+        if ($latest_source['sha'] !== '') {
+            // Patok arsip ke commit yang sama dengan versi dari feed Atom agar
+            // versi.txt dan rilis Superadmin tidak berbeda.
+            $zip_urls[] = 'https://codeload.github.com/dewecorp/absensi_siswa/zip/' . $latest_source['sha'];
+        }
+        $zip_urls[] = 'https://codeload.github.com/dewecorp/absensi_siswa/zip/refs/heads/main';
+        $zip_urls[] = 'https://github.com/dewecorp/absensi_siswa/archive/refs/heads/main.zip';
         $temp_zip = $project_root . '/update_temp.zip';
 
         $zip_content = false;
@@ -326,7 +384,8 @@ if ($request_method === 'POST' && $action === 'update_app') {
             @unlink($temp_zip);
 
             logActivity($pdo, (string)($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', "Update via ZIP diferensial berhasil ($updatedFiles berkas disinkronkan)");
-            @file_put_contents($project_root . '/version.txt', date('YmdHis'));
+            $version = $latest_source['version'] !== '' ? $latest_source['version'] : date('YmdHis');
+            writeAppVersion($project_root, $version);
             reportUpdateCompletion($pdo);
             appSaveRuntimeSettings(['self_update_enabled' => false]);
             echo json_encode([
