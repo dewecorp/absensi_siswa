@@ -235,6 +235,14 @@ body.sidebar-mini .main-sidebar:after {
   background: linear-gradient(180deg, var(--simad-sidebar-start-glass) 0%, var(--simad-sidebar-end-glass) 100%) !important;
 }
 
+/* Halo putih di belakang logo sidebar agar kontras dengan warna tema. */
+.main-sidebar .sidebar-brand > a > img,
+.main-sidebar .sidebar-brand-sm > a > img {
+  filter:
+    drop-shadow(0 0 5px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 0 12px rgba(255, 255, 255, 0.55));
+}
+
 .main-sidebar .sidebar-menu > li.nav-item.dropdown.active > a {
   color: #ffffff !important;
 }
