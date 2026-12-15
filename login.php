@@ -2,6 +2,7 @@
 ob_start();
 require_once 'config/database.php';
 require_once 'config/functions.php';
+require_once __DIR__ . '/templates/theme.php';
 require_once __DIR__ . '/pembayaran/include/activity_bridge.php';
 
 ensureStudentPasswords($pdo);
@@ -213,6 +214,8 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script>document.documentElement.className += ' js';</script>
+    <?php simad_theme_render_init(); ?>
     <meta charset="UTF-8">
     <meta content="width=device-width, initial-scale=1, maximum-scale=1, shrink-to-fit=no" name="viewport">
     <title>Login | Sistem Informasi Madrasah</title>
@@ -759,7 +762,14 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
             }
         }
     </style>
-    
+
+    <!-- Tema warna: variabel, header, tombol, loader, dan pattern login -->
+    <?php
+    $_login_theme_css = __DIR__ . '/assets/css/theme.css';
+    $_login_theme_v = is_readable($_login_theme_css) ? (string) filemtime($_login_theme_css) : '1';
+    ?>
+    <link rel="stylesheet" href="assets/css/theme.css?v=<?php echo htmlspecialchars($_login_theme_v, ENT_QUOTES, 'UTF-8'); ?>">
+
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 </head>
@@ -995,7 +1005,7 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
             html: <?php echo json_encode($login_error_html); ?>,
             icon: 'error',
             confirmButtonText: 'Coba Lagi',
-            confirmButtonColor: '#6777ef',
+            confirmButtonColor: (getComputedStyle(document.documentElement).getPropertyValue('--simad-primary').trim() || '#6777ef'),
             customClass: {
                 popup: 'login-error-popup',
                 title: 'login-error-title',
