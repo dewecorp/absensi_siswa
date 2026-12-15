@@ -66,6 +66,14 @@ if (!function_exists('simad_feature_manifest')) {
                 'module' => 'Pengaturan',
                 'version' => '1.0.0',
             ],
+            'settings.theme' => [
+                'name' => 'Tema Warna Tampilan',
+                'description' => 'Pilihan tema warna solid dan gradasi untuk antarmuka SIMAD.',
+                'category' => 'Teknologi',
+                'group' => 'Teknologi',
+                'module' => 'Pengaturan',
+                'version' => '1.0.0',
+            ],
             'academic.subjects' => [
                 'name' => 'Mata Pelajaran',
                 'description' => 'Master mata pelajaran dan pemetaannya.',

@@ -9,6 +9,10 @@
   var DEFAULT_THEME = 'biru';
   var THEMES = ['biru', 'hijau', 'tosca', 'ungu', 'oranye', 'merah', 'samudra', 'senja', 'aurora'];
 
+  function isEnabled() {
+    return document.documentElement.getAttribute('data-simad-theme-feature') !== 'off';
+  }
+
   function normalize(theme) {
     return THEMES.indexOf(theme) !== -1 ? theme : DEFAULT_THEME;
   }
@@ -34,7 +38,12 @@
   }
 
   function applyTheme(theme, persist) {
-    theme = normalize(theme);
+    if (!isEnabled()) {
+      theme = DEFAULT_THEME;
+      persist = false;
+    } else {
+      theme = normalize(theme);
+    }
     document.documentElement.setAttribute('data-simad-theme', theme);
 
     if (persist) {
@@ -48,6 +57,9 @@
   }
 
   function resetTheme() {
+    if (!isEnabled()) {
+      return applyTheme(DEFAULT_THEME, false);
+    }
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch (e) {}
@@ -63,7 +75,7 @@
   // Capture phase: cegah dropdown Bootstrap menutup sebelum pilihan diterapkan.
   document.addEventListener('click', function (event) {
     var button = event.target.closest ? event.target.closest('[data-simad-theme-choice]') : null;
-    if (!button) return;
+    if (!button || !isEnabled()) return;
 
     event.preventDefault();
     event.stopPropagation();
