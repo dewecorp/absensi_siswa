@@ -316,10 +316,24 @@ if (!function_exists('simad_license_verify_signature')) {
                 // fallback to openssl below
             }
         }
-        if (function_exists('openssl_verify') && strlen($key) > 32) {
-            $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($key), 64, "\n") . "-----END PUBLIC KEY-----\n";
-            $ok = @openssl_verify($payload, $sig, $pem, OPENSSL_ALGO_SHA256);
-            return $ok === 1;
+        if (function_exists('openssl_verify') && function_exists('openssl_pkey_get_public')) {
+            // Ed25519 raw public key (32 bytes) -> SubjectPublicKeyInfo DER PEM.
+            $ed25519PubLen = defined('SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES') ? SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES : 32;
+            if (strlen($key) === $ed25519PubLen) {
+                $der = hex2bin('302a300506032b6570032100') . $key;
+                $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PUBLIC KEY-----\n";
+                $pkey = @openssl_pkey_get_public($pem);
+                if ($pkey !== false) {
+                    $ok = @openssl_verify($payload, $sig, $pem, 0);
+                    if ($ok === 1) return true;
+                    if ($ok === 0) return false;
+                    // $ok === -1: OpenSSL build may not support Ed25519; fall through.
+                }
+            } elseif (strlen($key) > 32) {
+                $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($key), 64, "\n") . "-----END PUBLIC KEY-----\n";
+                $ok = @openssl_verify($payload, $sig, $pem, OPENSSL_ALGO_SHA256);
+                return $ok === 1;
+            }
         }
         return false;
     }
@@ -412,7 +426,7 @@ if (!function_exists('simad_license_http_post')) {
             if ($sig === '' && !$hmacOk) {
                 return ['ok' => false, 'error' => 'signature_missing', 'message' => 'Respons Superadmin tidak memiliki tanda tangan yang dapat diverifikasi.', 'http_status' => $status];
             }
-            if ($sig !== '' && !$sigOk) {
+            if ($sig !== '' && !$sigOk && !$hmacOk) {
                 return ['ok' => false, 'error' => 'signature_invalid', 'message' => 'Tanda tangan respons Superadmin tidak valid.', 'http_status' => $status];
             }
             if ($sig === '' && $secret !== '' && !$hmacOk) {
