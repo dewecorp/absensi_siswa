@@ -90,6 +90,15 @@ if (!function_exists('simad_feature_manifest')) {
                 'module' => 'Kurikulum',
                 'version' => '1.0.0',
             ],
+            'academic.curriculum_reference' => [
+                'name' => 'Referensi Kurikulum',
+                'description' => 'Unggah dan kelola dokumen referensi kurikulum untuk perangkat pembelajaran. Khusus proyek utama dan paket internal.',
+                'category' => 'Akademik',
+                'group' => 'Akademik',
+                'module' => 'Kurikulum',
+                'version' => '1.0.0',
+                'internal_only' => true,
+            ],
             'academic.grades' => [
                 'name' => 'Nilai Akademik',
                 'description' => 'Input dan rekap nilai harian, UTS, UAS, PAT, dan kokurikuler.',
@@ -356,7 +365,7 @@ if (!function_exists('simad_feature_path_rules')) {
             ['system.backup', '#^admin/backup_restore\.php$#'],
             ['system.activity_log', '#^admin/activity_log\.php$#'],
             ['core.users', '#^admin/pengguna\.php$#'],
-            ['core.institution_profile', '#^admin/(profil_madrasah|setup_ttd_digital)\.php$#'],
+            ['core.institution_profile', '#^admin/(profil_madrasah|pengaturan_presensi|setup_ttd_digital)\.php$#'],
 
             // Dashboard semua peran.
             ['core.dashboard', '#^(admin/(simple_)?dashboard|guru/dashboard|tata_usaha/dashboard|bendahara/(dashboard|_summary)|kepala/dashboard|wali/dashboard|siswa/dashboard|admin/mark_notification_read|dashboard)\.php$#'],
@@ -395,8 +404,9 @@ if (!function_exists('simad_feature_path_rules')) {
             // Akademik.
             ['academic.online_exam', '#^(guru/(koreksi_soal|ajax_koreksi_soal|detail_koreksi|cetak_analisis_soal|scan_koreksi|export_analisis_soal_.*)\.php|wali/koreksi_soal\.php|siswa/kerjakan_kuis\.php|config/(koreksi_helper|koreksi_schema)\.php)$#'],
             ['academic.question_bank', '#^(guru/(bank_soal|generate_soal|preview_bank_soal|download_bank_soal|buat_soal_tugas|detail_tugas|preview_tugas|export_pengumpulan_tugas_.*|ajax_generate_soal|download_template_soal|tugas)\.php|siswa/tugas\.php)$#'],
-            ['academic.lesson_plans', '#^(guru/(perangkat_pembelajaran|generate_perangkat|preview_perangkat|download_perangkat|ajax_generate_perangkat|bahan_ajar|buku_ajar|catatan_perkembangan|data_perkembangan|preview_bahan|program_pengayaan|program_remidi|kelompok_belajar|export_perangkat_.*|export_buku_ajar_.*|export_catatan_.*|export_program_.*|export_kelompok_.*|cetak_buku_ajar|cetak_kelompok_belajar)\.php|(admin|tata_usaha)/(program_pengayaan|program_remidi)\.php|siswa/bahan_ajar\.php|config/(export_program_(pengayaan|remidi)_(excel|pdf)|learning_schema|kelompok_belajar_helper)\.php)$#'],
-            ['academic.curriculum', '#^(admin/(pengaturan_kurikulum|ajax_ekstrak_kurikulum)\.php|guru/ajax_generate_perangkat\.php|config/kurikulum_helper\.php)$#'],
+            ['academic.lesson_plans', '#^(guru/(perangkat_pembelajaran|generate_perangkat|preview_perangkat|download_perangkat|bahan_ajar|buku_ajar|catatan_perkembangan|data_perkembangan|preview_bahan|program_pengayaan|program_remidi|kelompok_belajar|export_perangkat_.*|export_buku_ajar_.*|export_catatan_.*|export_program_.*|export_kelompok_.*|cetak_buku_ajar|cetak_kelompok_belajar)\.php|(admin|tata_usaha)/(program_pengayaan|program_remidi)\.php|siswa/bahan_ajar\.php|config/(export_program_(pengayaan|remidi)_(excel|pdf)|learning_schema|kelompok_belajar_helper)\.php)$#'],
+            ['academic.curriculum_reference', '#^admin/(pengaturan_kurikulum|ajax_ekstrak_kurikulum)\.php$#'],
+            ['academic.curriculum', '#^(guru/ajax_generate_perangkat\.php|config/kurikulum_helper\.php)$#'],
             ['academic.reports', '#^(admin|guru)/rekap_nilai\.php$#'],
             ['academic.exams', '#^(admin/(data_peserta_ujian|data_nilai_ujian|cetak_rab_ujian)\.php|guru/cetak_ljk\.php)$#'],
             ['academic.subjects', '#^admin/mata_pelajaran\.php$#'],

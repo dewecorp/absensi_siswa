@@ -701,10 +701,11 @@ switch ($user_level) {
                 'icon' => 'fas fa-school',
                 'submenu' => [
                     ['title' => 'Profil Madrasah', 'url' => '../admin/profil_madrasah.php', 'active' => $current_page === 'profil_madrasah.php'],
+                    ['title' => 'Pengaturan Waktu Presensi', 'url' => '../admin/pengaturan_presensi.php', 'active' => $current_page === 'pengaturan_presensi.php'],
                     ['title' => 'Lisensi & Aktivasi', 'url' => '../admin/lisensi.php', 'active' => $current_page === 'lisensi.php'],
                     ['title' => 'Bantuan & Permintaan', 'url' => '../admin/bantuan.php', 'active' => $current_page === 'bantuan.php', 'badge' => $support_badge],
                 ],
-                'active' => in_array($current_page, ['profil_madrasah.php', 'lisensi.php', 'bantuan.php'])
+                'active' => in_array($current_page, ['profil_madrasah.php', 'pengaturan_presensi.php', 'lisensi.php', 'bantuan.php'])
             ],
             [
                 'title' => 'Pengguna',

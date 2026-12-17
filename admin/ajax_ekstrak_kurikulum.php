@@ -88,6 +88,10 @@ try {
         $pdo->prepare("UPDATE tb_kurikulum_referensi SET isi_ringkas=? WHERE id=?")->execute([$text, $id]);
     }
 
+    if (kurikulum_ref_is_authoring_environment()) {
+        kurikulum_ref_export_bundle($pdo);
+    }
+
     kurikulum_json(['ok' => true, 'chars' => mb_strlen($text), 'message' => 'Ekstraksi selesai.']);
 } catch (Throwable $e) {
     try {

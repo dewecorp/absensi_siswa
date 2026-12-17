@@ -2,6 +2,8 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 
+$attendance_times = getAttendanceTimeSettings($pdo);
+
 // Check if user is logged in and has guru level
 if (!isAuthorized(['guru'])) {
     redirect('../login.php');
@@ -515,10 +517,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nama_guru = isset($_SESSION['nama_guru']) ? $_SESSION['nama_guru'] : 'Guru';
 
         if (isset($_POST['submit_attendance'])) {
-            // Time validation for teacher attendance: 06:00-15:00
-            $now_hour = (int)date('H');
-            if ($now_hour < 6 || $now_hour >= 15) {
-                echo "<script>document.addEventListener('DOMContentLoaded',function(){Swal.fire({title:'Diluar Jam Kehadiran',text:'Kehadiran guru hanya dapat diisi pukul 06:00 - 15:00 WIB.',icon:'warning',confirmButtonText:'OK'});});</script>";
+            // Time validation for teacher attendance
+            if (!isAttendanceTimeAllowed($pdo, 'guru', date('H:i'))) {
+                $window_message = json_encode(getAttendanceTimeWindowMessage($pdo, 'guru'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                echo "<script>document.addEventListener('DOMContentLoaded',function(){Swal.fire({title:'Diluar Jam Kehadiran',text:" . $window_message . ",icon:'warning',confirmButtonText:'OK'});});</script>";
             } else {
             // Regular attendance checks holidays
             $holiday = isSchoolHoliday($pdo, $current_date);
@@ -535,8 +537,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     });
                 </script>";
             } else {
-                // Late check: after 07:10 (hanya berlaku untuk status Hadir)
-                $late_time = strtotime('07:10');
+                // Late check mengikuti batas jam masuk madrasah (hanya untuk status Hadir)
+                $late_time = strtotime(date('Y-m-d') . ' ' . $attendance_times['batas_jam_masuk']);
                 $current_time_ts = time();
                 $is_late = $current_time_ts > $late_time;
                 $late_note = ($status_to_save === 'Hadir') ? ($is_late ? 'Terlambat' : 'Tepat Waktu') : '';
@@ -846,21 +848,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                             <i class="fas fa-user-check"></i>
                                         </div>
                                         <div class="mapp-kbm-pill-label">Kehadiran Siswa</div>
-                                        <span class="mapp-kbm-pill-time time-green">07:00 - 14:00</span>
+                                        <span class="mapp-kbm-pill-time time-green"><?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'siswa', $attendance_times)) ?></span>
                                     </div>
                                     <div class="mapp-kbm-pill-card">
                                         <div class="mapp-kbm-pill-icon tone-blue">
                                             <i class="fas fa-chalkboard-teacher"></i>
                                         </div>
                                         <div class="mapp-kbm-pill-label">Kehadiran Guru</div>
-                                        <span class="mapp-kbm-pill-time time-blue">06:00 - 15:00</span>
+                                        <span class="mapp-kbm-pill-time time-blue"><?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'guru', $attendance_times)) ?></span>
                                     </div>
                                     <div class="mapp-kbm-pill-card">
                                         <div class="mapp-kbm-pill-icon tone-amber">
                                             <i class="fas fa-book-open"></i>
                                         </div>
                                         <div class="mapp-kbm-pill-label">Jurnal Mengajar</div>
-                                        <span class="mapp-kbm-pill-time time-amber">07:00 - 14:00</span>
+                                        <span class="mapp-kbm-pill-time time-amber"><?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'jurnal', $attendance_times)) ?></span>
                                     </div>
                                 </div>
                             </div>
@@ -950,7 +952,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             $reg_hero_sub = 'Silakan pilih status kehadiran Anda hari ini.';
                             if ($reg_status === 'hadir') {
                                 $reg_att_ts = !empty($today_reg_attendance['waktu_input']) ? strtotime($today_reg_attendance['waktu_input']) : time();
-                                $reg_att_late = $reg_att_ts > strtotime('07:10');
+                                $reg_att_late = simad_is_late_at_time($reg_att_ts, $attendance_times['batas_jam_masuk']);
                                 $reg_hero_cls = $reg_att_late ? 'is-late' : 'is-hadir';
                                 $reg_hero_icon = $reg_att_late ? 'fas fa-clock' : 'fas fa-check-circle';
                                 $reg_hero_title = $reg_att_late ? 'Hadir - Terlambat' : 'Hadir - Tepat Waktu';

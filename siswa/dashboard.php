@@ -113,10 +113,10 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             $prev_status = $attendance ? (string)$attendance['keterangan'] : '';
             $jam_masuk = $attendance ? $attendance['jam_masuk'] : date('H:i:s');
             
-            // Validasi keterlambatan: kehadiran dari dashboard siswa yang melebihi 07:15 dinyatakan terlambat
+            // Validasi keterlambatan mengikuti batas jam masuk siswa madrasah
             if ($status === 'Hadir') {
-                $jam_cek = $jam_masuk ? strtotime($jam_masuk) : time();
-                if ($jam_cek > strtotime('07:15:00')) {
+                $jam_cek = $jam_masuk ? $jam_masuk : time();
+                if (simad_is_late_at_time($jam_cek, getStudentLateThreshold($pdo))) {
                     $status = 'Terlambat';
                 }
             }
@@ -422,7 +422,7 @@ include_once '../templates/sidebar.php';
                                 $hero_cls = 'is-late';
                                 $hero_icon = 'fas fa-clock';
                                 $hero_title = 'Hadir - Terlambat';
-                                $hero_sub = $jam_masuk_siswa !== '' ? 'Kehadiran dicatat pukul ' . $jam_masuk_siswa : 'Kehadiran dicatat melebihi pukul 07:15 WIB.';
+                                $hero_sub = $jam_masuk_siswa !== '' ? 'Kehadiran dicatat pukul ' . $jam_masuk_siswa : 'Kehadiran dicatat melebihi pukul ' . substr(getStudentLateThreshold($pdo), 0, 5) . ' WIB.';
                             } elseif ($status_siswa === 'Sakit') {
                                 $hero_cls = 'is-sakit';
                                 $hero_icon = 'fas fa-procedures';

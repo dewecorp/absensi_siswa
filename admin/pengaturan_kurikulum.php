@@ -314,11 +314,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // POST -> Redirect -> GET: cegah upload/ekstrak terulang saat halaman di-refresh.
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Main project: setiap perubahan referensi langsung ditulis ke bundle update
+    // agar berlaku di semua client setelah aplikasi diperbarui.
+    if (kurikulum_ref_is_authoring_environment()) {
+        $export = kurikulum_ref_export_bundle($pdo);
+        if (empty($export['ok']) && is_array($message)) {
+            $message['text'] .= ' Peringatan: bundle referensi gagal diperbarui (' . (string)($export['error'] ?? 'unknown') . ').';
+        }
+    }
     if ($message !== null) {
         $_SESSION['flash_kurikulum'] = $message;
     }
     header('Location: pengaturan_kurikulum.php');
     exit;
+}
+
+if (kurikulum_ref_is_authoring_environment() && !is_file(kurikulum_ref_bundle_path())) {
+    kurikulum_ref_export_bundle($pdo);
 }
 if (!empty($_SESSION['flash_kurikulum'])) {
     $message = $_SESSION['flash_kurikulum'];
@@ -500,6 +512,7 @@ require_once '../templates/sidebar.php';
           Dokumen kurikulum yang diupload di sini dipakai sebagai acuan utama generator <b>Modul Ajar/RPP</b> dan <b>Generator Soal</b>.
           Saat kurikulum berubah, upload dokumen terbaru di sini tanpa ubah kode.
           <div class="text-muted mt-1">Jika belum ada dokumen aktif, generator memakai acuan CP resmi bawaan dan memberi instruksi agar mengikuti regulasi terbaru yang berlaku.</div>
+          <div class="text-muted mt-1"><i class="fas fa-lock mr-1"></i>Referensi kurikulum hanya dapat diubah di main project. Perubahan disimpan ke bundle update dan berlaku di semua client setelah aplikasi diperbarui.</div>
         </div>
       </div>
 

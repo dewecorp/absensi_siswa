@@ -2,51 +2,283 @@
 // Helper referensi kurikulum (upload admin -> dipakai generator AI)
 if (!function_exists('kurikulum_ref_ensure_schema')) {
     function kurikulum_ref_ensure_schema(PDO $pdo): void {
-        static $done = false;
-        if ($done) return;
-        $done = true;
-        try {
-            $pdo->exec("CREATE TABLE IF NOT EXISTS tb_kurikulum_referensi (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                kurikulum_key VARCHAR(60) NOT NULL,
-                nama_dokumen VARCHAR(255) NOT NULL,
-                jenis_dokumen VARCHAR(40) NOT NULL DEFAULT 'umum',
-                file_path VARCHAR(500) NULL,
-                file_hash CHAR(64) NULL,
-                sumber_url VARCHAR(1000) NULL,
-                isi_ringkas LONGTEXT NULL,
-                ekstrak_status VARCHAR(20) NOT NULL DEFAULT 'none',
-                ekstrak_error TEXT NULL,
-                ekstrak_at DATETIME NULL,
-                is_active TINYINT(1) NOT NULL DEFAULT 1,
-                created_by INT NULL,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX idx_kur_aktif (kurikulum_key, is_active)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            // Migrasi tabel lama: tambah kolom status ekstraksi bila belum ada.
-            $cols = [];
+        static $done = [];
+        $key = spl_object_id($pdo);
+        if (empty($done[$key])) {
+            $done[$key] = true;
             try {
-                $cols = $pdo->query("SHOW COLUMNS FROM tb_kurikulum_referensi")->fetchAll(PDO::FETCH_COLUMN) ?: [];
-            } catch (Throwable $e) { $cols = []; }
-            if (!in_array('file_hash', $cols, true)) {
-                $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN file_hash CHAR(64) NULL");
+                $pdo->exec("CREATE TABLE IF NOT EXISTS tb_kurikulum_referensi (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    kurikulum_key VARCHAR(60) NOT NULL,
+                    nama_dokumen VARCHAR(255) NOT NULL,
+                    jenis_dokumen VARCHAR(40) NOT NULL DEFAULT 'umum',
+                    file_path VARCHAR(500) NULL,
+                    file_hash CHAR(64) NULL,
+                    sumber_url VARCHAR(1000) NULL,
+                    isi_ringkas LONGTEXT NULL,
+                    ekstrak_status VARCHAR(20) NOT NULL DEFAULT 'none',
+                    ekstrak_error TEXT NULL,
+                    ekstrak_at DATETIME NULL,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    created_by INT NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    INDEX idx_kur_aktif (kurikulum_key, is_active)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                $pdo->exec("CREATE TABLE IF NOT EXISTS tb_kurikulum_referensi_meta (
+                    meta_key VARCHAR(80) NOT NULL PRIMARY KEY,
+                    meta_value TEXT NULL,
+                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+                // Migrasi tabel lama: tambah kolom status ekstraksi bila belum ada.
+                $cols = [];
+                try {
+                    $cols = $pdo->query("SHOW COLUMNS FROM tb_kurikulum_referensi")->fetchAll(PDO::FETCH_COLUMN) ?: [];
+                } catch (Throwable $e) { $cols = []; }
+                if (!in_array('file_hash', $cols, true)) {
+                    $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN file_hash CHAR(64) NULL");
+                }
+                if (!in_array('ekstrak_status', $cols, true)) {
+                    $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN ekstrak_status VARCHAR(20) NOT NULL DEFAULT 'none'");
+                }
+                if (!in_array('ekstrak_error', $cols, true)) {
+                    $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN ekstrak_error TEXT NULL");
+                }
+                if (!in_array('ekstrak_at', $cols, true)) {
+                    $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN ekstrak_at DATETIME NULL");
+                }
+                // Inisialisasi status untuk data lama (tanpa mengubah isi teks).
+                $pdo->exec("UPDATE tb_kurikulum_referensi SET ekstrak_status='done' WHERE ekstrak_status='none' AND isi_ringkas IS NOT NULL AND isi_ringkas<>''");
+                $pdo->exec("UPDATE tb_kurikulum_referensi SET ekstrak_status='pending' WHERE ekstrak_status='none' AND file_path IS NOT NULL AND file_path<>'' AND (isi_ringkas IS NULL OR isi_ringkas='')");
+            } catch (Throwable $e) {
+                // jangan gagalkan halaman bila DDL tidak diizinkan
             }
-            if (!in_array('ekstrak_status', $cols, true)) {
-                $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN ekstrak_status VARCHAR(20) NOT NULL DEFAULT 'none'");
-            }
-            if (!in_array('ekstrak_error', $cols, true)) {
-                $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN ekstrak_error TEXT NULL");
-            }
-            if (!in_array('ekstrak_at', $cols, true)) {
-                $pdo->exec("ALTER TABLE tb_kurikulum_referensi ADD COLUMN ekstrak_at DATETIME NULL");
-            }
-            // Inisialisasi status untuk data lama (tanpa mengubah isi teks).
-            $pdo->exec("UPDATE tb_kurikulum_referensi SET ekstrak_status='done' WHERE ekstrak_status='none' AND isi_ringkas IS NOT NULL AND isi_ringkas<>''");
-            $pdo->exec("UPDATE tb_kurikulum_referensi SET ekstrak_status='pending' WHERE ekstrak_status='none' AND file_path IS NOT NULL AND file_path<>'' AND (isi_ringkas IS NULL OR isi_ringkas='')");
-        } catch (Throwable $e) {
-            // jangan gagalkan halaman bila DDL tidak diizinkan
         }
+        if (function_exists('kurikulum_ref_sync_bundle')) {
+            kurikulum_ref_sync_bundle($pdo);
+        }
+    }
+}
+
+if (!function_exists('kurikulum_ref_bundle_path')) {
+    function kurikulum_ref_bundle_path(): string {
+        return dirname(__DIR__) . '/data/kurikulum/referensi.json';
+    }
+}
+
+if (!function_exists('kurikulum_ref_is_authoring_environment')) {
+    /**
+     * Main project adalah satu-satunya sumber referensi kurikulum.
+     * Hosting client (paket non-internal) hanya menerima bundle read-only.
+     */
+    function kurikulum_ref_is_authoring_environment(): bool {
+        if (function_exists('simad_feature_is_local_environment') && simad_feature_is_local_environment()) {
+            return true;
+        }
+        if (function_exists('simad_feature_config')) {
+            $config = simad_feature_config();
+            if (is_array($config) && !empty($config['package']['is_internal'])) {
+                return true;
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('kurikulum_ref_bundle_hash')) {
+    function kurikulum_ref_bundle_hash(array $documents): string {
+        $json = json_encode($documents, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+        return hash('sha256', is_string($json) ? $json : '[]');
+    }
+}
+
+if (!function_exists('kurikulum_ref_bundle_documents')) {
+    function kurikulum_ref_bundle_documents(PDO $pdo): array {
+        $rows = $pdo->query("SELECT kurikulum_key, nama_dokumen, jenis_dokumen, sumber_url, isi_ringkas, file_hash, updated_at
+            FROM tb_kurikulum_referensi WHERE is_active=1
+            ORDER BY kurikulum_key ASC, updated_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        $docs = [];
+        foreach ($rows as $row) {
+            $key = trim((string)($row['kurikulum_key'] ?? ''));
+            $nama = trim((string)($row['nama_dokumen'] ?? ''));
+            if ($key === '' || $nama === '') continue;
+            $isi = (string)($row['isi_ringkas'] ?? '');
+            $url = trim((string)($row['sumber_url'] ?? ''));
+            $hash = trim((string)($row['file_hash'] ?? ''));
+            $updated = trim((string)($row['updated_at'] ?? ''));
+            if ($updated === '') $updated = date('Y-m-d H:i:s');
+            $docs[] = [
+                'kurikulum_key' => $key,
+                'nama_dokumen' => $nama,
+                'jenis_dokumen' => trim((string)($row['jenis_dokumen'] ?? 'umum')) ?: 'umum',
+                'sumber_url' => ($url !== '' ? $url : null),
+                'isi_ringkas' => $isi,
+                'file_hash' => ($hash !== '' ? $hash : null),
+                'updated_at' => $updated,
+            ];
+        }
+        return $docs;
+    }
+}
+
+if (!function_exists('kurikulum_ref_export_bundle')) {
+    /**
+     * Tulis referensi aktif main project ke bundle yang ikut update aplikasi.
+     * @return array{ok:bool,version?:string,documents?:int,path?:string,error?:string}
+     */
+    function kurikulum_ref_export_bundle(PDO $pdo, ?string $path = null): array {
+        $path = $path ?: kurikulum_ref_bundle_path();
+        try {
+            $docs = kurikulum_ref_bundle_documents($pdo);
+            $version = kurikulum_ref_bundle_hash($docs);
+            $payload = [
+                'schema' => 1,
+                'source' => 'main-project',
+                'version' => $version,
+                'generated_at' => date('c'),
+                'documents' => $docs,
+            ];
+            $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            if (!is_string($json)) {
+                return ['ok' => false, 'error' => 'encode_failed'];
+            }
+            $dir = dirname($path);
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                return ['ok' => false, 'error' => 'mkdir_failed'];
+            }
+            $tmp = $path . '.tmp-' . bin2hex(random_bytes(4));
+            if (@file_put_contents($tmp, $json, LOCK_EX) === false) {
+                return ['ok' => false, 'error' => 'write_failed'];
+            }
+            if (!@rename($tmp, $path)) {
+                @unlink($path);
+                if (!@rename($tmp, $path)) {
+                    @unlink($tmp);
+                    return ['ok' => false, 'error' => 'rename_failed'];
+                }
+            }
+            return ['ok' => true, 'version' => $version, 'documents' => count($docs), 'path' => $path];
+        } catch (Throwable $e) {
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+}
+
+if (!function_exists('kurikulum_ref_meta_get')) {
+    function kurikulum_ref_meta_get(PDO $pdo, string $key): string {
+        try {
+            $st = $pdo->prepare("SELECT meta_value FROM tb_kurikulum_referensi_meta WHERE meta_key=? LIMIT 1");
+            $st->execute([$key]);
+            $val = $st->fetchColumn();
+            return is_string($val) ? $val : '';
+        } catch (Throwable $e) {
+            return '';
+        }
+    }
+}
+
+if (!function_exists('kurikulum_ref_meta_set')) {
+    function kurikulum_ref_meta_set(PDO $pdo, string $key, string $value): void {
+        $pdo->prepare("INSERT INTO tb_kurikulum_referensi_meta (meta_key, meta_value) VALUES (?, ?)
+            ON DUPLICATE KEY UPDATE meta_value=VALUES(meta_value), updated_at=NOW()")->execute([$key, $value]);
+    }
+}
+
+if (!function_exists('kurikulum_ref_import_bundle')) {
+    /**
+     * Impor bundle main project ke DB client. Hanya berjalan bila versi bundle berubah.
+     * @return array{ok:bool,unchanged?:bool,imported?:int,version?:string,error?:string}
+     */
+    function kurikulum_ref_import_bundle(PDO $pdo, ?string $path = null, bool $force = false): array {
+        $path = $path ?: kurikulum_ref_bundle_path();
+        if (!is_file($path) || !is_readable($path)) {
+            return ['ok' => false, 'error' => 'bundle_missing'];
+        }
+        $raw = @file_get_contents($path);
+        if (!is_string($raw) || trim($raw) === '') {
+            return ['ok' => false, 'error' => 'bundle_empty'];
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded) || (int)($decoded['schema'] ?? 0) !== 1 || !isset($decoded['documents']) || !is_array($decoded['documents'])) {
+            return ['ok' => false, 'error' => 'bundle_invalid'];
+        }
+        $docs = [];
+        foreach ($decoded['documents'] as $doc) {
+            if (!is_array($doc)) continue;
+            $key = trim((string)($doc['kurikulum_key'] ?? ''));
+            $nama = trim((string)($doc['nama_dokumen'] ?? ''));
+            if ($key === '' || $nama === '') continue;
+            $url = trim((string)($doc['sumber_url'] ?? ''));
+            $hash = trim((string)($doc['file_hash'] ?? ''));
+            $updated = trim((string)($doc['updated_at'] ?? ''));
+            $ts = $updated !== '' ? strtotime($updated) : false;
+            if ($ts === false) $updated = date('Y-m-d H:i:s');
+            $docs[] = [
+                'kurikulum_key' => $key,
+                'nama_dokumen' => $nama,
+                'jenis_dokumen' => trim((string)($doc['jenis_dokumen'] ?? 'umum')) ?: 'umum',
+                'sumber_url' => ($url !== '' ? $url : null),
+                'isi_ringkas' => (string)($doc['isi_ringkas'] ?? ''),
+                'file_hash' => ($hash !== '' ? $hash : null),
+                'updated_at' => $updated,
+            ];
+        }
+        $version = kurikulum_ref_bundle_hash($docs);
+        if (!$force && kurikulum_ref_meta_get($pdo, 'bundle_version') === $version) {
+            return ['ok' => true, 'unchanged' => true, 'imported' => 0, 'version' => $version];
+        }
+        try {
+            $pdo->beginTransaction();
+            $pdo->exec("DELETE FROM tb_kurikulum_referensi");
+            $st = $pdo->prepare("INSERT INTO tb_kurikulum_referensi
+                (kurikulum_key, nama_dokumen, jenis_dokumen, file_path, file_hash, sumber_url, isi_ringkas, ekstrak_status, ekstrak_error, ekstrak_at, is_active, created_by, created_at, updated_at)
+                VALUES (?, ?, ?, NULL, ?, ?, ?, ?, NULL, ?, 1, NULL, ?, ?)");
+            $now = date('Y-m-d H:i:s');
+            foreach ($docs as $doc) {
+                $text = (string)$doc['isi_ringkas'];
+                $status = $text !== '' ? 'done' : 'none';
+                $st->execute([
+                    $doc['kurikulum_key'],
+                    $doc['nama_dokumen'],
+                    $doc['jenis_dokumen'],
+                    $doc['file_hash'],
+                    $doc['sumber_url'],
+                    $text,
+                    $status,
+                    ($status === 'done' ? $doc['updated_at'] : null),
+                    $doc['updated_at'],
+                    $doc['updated_at'],
+                ]);
+            }
+            kurikulum_ref_meta_set($pdo, 'bundle_version', $version);
+            kurikulum_ref_meta_set($pdo, 'bundle_synced_at', $now);
+            kurikulum_ref_meta_set($pdo, 'bundle_source', 'main-project');
+            $pdo->commit();
+            return ['ok' => true, 'unchanged' => false, 'imported' => count($docs), 'version' => $version];
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            return ['ok' => false, 'error' => $e->getMessage()];
+        }
+    }
+}
+
+if (!function_exists('kurikulum_ref_sync_bundle')) {
+    /**
+     * Sinkronisasi lazy di client: bundle versi baru langsung dipakai generator.
+     */
+    function kurikulum_ref_sync_bundle(PDO $pdo, bool $force = false): array {
+        static $done = [];
+        $key = spl_object_id($pdo);
+        if (!$force && !empty($done[$key])) {
+            return $done[$key];
+        }
+        if (kurikulum_ref_is_authoring_environment()) {
+            $done[$key] = ['ok' => true, 'unchanged' => true, 'skipped' => 'authoring'];
+            return $done[$key];
+        }
+        $result = kurikulum_ref_import_bundle($pdo);
+        $done[$key] = $result;
+        return $result;
     }
 }
 

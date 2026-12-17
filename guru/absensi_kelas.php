@@ -3,6 +3,8 @@ require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/pramuka_latihan.php';
 
+$attendance_times = getAttendanceTimeSettings($pdo);
+
 // Check if user is logged in and has guru level
 if (!isAuthorized(['guru'])) {
     redirect('../login.php');
@@ -115,10 +117,9 @@ if (count($classes) === 1 && (!isset($_GET['kelas']) || empty($_GET['kelas']))) 
 
 // Handle form submission for attendance
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_attendance'])) {
-    // Time validation: only 07:00-14:00 for student attendance
-    $now_hour = (int)date('H');
-    if ($now_hour < 7 || $now_hour >= 14) {
-        $message = ['type' => 'danger', 'text' => 'Kehadiran siswa hanya dapat diisi pukul 07:00 - 14:00 WIB.'];
+    // Time validation mengikuti pengaturan madrasah
+    if (!isAttendanceTimeAllowed($pdo, 'siswa', date('H:i'))) {
+        $message = ['type' => 'danger', 'text' => getAttendanceTimeWindowMessage($pdo, 'siswa', $attendance_times)];
     } else {
     $id_kelas = (int)$_POST['id_kelas'];
     $tanggal = $_POST['tanggal'];
@@ -496,6 +497,13 @@ include '../templates/user_header.php';
                 <div class="breadcrumb-item active"><a href="dashboard.php">Dashboard</a></div>
                 <div class="breadcrumb-item">Kehadiran Harian</div>
             </div>
+        </div>
+
+        <div class="alert alert-info d-flex flex-wrap align-items-center" role="status">
+            <div class="mr-3 mb-1 mb-md-0">
+                <i class="fas fa-user-check mr-1"></i> <strong>Jam Presensi Siswa:</strong> <?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'siswa', $attendance_times)) ?> WIB
+            </div>
+            <div class="small text-muted">Kehadiran siswa dapat diisi pada rentang waktu tersebut.</div>
         </div>
 
         <?php /* Pesan sukses/gagal ditampilkan lewat toastr (lihat $js_page) */ ?>

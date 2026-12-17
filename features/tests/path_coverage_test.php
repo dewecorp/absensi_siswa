@@ -69,6 +69,11 @@ $assert(isset($manifest['settings.theme']), 'theme feature is registered');
 $assert(($manifest['settings.theme']['category'] ?? '') !== '' && ($manifest['settings.theme']['group'] ?? '') !== '' && ($manifest['settings.theme']['module'] ?? '') !== '', 'theme feature has catalog metadata');
 $assert(simad_feature_code_for_path('bendahara/tabungan_setor.php') === 'finance.savings', 'tabungan page uses finance.savings');
 $assert(simad_feature_code_for_path('bendahara/gaji_honor.php') === 'finance.honor', 'honor page uses finance.honor');
+$assert(isset($manifest['academic.curriculum_reference']) && !empty($manifest['academic.curriculum_reference']['internal_only']), 'curriculum reference is internal-only');
+$assert(simad_feature_code_for_path('admin/pengaturan_kurikulum.php') === 'academic.curriculum_reference', 'admin curriculum reference page uses academic.curriculum_reference');
+$assert(simad_feature_code_for_path('admin/ajax_ekstrak_kurikulum.php') === 'academic.curriculum_reference', 'curriculum extraction endpoint uses academic.curriculum_reference');
+$assert(simad_feature_code_for_path('guru/ajax_generate_perangkat.php') === 'academic.curriculum', 'curriculum generator stays in academic.curriculum');
+$assert(simad_feature_code_for_path('admin/pengaturan_presensi.php') === 'core.institution_profile', 'attendance time settings uses core.institution_profile');
 
 echo "Coverage: theme picker entitlement\n";
 require_once $root . '/templates/theme.php';

@@ -102,10 +102,24 @@ $assert('grace cache allows feature', simad_feature_entitled('core.students'));
 
 echo "Gate: menu filtering\n";
 simad_feature_config_override(['package' => ['is_internal' => false], 'features' => ['core.students']]);
+simad_feature_cache_state(true);
 $assert('menu allows entitled feature', simad_feature_menu_allowed('../admin/data_siswa.php?session_type=admin'));
 $assert('menu hides non-entitled feature', !simad_feature_menu_allowed('../bendahara/tabungan_setor.php?session_type=admin'));
 $assert('menu keeps exempt page', simad_feature_menu_allowed('../admin/lisensi.php'));
 $assert('menu keeps unmapped page', simad_feature_menu_allowed('m_menu.php?g=Data'));
+
+echo "Gate: curriculum reference is internal-only\n";
+simad_feature_config_override(['package' => ['is_internal' => false], 'features' => ['academic.curriculum', 'academic.curriculum_reference']]);
+simad_feature_cache_state(true);
+$assert('customer package cannot use curriculum reference even if assigned', !simad_feature_entitled('academic.curriculum_reference'));
+$assert('customer package still gets curriculum generator', simad_feature_entitled('academic.curriculum'));
+$assert('curriculum reference menu hidden for customer package', !simad_feature_menu_allowed('../admin/pengaturan_kurikulum.php'));
+$assert('curriculum generator page remains mapped to curriculum', simad_feature_code_for_path('guru/ajax_generate_perangkat.php') === 'academic.curriculum');
+$assert('curriculum helper remains mapped to curriculum', simad_feature_code_for_path('config/kurikulum_helper.php') === 'academic.curriculum');
+simad_feature_config_override(['package' => ['is_internal' => true], 'features' => ['academic.curriculum_reference']]);
+simad_feature_cache_state(true);
+$assert('internal package can use curriculum reference', simad_feature_entitled('academic.curriculum_reference'));
+$assert('curriculum reference menu visible for internal package', simad_feature_menu_allowed('../admin/pengaturan_kurikulum.php'));
 simad_feature_config_override(null);
 simad_feature_cache_state(true);
 
@@ -121,6 +135,8 @@ $assert('bendahara/gaji_honor.php -> finance.honor', simad_feature_code_for_path
 $assert('bendahara/gaji_pokok.php -> finance.payroll', simad_feature_code_for_path('bendahara/gaji_pokok.php') === 'finance.payroll');
 $assert('wali/jadwal_reguler.php -> schedule.regular', simad_feature_code_for_path('wali/jadwal_reguler.php') === 'schedule.regular');
 $assert('kepala/rekap_absensi_guru.php -> attendance.teachers', simad_feature_code_for_path('kepala/rekap_absensi_guru.php') === 'attendance.teachers');
+$assert('admin/pengaturan_kurikulum.php -> academic.curriculum_reference', simad_feature_code_for_path('admin/pengaturan_kurikulum.php') === 'academic.curriculum_reference');
+$assert('admin/ajax_ekstrak_kurikulum.php -> academic.curriculum_reference', simad_feature_code_for_path('admin/ajax_ekstrak_kurikulum.php') === 'academic.curriculum_reference');
 $assert('admin/feature_registry.php exempt', simad_feature_path_is_exempt('admin/feature_registry.php'));
 $assert('features/upgrade.php exempt', simad_feature_path_is_exempt('features/upgrade.php'));
 $assert('unmapped page passes through', simad_feature_code_for_path('admin/unmapped_new_page.php') === null);

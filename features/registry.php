@@ -165,6 +165,7 @@ if (!function_exists('simad_feature_manifest_payload')) {
     {
         $features = [];
         $groups = [];
+        $manifest = simad_feature_manifest();
         foreach (simad_feature_registry_all($pdo) as $row) {
             $group = trim((string) ($row['group_name'] ?? '')) ?: (trim((string) ($row['category'] ?? '')) ?: 'Lainnya');
             $features[] = [
@@ -172,6 +173,7 @@ if (!function_exists('simad_feature_manifest_payload')) {
                 'name' => $row['name'],
                 'description' => $row['description'],
                 'category' => $row['category'],
+                'internal_only' => !empty($manifest[strtolower((string) $row['code'])]['internal_only']),
                 'module' => $row['module'],
                 'group' => $group,
                 'version' => $row['version'],

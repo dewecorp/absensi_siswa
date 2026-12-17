@@ -3516,25 +3516,199 @@ function isSchoolHoliday(PDO $pdo, string $date): array {
     }
 }
 
-/**
- * Batas jam masuk untuk menentukan status "Tepat Waktu" / "Terlambat".
- * Default 07:10:00 (selaras dengan pengisian kehadiran di dashboard guru). Bisa
- * dioverride lewat kolom tb_profil_madrasah.batas_jam_masuk bila tersedia.
- */
-function getTeacherLateThreshold(PDO $pdo): string {
-    $default = '07:10:00';
-    try {
-        if (dbTableExists($pdo, 'tb_profil_madrasah') && dbColumnExists($pdo, 'tb_profil_madrasah', 'batas_jam_masuk')) {
-            $stmt = $pdo->query('SELECT batas_jam_masuk FROM tb_profil_madrasah ORDER BY id ASC LIMIT 1');
-            $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
-            $val = trim((string)($row['batas_jam_masuk'] ?? ''));
-            if ($val !== '' && preg_match('/^\d{1,2}:\d{2}(:\d{2})?$/', $val)) {
-                if (strlen($val) === 4) { $val = '0' . $val; }
-                return strlen($val) === 5 ? $val . ':00' : $val;
+if (!function_exists('simad_attendance_time_defaults')) {
+    /**
+     * Nilai bawaan pengaturan waktu presensi dan jurnal per madrasah.
+     * Nilai aktual disimpan di tb_profil_madrasah dan diatur admin.
+     */
+    function simad_attendance_time_defaults(): array {
+        return [
+            'presensi_siswa_mulai' => '07:00',
+            'presensi_siswa_selesai' => '14:00',
+            'presensi_guru_mulai' => '06:00',
+            'presensi_guru_selesai' => '15:00',
+            'jurnal_mulai' => '07:00',
+            'jurnal_selesai' => '14:00',
+            'batas_jam_masuk' => '07:10:00',
+            'batas_jam_masuk_siswa' => '07:15:00',
+        ];
+    }
+}
+
+if (!function_exists('simad_normalize_time_hm')) {
+    function simad_normalize_time_hm($value, string $default): string {
+        $value = trim((string)$value);
+        if (preg_match('/^([0-9]{1,2}):([0-9]{2})$/', $value, $m)) {
+            $hour = (int)$m[1];
+            $minute = (int)$m[2];
+            if ($hour >= 0 && $hour <= 23 && $minute >= 0 && $minute <= 59) {
+                return sprintf('%02d:%02d', $hour, $minute);
             }
         }
-    } catch (Throwable $e) {}
-    return $default;
+        return $default;
+    }
+}
+
+if (!function_exists('simad_normalize_time_hms')) {
+    function simad_normalize_time_hms($value, string $default): string {
+        $value = trim((string)$value);
+        if (preg_match('/^([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?$/', $value, $m)) {
+            $hour = (int)$m[1];
+            $minute = (int)$m[2];
+            $second = isset($m[3]) && $m[3] !== '' ? (int)$m[3] : 0;
+            if ($hour >= 0 && $hour <= 23 && $minute >= 0 && $minute <= 59 && $second >= 0 && $second <= 59) {
+                return sprintf('%02d:%02d:%02d', $hour, $minute, $second);
+            }
+        }
+        return $default;
+    }
+}
+
+if (!function_exists('simad_ensure_attendance_time_columns')) {
+    /**
+     * Tambahkan kolom pengaturan waktu presensi/jurnal bila belum ada (instalasi lama).
+     */
+    function simad_ensure_attendance_time_columns(PDO $pdo): void {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+        try {
+            if (!dbTableExists($pdo, 'tb_profil_madrasah')) {
+                return;
+            }
+            $defs = [
+                'presensi_siswa_mulai' => "VARCHAR(5) NOT NULL DEFAULT '07:00'",
+                'presensi_siswa_selesai' => "VARCHAR(5) NOT NULL DEFAULT '14:00'",
+                'presensi_guru_mulai' => "VARCHAR(5) NOT NULL DEFAULT '06:00'",
+                'presensi_guru_selesai' => "VARCHAR(5) NOT NULL DEFAULT '15:00'",
+                'jurnal_mulai' => "VARCHAR(5) NOT NULL DEFAULT '07:00'",
+                'jurnal_selesai' => "VARCHAR(5) NOT NULL DEFAULT '14:00'",
+                'batas_jam_masuk' => "VARCHAR(8) NOT NULL DEFAULT '07:10:00'",
+                'batas_jam_masuk_siswa' => "VARCHAR(8) NOT NULL DEFAULT '07:15:00'",
+            ];
+            $cols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah')->fetchAll(PDO::FETCH_COLUMN);
+            $after = in_array('hari_libur_mingguan', $cols, true) ? 'hari_libur_mingguan' : 'id';
+            foreach ($defs as $col => $ddl) {
+                if (in_array($col, $cols, true)) {
+                    $after = $col;
+                    continue;
+                }
+                if (!in_array($after, $cols, true)) {
+                    $after = 'id';
+                }
+                $pdo->exec("ALTER TABLE tb_profil_madrasah ADD COLUMN {$col} {$ddl} AFTER {$after}");
+                $cols[] = $col;
+                $after = $col;
+            }
+        } catch (Throwable $e) {
+            error_log('Pastikan kolom waktu presensi: ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('getAttendanceTimeSettings')) {
+    /**
+     * Pengaturan waktu presensi siswa, presensi guru, dan jurnal per madrasah.
+     */
+    function getAttendanceTimeSettings(PDO $pdo): array {
+        $defaults = simad_attendance_time_defaults();
+        simad_ensure_attendance_time_columns($pdo);
+        $row = [];
+        try {
+            $stmt = $pdo->query('SELECT * FROM tb_profil_madrasah ORDER BY id ASC LIMIT 1');
+            $row = $stmt ? ($stmt->fetch(PDO::FETCH_ASSOC) ?: []) : [];
+        } catch (Throwable $e) {}
+        return [
+            'presensi_siswa_mulai' => simad_normalize_time_hm($row['presensi_siswa_mulai'] ?? '', $defaults['presensi_siswa_mulai']),
+            'presensi_siswa_selesai' => simad_normalize_time_hm($row['presensi_siswa_selesai'] ?? '', $defaults['presensi_siswa_selesai']),
+            'presensi_guru_mulai' => simad_normalize_time_hm($row['presensi_guru_mulai'] ?? '', $defaults['presensi_guru_mulai']),
+            'presensi_guru_selesai' => simad_normalize_time_hm($row['presensi_guru_selesai'] ?? '', $defaults['presensi_guru_selesai']),
+            'jurnal_mulai' => simad_normalize_time_hm($row['jurnal_mulai'] ?? '', $defaults['jurnal_mulai']),
+            'jurnal_selesai' => simad_normalize_time_hm($row['jurnal_selesai'] ?? '', $defaults['jurnal_selesai']),
+            'batas_jam_masuk' => simad_normalize_time_hms($row['batas_jam_masuk'] ?? '', $defaults['batas_jam_masuk']),
+            'batas_jam_masuk_siswa' => simad_normalize_time_hms($row['batas_jam_masuk_siswa'] ?? '', $defaults['batas_jam_masuk_siswa']),
+        ];
+    }
+}
+
+if (!function_exists('simad_attendance_window')) {
+    /**
+     * @return array{0:string,1:string} [mulai, selesai] HH:MM
+     */
+    function simad_attendance_window(array $settings, string $type): array {
+        $map = [
+            'siswa' => ['presensi_siswa_mulai', 'presensi_siswa_selesai'],
+            'guru' => ['presensi_guru_mulai', 'presensi_guru_selesai'],
+            'jurnal' => ['jurnal_mulai', 'jurnal_selesai'],
+        ];
+        [$startKey, $endKey] = $map[$type] ?? $map['siswa'];
+        return [(string)$settings[$startKey], (string)$settings[$endKey]];
+    }
+}
+
+if (!function_exists('isAttendanceTimeAllowed')) {
+    function isAttendanceTimeAllowed(PDO $pdo, string $type, ?string $now = null): bool {
+        $settings = getAttendanceTimeSettings($pdo);
+        [$start, $end] = simad_attendance_window($settings, $type);
+        $nowHm = substr((string)($now ?? date('H:i')), 0, 5);
+        if (!preg_match('/^\d{2}:\d{2}$/', $nowHm)) {
+            $nowHm = date('H:i');
+        }
+        return $nowHm >= $start && $nowHm <= $end;
+    }
+}
+
+if (!function_exists('getAttendanceTimeWindowLabel')) {
+    function getAttendanceTimeWindowLabel(PDO $pdo, string $type, ?array $settings = null): string {
+        $settings = $settings ?? getAttendanceTimeSettings($pdo);
+        [$start, $end] = simad_attendance_window($settings, $type);
+        return $start . ' - ' . $end;
+    }
+}
+
+if (!function_exists('getAttendanceTimeWindowMessage')) {
+    function getAttendanceTimeWindowMessage(PDO $pdo, string $type, ?array $settings = null): string {
+        $settings = $settings ?? getAttendanceTimeSettings($pdo);
+        [$start, $end] = simad_attendance_window($settings, $type);
+        $subjects = [
+            'siswa' => 'Kehadiran siswa',
+            'guru' => 'Kehadiran guru',
+            'jurnal' => 'Jurnal mengajar',
+        ];
+        return ($subjects[$type] ?? 'Aktivitas') . ' hanya dapat diisi pukul ' . $start . ' - ' . $end . ' WIB.';
+    }
+}
+
+if (!function_exists('getStudentLateThreshold')) {
+    function getStudentLateThreshold(PDO $pdo): string {
+        $settings = getAttendanceTimeSettings($pdo);
+        return (string)$settings['batas_jam_masuk_siswa'];
+    }
+}
+
+if (!function_exists('simad_is_late_at_time')) {
+    /**
+     * Bandingkan waktu (timestamp atau string waktu) dengan batas HH:MM:SS pada tanggal yang sama.
+     */
+    function simad_is_late_at_time($timeValue, string $threshold): bool {
+        $ts = is_int($timeValue) ? $timeValue : strtotime((string)$timeValue);
+        if ($ts === false) {
+            return false;
+        }
+        $thresholdTs = strtotime(date('Y-m-d', $ts) . ' ' . $threshold);
+        return $thresholdTs !== false && $ts > $thresholdTs;
+    }
+}
+
+/**
+ * Batas jam masuk untuk menentukan status "Tepat Waktu" / "Terlambat".
+ * Dibaca dari pengaturan per-madrasah di tb_profil_madrasah.batas_jam_masuk.
+ */
+function getTeacherLateThreshold(PDO $pdo): string {
+    $settings = getAttendanceTimeSettings($pdo);
+    return (string)$settings['batas_jam_masuk'];
 }
 
 /**

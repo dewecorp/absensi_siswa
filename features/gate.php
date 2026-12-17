@@ -296,6 +296,18 @@ if (!function_exists('simad_feature_config_fresh')) {
     }
 }
 
+if (!function_exists('simad_feature_is_internal_only')) {
+    function simad_feature_is_internal_only(string $code): bool
+    {
+        if (!function_exists('simad_feature_manifest')) {
+            require_once __DIR__ . '/../config/feature_manifest.php';
+        }
+        $manifest = simad_feature_manifest();
+        $entry = $manifest[strtolower(trim($code))] ?? null;
+        return is_array($entry) && !empty($entry['internal_only']);
+    }
+}
+
 if (!function_exists('simad_feature_entitled')) {
     function simad_feature_entitled(string $code): bool
     {
@@ -336,7 +348,13 @@ if (!function_exists('simad_feature_entitled')) {
         }
         $config = $state['config'];
         $features = array_map('strtolower', array_map('strval', (array) ($config['features'] ?? [])));
-        return in_array($code, $features, true);
+        if (!in_array($code, $features, true)) {
+            return false;
+        }
+        if (simad_feature_is_internal_only($code) && empty($config['package']['is_internal'])) {
+            return false;
+        }
+        return true;
     }
 }
 

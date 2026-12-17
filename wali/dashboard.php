@@ -2,6 +2,8 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 
+$attendance_times = getAttendanceTimeSettings($pdo);
+
 // Check if user is logged in and has wali level
 if (!isAuthorized(['wali'])) {
     redirect('../login.php');
@@ -321,10 +323,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nama_guru = $_SESSION['nama_guru'] ?? 'Wali Kelas';
 
         if (isset($_POST['submit_attendance'])) {
-            // Time validation for teacher attendance: 06:00-15:00
-            $now_hour_wali = (int)date('H');
-            if ($now_hour_wali < 6 || $now_hour_wali >= 15) {
-                echo "<script>document.addEventListener('DOMContentLoaded',function(){Swal.fire({title:'Diluar Jam Kehadiran',text:'Kehadiran guru hanya dapat diisi pukul 06:00 - 15:00 WIB.',icon:'warning',confirmButtonText:'OK'});});</script>";
+            // Time validation for teacher attendance
+            if (!isAttendanceTimeAllowed($pdo, 'guru', date('H:i'))) {
+                $window_message_wali = json_encode(getAttendanceTimeWindowMessage($pdo, 'guru'), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT);
+                echo "<script>document.addEventListener('DOMContentLoaded',function(){Swal.fire({title:'Diluar Jam Kehadiran',text:" . $window_message_wali . ",icon:'warning',confirmButtonText:'OK'});});</script>";
             } else {
             $attendance_status = $_POST['attendance_status'];
             $attendance_note = $_POST['attendance_note'] ?? '';
@@ -353,8 +355,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $status_to_save = ucfirst($_POST['attendance_status']);
             $attendance_note = $_POST['attendance_note'] ?? '';
             
-            // Late check: after 07:10 (hanya berlaku untuk status Hadir)
-            $is_late_wali = time() > strtotime('07:10');
+            // Late check mengikuti batas jam masuk madrasah (hanya untuk status Hadir)
+            $is_late_wali = time() > strtotime(date('Y-m-d') . ' ' . $attendance_times['batas_jam_masuk']);
             $late_note_wali = ($status_to_save === 'Hadir') ? ($is_late_wali ? 'Terlambat' : 'Tepat Waktu') : '';
             $keterangan_wali = trim(implode(' | ', array_filter([$attendance_note, $late_note_wali])));
             $late_text_wali = ($status_to_save === 'Hadir' && $is_late_wali) ? ' Maaf anda terlambat.' : '';
@@ -875,21 +877,21 @@ include_once '../templates/sidebar.php';
                                             <i class="fas fa-user-check"></i>
                                         </div>
                                         <div class="mapp-kbm-pill-label">Kehadiran Siswa</div>
-                                        <span class="mapp-kbm-pill-time time-green">07:00 - 14:00</span>
+                                        <span class="mapp-kbm-pill-time time-green"><?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'siswa', $attendance_times)) ?></span>
                                     </div>
                                     <div class="mapp-kbm-pill-card">
                                         <div class="mapp-kbm-pill-icon tone-blue">
                                             <i class="fas fa-chalkboard-teacher"></i>
                                         </div>
                                         <div class="mapp-kbm-pill-label">Kehadiran Guru</div>
-                                        <span class="mapp-kbm-pill-time time-blue">06:00 - 15:00</span>
+                                        <span class="mapp-kbm-pill-time time-blue"><?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'guru', $attendance_times)) ?></span>
                                     </div>
                                     <div class="mapp-kbm-pill-card">
                                         <div class="mapp-kbm-pill-icon tone-amber">
                                             <i class="fas fa-book-open"></i>
                                         </div>
                                         <div class="mapp-kbm-pill-label">Jurnal Mengajar</div>
-                                        <span class="mapp-kbm-pill-time time-amber">07:00 - 14:00</span>
+                                        <span class="mapp-kbm-pill-time time-amber"><?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'jurnal', $attendance_times)) ?></span>
                                     </div>
                                 </div>
                             </div>
@@ -991,7 +993,7 @@ include_once '../templates/sidebar.php';
                                     $wali_hero_sub = 'Silakan pilih status kehadiran Anda hari ini.';
                                     if ($wali_status === 'hadir') {
                                         $wali_att_ts = !empty($today_attendance['waktu_input']) ? strtotime($today_attendance['waktu_input']) : time();
-                                        $wali_att_late = $wali_att_ts > strtotime('07:10');
+                                        $wali_att_late = simad_is_late_at_time($wali_att_ts, $attendance_times['batas_jam_masuk']);
                                         $wali_hero_cls = $wali_att_late ? 'is-late' : 'is-hadir';
                                         $wali_hero_icon = $wali_att_late ? 'fas fa-clock' : 'fas fa-check-circle';
                                         $wali_hero_title = $wali_att_late ? 'Hadir - Terlambat' : 'Hadir - Tepat Waktu';

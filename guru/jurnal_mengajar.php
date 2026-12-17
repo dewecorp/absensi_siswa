@@ -2,6 +2,8 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 
+$attendance_times = getAttendanceTimeSettings($pdo);
+
 // Check if user is logged in and has guru or wali level
 if (!isAuthorized(['guru', 'wali'])) {
     redirect('../login.php');
@@ -82,13 +84,11 @@ if (count($classes) == 1 && (!isset($_GET['kelas']) || empty($_GET['kelas']))) {
 }
 
 // Handle Form Submission (Add/Edit)
-$now_hour_jurnal = (int)date('H');
-if ($now_hour_jurnal < 7 || $now_hour_jurnal >= 14) {
-    if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_journal'])) {
-        $message = ['type' => 'error', 'text' => 'Jurnal mengajar hanya dapat diisi pukul 07:00 - 14:00 WIB.'];
-    }
+$jurnal_time_allowed = isAttendanceTimeAllowed($pdo, 'jurnal', date('H:i'));
+if (!$jurnal_time_allowed && $_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_journal'])) {
+    $message = ['type' => 'error', 'text' => getAttendanceTimeWindowMessage($pdo, 'jurnal', $attendance_times)];
 }
-if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_journal']) && $now_hour_jurnal >= 7 && $now_hour_jurnal < 14) {
+if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['save_journal']) && $jurnal_time_allowed) {
     $id_kelas = (int)$_POST['id_kelas'];
     
     // Handle jam_ke array
@@ -650,6 +650,13 @@ include '../templates/header.php';
                 <div class="breadcrumb-item active"><a href="dashboard.php">Dashboard</a></div>
                 <div class="breadcrumb-item">Jurnal Mengajar</div>
             </div>
+        </div>
+
+        <div class="alert alert-info d-flex flex-wrap align-items-center" role="status">
+            <div class="mr-3 mb-1 mb-md-0">
+                <i class="fas fa-book-open mr-1"></i> <strong>Jam Pengisian Jurnal:</strong> <?= htmlspecialchars(getAttendanceTimeWindowLabel($pdo, 'jurnal', $attendance_times)) ?> WIB
+            </div>
+            <div class="small text-muted">Jurnal mengajar dapat diisi pada rentang waktu tersebut.</div>
         </div>
 
         <?php if (isset($message)): ?>
