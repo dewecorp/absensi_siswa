@@ -73,14 +73,28 @@ if (!function_exists('simad_update_verify_checksum_signature')) {
         if (empty($keys[$keyId])) {
             return false;
         }
-        $public = base64_decode((string) $keys[$keyId], true);
-        $sig = base64_decode($signature, true);
+        // Header/database dapat membawa whitespace atau URL-encoding dari hosting.
+        $decodeBase64 = static function (string $value): string|false {
+            $value = trim(rawurldecode($value));
+            $value = preg_replace('/\s+/', '', $value) ?? $value;
+            $padding = strlen($value) % 4;
+            if ($padding !== 0) {
+                $value .= str_repeat('=', 4 - $padding);
+            }
+            return base64_decode($value, true);
+        };
+        $public = $decodeBase64((string) $keys[$keyId]);
+        $sig = $decodeBase64($signature);
         if ($public === false || $sig === false || strlen($public) !== 32 || strlen($sig) !== 64) {
             return false;
         }
 
         if (function_exists('sodium_crypto_sign_verify_detached')) {
-            return sodium_crypto_sign_verify_detached($sig, $checksum, $public);
+            try {
+                return sodium_crypto_sign_verify_detached($sig, strtolower(trim($checksum)), $public);
+            } catch (Throwable $e) {
+                // Lanjut fallback OpenSSL.
+            }
         }
 
         // Fallback hosting tanpa ext-sodium: verifikasi Ed25519 via OpenSSL.

@@ -1,6 +1,8 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
+// Update Center hosting wajib memakai rilis bertanda tangan dari Superadmin.
+require_once dirname(__DIR__) . '/features/update_client.php';
 
 function isExecAvailable(): bool {
     if (!function_exists('exec')) {
@@ -154,8 +156,7 @@ if ($request_method === 'POST' && $action === 'check_update') {
     while (ob_get_level()) ob_end_clean();
     header('Content-Type: application/json');
 
-    $is_local = isLocalRequest();
-    if ($is_local) {
+    if (isLocalRequest()) {
         echo json_encode([
             'success' => true,
             'update_available' => false,
@@ -165,16 +166,23 @@ if ($request_method === 'POST' && $action === 'check_update') {
         exit;
     }
 
-    $latest = latestSourceRelease();
-    if ($latest['sha'] === '') {
-        echo json_encode(['success' => true, 'update_available' => false, 'message' => 'Tidak bisa memeriksa pembaruan.']);
+    $signed = simad_update_check($pdo);
+    if (empty($signed['ok'])) {
+        echo json_encode(['success' => false, 'update_available' => false, 'message' => (string) ($signed['message'] ?? $signed['error'] ?? 'Gagal memeriksa rilis bertanda tangan.')]);
         exit;
     }
-
+    $release = $signed['release'] ?? null;
+    if (!$release) {
+        echo json_encode(['success' => true, 'update_available' => false, 'message' => (string) ($signed['message'] ?? 'Belum ada rilis yang diizinkan.')]);
+        exit;
+    }
     echo json_encode([
         'success' => true,
-        'sha' => $latest['sha'],
-        'version' => $latest['version'],
+        'update_available' => true,
+        'signed' => true,
+        'release' => $release,
+        'version' => $release['version'] ?? '',
+        'signature_verified' => !empty($release['signature_verified']),
     ]);
     exit;
 }
@@ -196,6 +204,36 @@ if ($request_method === 'POST' && $action === 'update_app') {
     header('Content-Type: application/json');
 
     $project_root = dirname(__DIR__);
+
+    // Jalur resmi: ambil rilis dari Superadmin, verifikasi checksum + Ed25519,
+    // lalu pasang melalui client update yang sama dengan CLI.
+    $signed = simad_update_check($pdo);
+    if (empty($signed['ok'])) {
+        failUpdateAndLock('Gagal memeriksa rilis Superadmin: ' . (string) ($signed['message'] ?? $signed['error'] ?? 'request_failed'));
+    }
+    $release = $signed['release'] ?? null;
+    if (!is_array($release)) {
+        failUpdateAndLock((string) ($signed['message'] ?? 'Belum ada rilis yang dapat dipasang.'));
+    }
+    if (empty($release['signature_verified'])) {
+        failUpdateAndLock('Rilis ditemukan, tetapi tanda tangan digital tidak valid. Pemasangan diblokir.');
+    }
+    $result = simad_update_apply($pdo, $release);
+    if (empty($result['ok'])) {
+        $error = (string) ($result['error'] ?? 'update_failed');
+        $detail = is_string($result['detail'] ?? null) ? ': ' . $result['detail'] : '';
+        failUpdateAndLock('Pembaruan gagal (' . $error . ')' . $detail);
+    }
+    appSaveRuntimeSettings(['self_update_enabled' => false]);
+    logActivity($pdo, (string) ($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Pembaruan bertanda tangan berhasil (' . (string) ($result['version'] ?? '') . ')');
+    echo json_encode([
+        'success' => true,
+        'message' => 'Aplikasi berhasil diperbarui. Update sistem otomatis dinonaktifkan kembali.',
+        'version' => $result['version'] ?? null,
+        'signature_verified' => true,
+    ]);
+    exit;
+
     $latest_source = latestSourceRelease();
 
     try {
