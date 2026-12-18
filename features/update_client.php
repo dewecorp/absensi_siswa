@@ -217,12 +217,22 @@ if (!function_exists('simad_update_check')) {
         // Pakai signature file lebih dulu; signature level rilis hanya fallback untuk data lama.
         $file = is_array($release['file'] ?? null) ? $release['file'] : [];
         $checksum = strtolower(trim((string) ($file['checksum_sha256'] ?? '')));
-        $signature = trim((string) ($file['signature'] ?? ($release['signature'] ?? '')));
-        $keyId = trim((string) ($file['signing_key_id'] ?? ($release['signing_key_id'] ?? '')));
-        $release['signature_verified'] = simad_update_verify_checksum_signature($checksum, $signature, $keyId);
-        $release['signature_source'] = !empty($file['signature']) ? 'file' : 'release';
+        $candidates = [
+            ['source' => 'file', 'signature' => trim((string) ($file['signature'] ?? '')), 'key_id' => trim((string) ($file['signing_key_id'] ?? ''))],
+            ['source' => 'release', 'signature' => trim((string) ($release['signature'] ?? '')), 'key_id' => trim((string) ($release['signing_key_id'] ?? ''))],
+        ];
+        $verified = null;
+        foreach ($candidates as $candidate) {
+            $candidateKey = $candidate['key_id'] !== '' ? $candidate['key_id'] : 'simad-release-v1';
+            if (simad_update_verify_checksum_signature($checksum, $candidate['signature'], $candidateKey)) {
+                $verified = ['source' => $candidate['source'], 'signature' => $candidate['signature'], 'key_id' => $candidateKey];
+                break;
+            }
+        }
+        $release['signature_verified'] = $verified !== null;
+        $release['signature_source'] = $verified['source'] ?? null;
         $release['signature_error'] = $release['signature_verified'] ? null : 'checksum_signature_mismatch';
-        $release['signature_key_id'] = $keyId;
+        $release['signature_key_id'] = $verified['key_id'] ?? null;
         return ['ok' => true, 'release' => $release, 'policy' => $result['policy'], 'message' => $result['message']];
     }
 }
@@ -314,7 +324,24 @@ if (!function_exists('simad_update_download')) {
         // Header download menjadi sumber utama; fallback ke signature file lalu release.
         $signature = trim((string) ($headers['x-signature'] ?? ($file['signature'] ?? ($release['signature'] ?? ''))));
         $keyId = trim((string) ($headers['x-signing-key-id'] ?? ($file['signing_key_id'] ?? ($release['signing_key_id'] ?? 'simad-release-v1'))));
-        if (!simad_update_verify_checksum_signature($checksum, $signature, $keyId)) {
+        $downloadSignatureValid = simad_update_verify_checksum_signature($checksum, $signature, $keyId);
+        if (!$downloadSignatureValid) {
+            // Sebagian proxy menghapus header X-Signature. Coba signature metadata file/release.
+            $fallbacks = [
+                [(string) ($file['signature'] ?? ''), (string) ($file['signing_key_id'] ?? 'simad-release-v1')],
+                [(string) ($release['signature'] ?? ''), (string) ($release['signing_key_id'] ?? 'simad-release-v1')],
+            ];
+            foreach ($fallbacks as [$fallbackSignature, $fallbackKey]) {
+                $fallbackKey = trim($fallbackKey) ?: 'simad-release-v1';
+                if (simad_update_verify_checksum_signature($checksum, trim($fallbackSignature), $fallbackKey)) {
+                    $signature = trim($fallbackSignature);
+                    $keyId = $fallbackKey;
+                    $downloadSignatureValid = true;
+                    break;
+                }
+            }
+        }
+        if (!$downloadSignatureValid) {
             @unlink($path);
             simad_update_record($pdo, ['release_id' => $release['release_id'] ?? null, 'version' => $release['version'] ?? null, 'action' => 'download', 'status' => 'failed', 'checksum_verified' => true, 'signature_verified' => false, 'message' => 'signature_invalid']);
             return ['ok' => false, 'error' => 'signature_invalid'];

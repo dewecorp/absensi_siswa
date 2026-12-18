@@ -216,7 +216,16 @@ if ($request_method === 'POST' && $action === 'update_app') {
         failUpdateAndLock((string) ($signed['message'] ?? 'Belum ada rilis yang dapat dipasang.'));
     }
     if (empty($release['signature_verified'])) {
-        failUpdateAndLock('Rilis ditemukan, tetapi tanda tangan digital tidak valid. Pemasangan diblokir.');
+        $fileMeta = is_array($release['file'] ?? null) ? $release['file'] : [];
+        $sig = trim((string) ($fileMeta['signature'] ?? ($release['signature'] ?? '')));
+        $key = trim((string) ($fileMeta['signing_key_id'] ?? ($release['signing_key_id'] ?? '')));
+        $sigBytes = base64_decode($sig, true);
+        $diag = 'checksum=' . substr((string) ($fileMeta['checksum_sha256'] ?? ''), 0, 12)
+            . ', signature_chars=' . strlen($sig)
+            . ', signature_bytes=' . ($sigBytes === false ? 'invalid' : strlen($sigBytes))
+            . ', key_id=' . ($key !== '' ? $key : 'default');
+        error_log('[SIMAD UPDATE] signature_invalid ' . $diag);
+        failUpdateAndLock('Rilis ditemukan, tetapi tanda tangan digital tidak valid. Pemasangan diblokir. Detail: ' . $diag);
     }
     $result = simad_update_apply($pdo, $release);
     if (empty($result['ok'])) {
