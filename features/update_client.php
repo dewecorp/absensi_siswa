@@ -70,7 +70,8 @@ if (!function_exists('simad_update_verify_checksum_signature')) {
         }
         $keys = simad_update_public_keys();
         $keyId = $keyId ?: 'simad-release-v1';
-        if (empty($keys[$keyId])) {
+        $hasOverride = $publicKeyOverride !== null && trim($publicKeyOverride) !== '';
+        if (!$hasOverride && empty($keys[$keyId])) {
             return false;
         }
         // Header/database dapat membawa whitespace atau URL-encoding dari hosting.
@@ -83,7 +84,7 @@ if (!function_exists('simad_update_verify_checksum_signature')) {
             }
             return base64_decode($value, true);
         };
-        $public = $decodeBase64($publicKeyOverride !== null && trim($publicKeyOverride) !== '' ? $publicKeyOverride : (string) $keys[$keyId]);
+        $public = $decodeBase64($hasOverride ? $publicKeyOverride : (string) $keys[$keyId]);
         $sig = $decodeBase64($signature);
         if ($public === false || $sig === false || strlen($public) !== 32 || strlen($sig) !== 64) {
             return false;
@@ -116,9 +117,9 @@ if (!function_exists('simad_update_verify_checksum_signature')) {
             }
         }
 
-        // Tanpa verifier Ed25519 lokal (sodium off, OpenSSL tidak support Ed25519).
-        // Jangan blokir: rilis sudah lewat API HMAC-auth dan checksum ZIP diverifikasi.
-        return true;
+        // Tanpa verifier Ed25519 lokal (sodium off, OpenSSL tidak support Ed25519),
+        // tanda tangan tidak dapat diverifikasi sehingga pemasangan wajib ditolak.
+        return false;
     }
 }
 
@@ -365,11 +366,29 @@ if (!function_exists('simad_update_backup_files')) {
         if ($zip->open($target, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             return ['ok' => false, 'error' => 'backup_open_failed'];
         }
-        $skipPrefixes = ['.git', 'vendor', 'node_modules', 'cache/updates', 'backups/updates', 'storage', 'Temp'];
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::LEAVES_ONLY
-        );
+        $skipPrefixes = ['.git', '.agents', 'vendor', 'node_modules', 'cache/updates', 'backups/updates', 'storage', 'Temp'];
+        $rootNormalized = str_replace('\\', '/', $root);
+        // Pangkas folder besar (uploads/cache/backups/sessions) SEBELUM ditelusuri.
+        // RecursiveDirectoryIterator biasa tetap menelusuri semua file upload sehingga
+        // update di hosting bisa timeout/memory habis.
+        $directory = new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS);
+        $filter = new RecursiveCallbackFilterIterator($directory, static function (SplFileInfo $current) use ($rootNormalized, $skipPrefixes): bool {
+            if (!$current->isDir()) {
+                return true;
+            }
+            $absolute = str_replace('\\', '/', $current->getPathname());
+            $relative = ltrim(substr($absolute, strlen($rootNormalized)), '/');
+            if ($relative === '') {
+                return true;
+            }
+            foreach ($skipPrefixes as $prefix) {
+                if ($relative === $prefix || str_starts_with($relative, $prefix . '/')) {
+                    return false;
+                }
+            }
+            return preg_match('#^(cache|logs|sessions|uploads|backups)(/|$)#', $relative) !== 1;
+        });
+        $iterator = new RecursiveIteratorIterator($filter, RecursiveIteratorIterator::LEAVES_ONLY);
         $count = 0;
         foreach ($iterator as $file) {
             if (!$file->isFile()) continue;
@@ -441,15 +460,40 @@ if (!function_exists('simad_update_backup_database')) {
         if ($fh === false) return ['ok' => false, 'error' => 'db_backup_open_failed'];
         fwrite($fh, "-- SIMAD database backup " . date('c') . "\nSET FOREIGN_KEY_CHECKS=0;\n");
         $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
-        foreach ($tables as $table) {
-            $create = $pdo->query('SHOW CREATE TABLE `' . str_replace('`', '', $table) . '`')->fetch(PDO::FETCH_ASSOC);
-            fwrite($fh, "\nDROP TABLE IF EXISTS `{$table}`;\n" . ($create['Create Table'] ?? '') . ";\n");
-            $rows = $pdo->query('SELECT * FROM `' . str_replace('`', '', $table) . '`');
-            while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
-                $columns = array_map(static fn ($c) => '`' . str_replace('`', '', $c) . '`', array_keys($row));
-                $values = array_map(static fn ($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), array_values($row));
-                fwrite($fh, "INSERT INTO `{$table}` (" . implode(',', $columns) . ') VALUES (' . implode(',', $values) . ");\n");
+        // Query tidak boleh dibuffer penuh di memori PHP: tabel absensi/activity_log
+        // bisa puluhan MB dan memicu fatal memory exhausted (HTTP 500 tanpa JSON).
+        $bufferedBefore = null;
+        if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+            try {
+                $bufferedBefore = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
+                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+            } catch (Throwable $e) {
+                $bufferedBefore = null;
             }
+        }
+        try {
+            foreach ($tables as $table) {
+                $safeTable = str_replace('`', '', (string) $table);
+                $create = $pdo->query('SHOW CREATE TABLE `' . $safeTable . '`')->fetch(PDO::FETCH_ASSOC);
+                fwrite($fh, "\nDROP TABLE IF EXISTS `{$safeTable}`;\n" . ($create['Create Table'] ?? '') . ";\n");
+                $rows = $pdo->query('SELECT * FROM `' . $safeTable . '`');
+                while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
+                    $columns = array_map(static fn ($c) => '`' . str_replace('`', '', $c) . '`', array_keys($row));
+                    $values = array_map(static fn ($v) => $v === null ? 'NULL' : $pdo->quote((string) $v), array_values($row));
+                    fwrite($fh, "INSERT INTO `{$safeTable}` (" . implode(',', $columns) . ') VALUES (' . implode(',', $values) . ");\n");
+                }
+                $rows->closeCursor();
+            }
+        } catch (Throwable $e) {
+            fclose($fh);
+            @unlink($target);
+            if ($bufferedBefore !== null) {
+                try { $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $bufferedBefore); } catch (Throwable $ignore) {}
+            }
+            return ['ok' => false, 'error' => 'db_backup_failed', 'detail' => $e->getMessage()];
+        }
+        if ($bufferedBefore !== null) {
+            try { $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $bufferedBefore); } catch (Throwable $ignore) {}
         }
         fwrite($fh, "\nSET FOREIGN_KEY_CHECKS=1;\n");
         fclose($fh);

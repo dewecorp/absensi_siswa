@@ -1508,7 +1508,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                 <?php if (getUserLevel() === 'admin'): ?>
                 (function checkUpdate() {
                     if (isLocalHost()) return;
-                    var lastSha = localStorage.getItem('simad_last_sha') || '';
+                    var lastReleaseKey = localStorage.getItem('simad_last_release') || '';
                     $.ajax({
                         url: 'perbarui_aplikasi.php',
                         type: 'POST',
@@ -1516,11 +1516,19 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                         dataType: 'json',
                         timeout: 15000,
                         success: function(res) {
-                            if (!res.sha || res.sha === lastSha) return;
-                            localStorage.setItem('simad_last_sha', res.sha);
+                            if (!res.success || !res.update_available || !res.release) return;
+                            var release = res.release || {};
+                            var releaseKey = String(release.release_id || '') + ':' + String(release.version || '');
+                            // Konfirmasi hanya muncul bila Superadmin membuka rilis baru
+                            // yang belum pernah ditolak/diingat di browser admin ini.
+                            if (!releaseKey || releaseKey === lastReleaseKey) return;
+                            var versionText = release.version ? 'v' + release.version : 'baru';
+                            var releaseName = release.name ? String(release.name) : '';
                             Swal.fire({
                                 title: 'Pembaruan Tersedia!',
-                                html: 'Versi baru tersedia. Update sekarang?',
+                                html: '<div style="font-size:14px;line-height:1.55">Versi <b>' + versionText + '</b> telah tersedia.'
+                                    + (releaseName ? '<br><span style="color:#64748b">' + releaseName.replace(/[<>&]/g, '') + '</span>' : '')
+                                    + '<br><br>Pasang pembaruan sekarang?</div>',
                                 icon: 'info',
                                 showCancelButton: true,
                                 confirmButtonColor: '#3085d6',
@@ -1530,6 +1538,8 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                             }).then((result) => {
                                 if (result.isConfirmed) {
                                     runUpdateProcess();
+                                } else {
+                                    localStorage.setItem('simad_last_release', releaseKey);
                                 }
                             });
                         }
@@ -1553,6 +1563,7 @@ if ($__flash_success !== '' || $__flash_error !== ''):
                             dataType: 'json',
                             success: function(response) {
                                 if (response.success) {
+                                    localStorage.removeItem('simad_last_release');
                                     selfUpdateEnabled = false;
                                     if (btnToggleUpdate) {
                                         btnToggleUpdate.setAttribute('data-enabled', '0');

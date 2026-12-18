@@ -116,7 +116,11 @@ function appSaveRuntimeSettings(array $settings): bool {
         'self_update_enabled' => !empty($settings['self_update_enabled']),
     ];
     $php = "<?php\nreturn " . var_export($allowed, true) . ";\n";
-    return @file_put_contents($path, $php, LOCK_EX) !== false;
+    $ok = @file_put_contents($path, $php, LOCK_EX) !== false;
+    if ($ok && function_exists('opcache_invalidate')) {
+        @opcache_invalidate($path, true);
+    }
+    return $ok;
 }
 
 function appRuntimeBool(string $key, bool $default = false): bool {
@@ -125,6 +129,26 @@ function appRuntimeBool(string $key, bool $default = false): bool {
         return filter_var($settings[$key], FILTER_VALIDATE_BOOLEAN);
     }
     return $default;
+}
+
+/**
+ * Baca runtime_settings.php langsung dari disk (bypass OPcache/cache stat).
+ * Dipakai endpoint update agar set_self_update langsung berlaku pada request
+ * berikutnya di hosting yang OPcache-nya tidak otomatis reset.
+ */
+function appRuntimeBoolFresh(string $key, bool $default = false): bool {
+    $path = appRuntimeSettingsPath();
+    if (!is_file($path)) {
+        return $default;
+    }
+    if (function_exists('opcache_invalidate')) {
+        @opcache_invalidate($path, true);
+    }
+    $settings = @include $path;
+    if (!is_array($settings) || !array_key_exists($key, $settings)) {
+        return $default;
+    }
+    return filter_var($settings[$key], FILTER_VALIDATE_BOOLEAN);
 }
 
 function appEnvBool(string $key, bool $default = false): bool {
