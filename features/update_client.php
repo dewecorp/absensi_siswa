@@ -214,6 +214,29 @@ if (!function_exists('simad_update_check')) {
         if (!$release) {
             return ['ok' => true, 'release' => null, 'message' => $result['message'] ?: 'Belum ada rilis yang diizinkan.', 'policy' => $result['policy']];
         }
+        // Jangan pernah menawarkan/memasang rilis yang lebih lama dari versi
+        // terpasang. Deployment lama yang masih pending di Superadmin bisa
+        // menunjuk rilis usang dan akan menimpa kode yang lebih baru.
+        $currentVersion = simad_update_version();
+        $candidateVersion = trim((string) ($release['version'] ?? ''));
+        if ($currentVersion !== '' && $candidateVersion !== '') {
+            if (ctype_digit($currentVersion) && ctype_digit($candidateVersion)) {
+                $cmp = strlen($currentVersion) <=> strlen($candidateVersion);
+                if ($cmp === 0) {
+                    $cmp = strcmp($currentVersion, $candidateVersion) <=> 0;
+                }
+            } else {
+                $cmp = version_compare($currentVersion, $candidateVersion);
+            }
+            if ($cmp >= 0) {
+                return [
+                    'ok' => true,
+                    'release' => null,
+                    'message' => 'Aplikasi sudah memakai versi terbaru (' . $currentVersion . ').',
+                    'policy' => $result['policy'],
+                ];
+            }
+        }
         // Tanda tangan paket melekat pada release_files dan menandatangani checksum ZIP.
         // Pakai signature file lebih dulu; signature level rilis hanya fallback untuk data lama.
         $file = is_array($release['file'] ?? null) ? $release['file'] : [];
@@ -350,6 +373,265 @@ if (!function_exists('simad_update_download')) {
         }
         simad_update_record($pdo, ['release_id' => $release['release_id'] ?? null, 'version' => $release['version'] ?? null, 'action' => 'download', 'status' => 'verified', 'checksum_verified' => true, 'signature_verified' => true]);
         return ['ok' => true, 'path' => $path, 'checksum' => $checksum, 'signature' => $signature, 'key_id' => $keyId];
+    }
+}
+
+if (!function_exists('simad_update_is_protected_path')) {
+    function simad_update_is_protected_path(string $relative, bool $restoring = false): bool
+    {
+        $relative = ltrim(str_replace('\\', '/', $relative), '/');
+        if ($relative === '') {
+            return true;
+        }
+        $top = explode('/', $relative)[0];
+        $protectedTop = [
+            'uploads', 'cache', 'backups', 'sessions', 'vendor', 'node_modules',
+            '.git', '.agents', 'Temp', 'tests', 'logs', 'storage',
+        ];
+        if (in_array($top, $protectedTop, true)) {
+            return true;
+        }
+        if (str_starts_with($relative, 'assets/uploads/')) {
+            return true;
+        }
+        $protectedFiles = [
+            '.env',
+            'config/database.php',
+            'config/runtime_settings.php',
+            'config/feature_client.php',
+            'config/signing_public_keys.php',
+            'config/.htaccess',
+            'features/license_store.php',
+            'cache/license_local.json',
+        ];
+        if (!$restoring) {
+            $protectedFiles[] = 'version.txt';
+        }
+        return in_array($relative, $protectedFiles, true);
+    }
+}
+
+if (!function_exists('simad_update_zip_root_prefix')) {
+    function simad_update_zip_root_prefix(ZipArchive $zip): string
+    {
+        $tops = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = str_replace('\\', '/', (string) $zip->getNameIndex($i));
+            if ($name === '' || str_ends_with($name, '/')) {
+                continue;
+            }
+            $pos = strpos($name, '/');
+            if ($pos === false) {
+                return '';
+            }
+            $top = substr($name, 0, $pos);
+            if ($top === '') {
+                return '';
+            }
+            $tops[$top] = true;
+            if (count($tops) > 1) {
+                return '';
+            }
+        }
+        return count($tops) === 1 ? array_key_first($tops) . '/' : '';
+    }
+}
+
+if (!function_exists('simad_update_zip_is_legacy_updater')) {
+    function simad_update_zip_is_legacy_updater(ZipArchive $zip, string $prefix): bool
+    {
+        $needle = $prefix . 'admin/perbarui_aplikasi.php';
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $name = str_replace('\\', '/', (string) $zip->getNameIndex($i));
+            if ($name !== $needle) {
+                continue;
+            }
+            $stream = @$zip->getStream((string) $zip->getNameIndex($i));
+            if (!$stream) {
+                return true;
+            }
+            $content = stream_get_contents($stream, 60000);
+            fclose($stream);
+            if (!is_string($content)) {
+                return true;
+            }
+            // Endpoint modern selalu memuat client update bertanda tangan.
+            return strpos($content, 'features/update_client.php') === false
+                && strpos($content, 'simad_update_check') === false;
+        }
+        return true;
+    }
+}
+
+if (!function_exists('simad_update_zip_plan')) {
+    function simad_update_zip_plan(ZipArchive $zip, string $root): array
+    {
+        $prefix = simad_update_zip_root_prefix($zip);
+        $root = rtrim($root, '/\\');
+        $legacyUpdater = simad_update_zip_is_legacy_updater($zip, $prefix);
+        $updaterCritical = [
+            'admin/perbarui_aplikasi.php',
+            'config/functions.php',
+            'templates/header.php',
+            'features/update_client.php',
+            'features/license.php',
+        ];
+        $changes = [];
+        $migrations = [];
+        $skipped = 0;
+        $unchanged = 0;
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $rawName = (string) $zip->getNameIndex($i);
+            $name = str_replace('\\', '/', $rawName);
+            if ($name === '' || str_ends_with($name, '/')) {
+                continue;
+            }
+            if (strpos($name, '..') !== false || str_starts_with($name, '/') || preg_match('#^[A-Za-z]:#', $name)) {
+                return ['ok' => false, 'error' => 'unsafe_archive_path'];
+            }
+            $relative = ($prefix !== '' && str_starts_with($name, $prefix)) ? substr($name, strlen($prefix)) : $name;
+            $relative = ltrim($relative, '/');
+            if ($relative === '') {
+                continue;
+            }
+            if (simad_update_is_protected_path($relative)) {
+                $skipped++;
+                continue;
+            }
+            // Rilis lama (sebelum client bertanda tangan) tidak boleh menimpa
+            // endpoint/header/fungsi updater yang sudah diperbaiki.
+            if ($legacyUpdater && in_array($relative, $updaterCritical, true)) {
+                $skipped++;
+                continue;
+            }
+            if (preg_match('#^(database/migrations|migrations)/[^/]+\.sql$#', $relative)) {
+                $migrations[] = ['index' => $i, 'name' => $rawName, 'relative' => $relative];
+            }
+            $stat = $zip->statIndex($i);
+            if (!is_array($stat)) {
+                continue;
+            }
+            $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            $changed = true;
+            if (is_file($target)) {
+                $localSize = @filesize($target);
+                $entrySize = (int) ($stat['size'] ?? -1);
+                if ($localSize !== false && $localSize === $entrySize) {
+                    $localCrcHex = @hash_file('crc32b', $target);
+                    $entryCrc = (int) ($stat['crc'] ?? -1);
+                    if ($entryCrc < 0) {
+                        $entryCrc += 4294967296;
+                    }
+                    if ($localCrcHex !== false && $entryCrc === (int) hexdec($localCrcHex)) {
+                        $changed = false;
+                    }
+                }
+            }
+            if ($changed) {
+                $changes[] = [
+                    'index' => $i,
+                    'name' => $rawName,
+                    'relative' => $relative,
+                    'target' => $target,
+                    'size' => (int) ($stat['size'] ?? 0),
+                ];
+            } else {
+                $unchanged++;
+            }
+        }
+        return [
+            'ok' => true,
+            'prefix' => $prefix,
+            'changes' => $changes,
+            'migrations' => $migrations,
+            'unchanged' => $unchanged,
+            'skipped' => $skipped,
+        ];
+    }
+}
+
+if (!function_exists('simad_update_backup_changed_files')) {
+    function simad_update_backup_changed_files(array $changes): array
+    {
+        if (!class_exists('ZipArchive')) {
+            return ['ok' => false, 'error' => 'zip_extension_missing'];
+        }
+        simad_update_ensure_dirs();
+        $root = simad_update_root();
+        $target = simad_update_dirs()['backup'] . '/files-' . date('Ymd-His') . '.zip';
+        $zip = new ZipArchive();
+        if ($zip->open($target, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            return ['ok' => false, 'error' => 'backup_open_failed'];
+        }
+        $count = 0;
+        $seen = [];
+        foreach ($changes as $change) {
+            $relative = (string) ($change['relative'] ?? '');
+            if ($relative === '' || isset($seen[$relative])) {
+                continue;
+            }
+            $absolute = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            if (is_file($absolute)) {
+                $zip->addFile($absolute, $relative);
+                $seen[$relative] = true;
+                $count++;
+            }
+        }
+        // Simpan version.txt agar rollback mengembalikan versi lama juga.
+        $versionFile = $root . DIRECTORY_SEPARATOR . 'version.txt';
+        if (is_file($versionFile) && !isset($seen['version.txt'])) {
+            $zip->addFile($versionFile, 'version.txt');
+        }
+        $zip->close();
+        return ['ok' => true, 'path' => $target, 'files' => $count];
+    }
+}
+
+if (!function_exists('simad_update_copy_from_zip')) {
+    function simad_update_copy_from_zip(ZipArchive $zip, array $changes, bool $restoring = false): array
+    {
+        $copied = 0;
+        foreach ($changes as $change) {
+            $relative = (string) ($change['relative'] ?? '');
+            $target = (string) ($change['target'] ?? '');
+            $name = (string) ($change['name'] ?? '');
+            if ($relative === '' || $target === '' || (!$restoring && simad_update_is_protected_path($relative))) {
+                continue;
+            }
+            $dir = dirname($target);
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                return ['ok' => false, 'error' => 'mkdir_failed', 'path' => $relative];
+            }
+            $in = $zip->getStream($name);
+            if (!$in) {
+                return ['ok' => false, 'error' => 'zip_stream_failed', 'path' => $relative];
+            }
+            $tmp = $target . '.simad-new-' . bin2hex(random_bytes(4));
+            $out = @fopen($tmp, 'wb');
+            if (!$out) {
+                fclose($in);
+                return ['ok' => false, 'error' => 'temp_open_failed', 'path' => $relative];
+            }
+            $bytes = stream_copy_to_stream($in, $out);
+            fclose($in);
+            fclose($out);
+            if ($bytes === false) {
+                @unlink($tmp);
+                return ['ok' => false, 'error' => 'copy_failed', 'path' => $relative];
+            }
+            if (!@rename($tmp, $target)) {
+                if (!@copy($tmp, $target)) {
+                    @unlink($tmp);
+                    return ['ok' => false, 'error' => 'copy_failed', 'path' => $relative];
+                }
+                @unlink($tmp);
+            }
+            if (function_exists('opcache_invalidate')) {
+                @opcache_invalidate($target, true);
+            }
+            $copied++;
+        }
+        return ['ok' => true, 'copied' => $copied];
     }
 }
 
@@ -539,15 +821,11 @@ if (!function_exists('simad_update_extract')) {
 if (!function_exists('simad_update_copy_files')) {
     function simad_update_copy_files(string $source, string $destination, bool $restoring = false): array
     {
-        $protectedTop = ['config', 'uploads', 'cache', 'backups', 'sessions', 'vendor', 'node_modules', '.git', 'Temp'];
-        $protectedFiles = $restoring ? ['.env'] : ['.env', 'version.txt'];
         $copied = 0;
         $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($source, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
         foreach ($iterator as $item) {
             $relative = ltrim(str_replace('\\', '/', substr($item->getPathname(), strlen($source))), '/');
-            $top = explode('/', $relative)[0];
-            if (in_array($top, $protectedTop, true)) continue;
-            if (in_array($relative, $protectedFiles, true)) continue;
+            if (simad_update_is_protected_path($relative, $restoring)) continue;
             $target = rtrim($destination, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
             if ($item->isDir()) {
                 if (!is_dir($target) && !@mkdir($target, 0775, true) && !is_dir($target)) {
@@ -557,12 +835,53 @@ if (!function_exists('simad_update_copy_files')) {
             }
             $dir = dirname($target);
             if (!is_dir($dir)) @mkdir($dir, 0775, true);
-            if (!@copy($item->getPathname(), $target)) {
+            $tmp = $target . '.simad-restore-' . bin2hex(random_bytes(4));
+            if (!@copy($item->getPathname(), $tmp) || !@rename($tmp, $target)) {
+                @unlink($tmp);
                 return ['ok' => false, 'error' => 'copy_failed', 'path' => $relative];
+            }
+            if (function_exists('opcache_invalidate')) {
+                @opcache_invalidate($target, true);
             }
             $copied++;
         }
         return ['ok' => true, 'copied' => $copied];
+    }
+}
+
+if (!function_exists('simad_update_extract_migrations')) {
+    function simad_update_extract_migrations(ZipArchive $zip, array $migrations, string $stage): array
+    {
+        if (!$migrations) {
+            return ['ok' => true, 'root' => $stage];
+        }
+        foreach ($migrations as $migration) {
+            $relative = ltrim((string) ($migration['relative'] ?? ''), '/');
+            if ($relative === '' || strpos($relative, '..') !== false) {
+                return ['ok' => false, 'error' => 'unsafe_archive_path'];
+            }
+            $target = rtrim($stage, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            $dir = dirname($target);
+            if (!is_dir($dir) && !@mkdir($dir, 0775, true) && !is_dir($dir)) {
+                return ['ok' => false, 'error' => 'mkdir_failed', 'path' => $relative];
+            }
+            $in = $zip->getStream((string) $migration['name']);
+            if (!$in) {
+                return ['ok' => false, 'error' => 'zip_stream_failed', 'path' => $relative];
+            }
+            $out = @fopen($target, 'wb');
+            if (!$out) {
+                fclose($in);
+                return ['ok' => false, 'error' => 'temp_open_failed', 'path' => $relative];
+            }
+            $bytes = stream_copy_to_stream($in, $out);
+            fclose($in);
+            fclose($out);
+            if ($bytes === false) {
+                return ['ok' => false, 'error' => 'extract_failed', 'path' => $relative];
+            }
+        }
+        return ['ok' => true, 'root' => rtrim($stage, '/\\')];
     }
 }
 
@@ -643,6 +962,19 @@ if (!function_exists('simad_update_apply')) {
         $fromVersion = simad_update_version();
         $releaseId = $release['release_id'] ?? null;
         $toVersion = (string) ($release['version'] ?? '');
+        if ($toVersion !== '' && $fromVersion !== '') {
+            if (ctype_digit($fromVersion) && ctype_digit($toVersion)) {
+                $cmp = strlen($fromVersion) <=> strlen($toVersion);
+                if ($cmp === 0) {
+                    $cmp = strcmp($fromVersion, $toVersion) <=> 0;
+                }
+            } else {
+                $cmp = version_compare($fromVersion, $toVersion);
+            }
+            if ($cmp >= 0) {
+                return ['ok' => false, 'error' => 'already_up_to_date', 'current_version' => $fromVersion, 'version' => $toVersion];
+            }
+        }
         if (!simad_feature_credentials_configured()) {
             return ['ok' => false, 'error' => 'credentials_missing'];
         }
@@ -650,34 +982,92 @@ if (!function_exists('simad_update_apply')) {
         $download = simad_update_download($pdo, $release);
         if (!$download['ok']) return $download;
 
-        $fileBackup = simad_update_backup_files();
+        // Update diferensial: baca ZIP lebih dulu, hitung file yang benar-benar
+        // berubah (ukuran + CRC32), lalu backup dan tulis HANYA file itu.
+        // Tanpa ini setiap update menyalin ~1000 file dan backup seluruh source
+        // sehingga di hosting lambat/timeout.
+        if (!class_exists('ZipArchive')) {
+            return ['ok' => false, 'error' => 'zip_extension_missing'];
+        }
+        $zip = new ZipArchive();
+        if ($zip->open($download['path']) !== true) {
+            return ['ok' => false, 'error' => 'extract_open_failed'];
+        }
+        $plan = simad_update_zip_plan($zip, simad_update_root());
+        if (empty($plan['ok'])) {
+            $zip->close();
+            simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'failed', 'message' => (string) ($plan['error'] ?? 'plan_failed')]);
+            return $plan;
+        }
+        $changes = $plan['changes'];
+
+        $fileBackup = simad_update_backup_changed_files($changes);
         if (!$fileBackup['ok']) {
+            $zip->close();
             return ['ok' => false, 'error' => 'file_backup_failed', 'detail' => $fileBackup];
         }
-        $dbBackup = simad_update_backup_database($pdo);
-        $dbBackupPath = $dbBackup['ok'] ? $dbBackup['path'] : null;
+        $dbBackup = ['ok' => false, 'skipped' => true];
+        $dbBackupPath = null;
+        // Migrasi SQL hanya butuh backup database saat paket memang membawa SQL baru.
+        $pendingMigrations = [];
+        if (!empty($plan['migrations'])) {
+            $appliedRows = [];
+            try {
+                $hasTable = (bool) $pdo->query("SHOW TABLES LIKE 'simad_schema_migrations'")->fetchColumn();
+                if ($hasTable) {
+                    $appliedRows = $pdo->query('SELECT migration FROM simad_schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+                }
+            } catch (Throwable $e) {
+                $appliedRows = [];
+            }
+            foreach ($plan['migrations'] as $migration) {
+                $name = basename((string) ($migration['relative'] ?? ''));
+                if ($name !== '' && !in_array($name, $appliedRows, true)) {
+                    $pendingMigrations[] = $migration;
+                }
+            }
+            if ($pendingMigrations) {
+                $dbBackup = simad_update_backup_database($pdo);
+                $dbBackupPath = $dbBackup['ok'] ? $dbBackup['path'] : null;
+            }
+        }
 
         simad_update_maintenance(true, 'Memasang pembaruan SIMAD ' . $toVersion);
+
         $staging = simad_update_dirs()['work'] . '/stage-' . date('Ymd-His');
-        $extracted = simad_update_extract($download['path'], $staging);
-        if (!$extracted['ok']) {
-            simad_update_maintenance(false);
-            simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'failed', 'message' => $extracted['error'], 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
-            return $extracted;
-        }
-
-        $migrations = simad_update_run_migrations($pdo, $extracted['root']);
-        if (!$migrations['ok']) {
-            simad_update_restore_files($pdo, $fileBackup['path']);
-            if ($dbBackupPath) {
-                simad_update_restore_database($pdo, $dbBackupPath);
+        if ($pendingMigrations) {
+            if (is_dir($staging)) {
+                $cleanup = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($staging, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($cleanup as $item) {
+                    $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+                }
+                @rmdir($staging);
             }
-            simad_update_maintenance(false);
-            simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'rolled_back', 'message' => 'Migrasi gagal: ' . ($migrations['message'] ?? $migrations['error']), 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
-            return ['ok' => false, 'error' => 'migration_failed', 'detail' => $migrations];
+            @mkdir($staging, 0775, true);
+            $prepared = simad_update_extract_migrations($zip, $plan['migrations'], $staging);
+            if (!$prepared['ok']) {
+                $zip->close();
+                simad_update_maintenance(false);
+                simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'failed', 'message' => (string) ($prepared['error'] ?? 'extract_failed'), 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
+                return $prepared;
+            }
+            $migrations = simad_update_run_migrations($pdo, $prepared['root']);
+            if (!$migrations['ok']) {
+                simad_update_restore_files($pdo, $fileBackup['path']);
+                if ($dbBackupPath) {
+                    simad_update_restore_database($pdo, $dbBackupPath);
+                }
+                $zip->close();
+                simad_update_maintenance(false);
+                simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'rolled_back', 'message' => 'Migrasi gagal: ' . ($migrations['message'] ?? $migrations['error']), 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
+                return ['ok' => false, 'error' => 'migration_failed', 'detail' => $migrations];
+            }
+        } else {
+            $migrations = ['ok' => true, 'applied' => 0, 'message' => 'Tidak ada migrasi baru pada paket.'];
         }
 
-        $copy = simad_update_copy_files($extracted['root'], simad_update_root());
+        $copy = simad_update_copy_from_zip($zip, $changes);
+        $zip->close();
         if (!$copy['ok']) {
             simad_update_restore_files($pdo, $fileBackup['path']);
             if ($dbBackupPath) {
@@ -687,6 +1077,9 @@ if (!function_exists('simad_update_apply')) {
             simad_update_record($pdo, ['release_id' => $releaseId, 'version' => $toVersion, 'from_version' => $fromVersion, 'action' => 'install', 'status' => 'rolled_back', 'message' => 'Copy gagal: ' . ($copy['path'] ?? $copy['error']), 'backup_path' => $fileBackup['path'], 'backup_db_path' => $dbBackupPath]);
             return ['ok' => false, 'error' => 'copy_failed', 'detail' => $copy];
         }
+        $copy['unchanged'] = $plan['unchanged'];
+        $copy['skipped'] = $plan['skipped'];
+        $copy['total_changes'] = count($changes);
 
         file_put_contents(simad_update_root() . '/version.txt', $toVersion);
         simad_update_maintenance(false);
