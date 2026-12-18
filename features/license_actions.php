@@ -538,8 +538,9 @@ if (!function_exists('simad_license_recent_audits')) {
     function simad_license_recent_audits(PDO $pdo, int $limit = 20): array
     {
         simad_license_schema($pdo);
+        simad_license_prune_audit_log($pdo, 24);
         $limit = max(1, min(100, $limit));
-        $stmt = $pdo->query("SELECT event_time, action, status, actor_type, actor_name, note FROM tb_license_audit_log ORDER BY id DESC LIMIT " . (int) $limit);
+        $stmt = $pdo->query("SELECT event_time, action, status, actor_type, actor_name, note FROM tb_license_audit_log WHERE event_time >= DATE_SUB(NOW(), INTERVAL 24 HOUR) ORDER BY id DESC LIMIT " . (int) $limit);
         return $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
     }
 }

@@ -172,8 +172,27 @@ if (!function_exists('simad_license_audit')) {
                 $note !== '' ? mb_substr($note, 0, 1000) : null,
                 PHP_SAPI === 'cli' ? 'cli' : mb_substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 64),
             ]);
+            simad_license_prune_audit_log($pdo, 24);
         } catch (Throwable $e) {
             error_log('License audit log failed: ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('simad_license_prune_audit_log')) {
+    /**
+     * Hapus riwayat aktivitas lisensi yang lebih tua dari batas retensi.
+     * Default 24 jam agar box riwayat aktivasi tidak menumpuk data lama.
+     */
+    function simad_license_prune_audit_log(PDO $pdo, int $hours = 24): int
+    {
+        $hours = max(1, $hours);
+        try {
+            $deleted = $pdo->exec("DELETE FROM tb_license_audit_log WHERE event_time < DATE_SUB(NOW(), INTERVAL {$hours} HOUR)");
+            return $deleted !== false ? (int) $deleted : 0;
+        } catch (Throwable $e) {
+            error_log('License audit prune failed: ' . $e->getMessage());
+            return 0;
         }
     }
 }

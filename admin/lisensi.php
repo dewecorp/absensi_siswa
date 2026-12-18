@@ -192,71 +192,534 @@ $badgeMap = [
     'grace_period' => 'warning',
 ];
 $statusBadge = $badgeMap[strtolower((string) $lic['status'])] ?? 'secondary';
+$connectionLabel = 'Belum dikonfigurasi';
+$connectionBadge = 'secondary';
+if ($superadminConfigured) {
+    if (!empty($conn['last_error'])) {
+        $connectionLabel = 'Gangguan';
+        $connectionBadge = 'danger';
+    } elseif (!empty($conn['last_sync_at'])) {
+        $connectionLabel = 'Terhubung';
+        $connectionBadge = 'success';
+    } else {
+        $connectionLabel = 'Belum pernah sinkron';
+        $connectionBadge = 'warning';
+    }
+}
 
 include __DIR__ . '/../templates/header.php';
 include __DIR__ . '/../templates/sidebar.php';
 ?>
 
 <style>
-.license-page .info-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: #858796; font-weight: 700; margin-bottom: .2rem; }
-.license-page .info-value { font-size: .95rem; color: #3a3b45; font-weight: 600; word-break: break-word; }
-.license-page .info-box { padding: .75rem 0; border-bottom: 1px solid #f1f1f4; }
-.license-page .info-box:last-child { border-bottom: 0; }
-.license-page .feature-pill { display:inline-flex; align-items:center; gap:.35rem; padding:.25rem .6rem; border-radius:999px; font-size:.72rem; font-weight:600; }
-.license-page .feature-pill.on { background:#eaf7ee; color:#1f7a3f; }
-.license-page .feature-pill.off { background:#f8f9fc; color:#858796; }
-.license-page .skeleton-note { font-size: .78rem; color: #858796; }
-.license-page .card { border: 1px solid #e9edf5; border-radius: 16px; box-shadow: 0 8px 24px rgba(20, 35, 70, .06); }
-.license-page .card-header { background: #fff; border-bottom: 1px solid #f0f3f8; border-radius: 16px 16px 0 0; padding: 1rem 1.25rem; }
-.license-page .card-header h6 { font-size: .95rem; letter-spacing: .01em; }
-.license-page .info-label { color: #8a93a6; }
-.license-page .info-value { color: #1f2a44; }
-.license-page .info-box { border-bottom-color: #f1f4f9; }
-.license-page .table thead th { border-top: 0; border-bottom: 1px solid #e9edf5; background: #f7f9fc; color: #7b8499; font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; }
-.license-page .table td { border-top: 1px solid #f2f4f9; vertical-align: middle; }
-.license-page .table-hover tbody tr:hover { background: #f8faff; }
-.license-page .badge { border-radius: 999px; padding: .42em .7em; font-weight: 600; letter-spacing: .01em; }
-.license-page .btn { border-radius: 10px; font-weight: 600; }
-.license-page .form-control { border-radius: 10px; border-color: #e1e6f0; }
-.license-page .form-control:focus { border-color: #b9c6ff; box-shadow: 0 0 0 .2rem rgba(78, 115, 223, .12); }
-.license-page .feature-pill { padding: .3rem .7rem; }
-.license-page .license-panel-card { display: flex; flex-direction: column; }
-.license-page .license-panel-card > .card-body { min-height: 0; }
-.license-page .license-scroll { max-height: 460px; overflow-y: auto; }
-.license-page .license-scroll thead th,
-.license-page .license-package-scroll thead th { position: sticky; top: 0; z-index: 2; background: #f7f9fc; }
-.license-page .license-panel-card > .card-body,
-.license-page .license-scroll,
-.license-page .license-package-scroll {
+.license-page {
+    --lp-ink: #0f172a;
+    --lp-muted: #64748b;
+    --lp-border: #e2e8f0;
+    --lp-blue: #2563eb;
+    --lp-emerald: #059669;
+    color: var(--lp-ink);
+    padding-bottom: 1rem;
+}
+.license-page .card {
+    background: #fff;
+    border: 1px solid var(--lp-border);
+    border-radius: 20px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, .06);
+    overflow: hidden;
+}
+.license-page .card-header {
+    background: linear-gradient(180deg, #fff 0%, #fbfdff 100%);
+    border-bottom: 1px solid #eef2f7;
+    padding: 1.05rem 1.3rem;
+}
+.license-page .card-header h6 {
+    color: #0f172a !important;
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    margin: 0;
+}
+.license-page .card-body { padding: 1.25rem 1.3rem; }
+.license-page .license-card { display: flex; flex-direction: column; }
+.license-page .license-card > .card-body { flex: 1 1 auto; min-height: 0; }
+.license-card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+.license-card-heading { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.license-card-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: .95rem;
+    flex: 0 0 38px;
+}
+.license-icon-blue { background: #eff6ff; color: #2563eb; }
+.license-icon-emerald { background: #ecfdf5; color: #059669; }
+.license-icon-violet { background: #f5f3ff; color: #7c3aed; }
+.license-icon-sky { background: #f0f9ff; color: #0284c7; }
+.license-icon-slate { background: #f1f5f9; color: #475569; }
+.license-card-subtitle {
+    font-size: .7rem;
+    color: #94a3b8 !important;
+    margin-top: .15rem;
+    font-weight: 500;
+}
+.license-count-badge,
+.license-meta-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    white-space: nowrap;
+    padding: .38rem .68rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569 !important;
+    font-size: .68rem;
+    font-weight: 700;
+    border: 1px solid #e2e8f0;
+}
+
+/* Hero */
+.license-hero {
+    position: relative;
+    overflow: hidden;
+    border-radius: 24px;
+    padding: 1.65rem 1.75rem;
+    background:
+        radial-gradient(circle at 92% 8%, rgba(16, 185, 129, .28), transparent 34%),
+        linear-gradient(135deg, #0f172a 0%, #172554 55%, #1e3a8a 100%);
+    box-shadow: 0 22px 45px -24px rgba(15, 23, 42, .55);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+    border: 1px solid rgba(255, 255, 255, .08);
+}
+.license-hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(120deg, transparent 10%, #000 80%);
+    -webkit-mask-image: linear-gradient(120deg, transparent 10%, #000 80%);
+    pointer-events: none;
+}
+.license-hero > * { position: relative; z-index: 1; }
+.license-hero-main { display: flex; align-items: flex-start; gap: 1rem; min-width: 0; flex: 1 1 420px; }
+.license-hero-icon {
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    font-size: 1.3rem;
+    color: #a7f3d0 !important;
+    background: rgba(255, 255, 255, .1);
+    border: 1px solid rgba(255, 255, 255, .16);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
+    flex: 0 0 54px;
+}
+.license-hero-eyebrow {
+    font-size: .68rem;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: #93c5fd !important;
+    margin-bottom: .35rem;
+}
+.license-hero h2 {
+    font-size: 1.35rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -.02em;
+    color: #fff !important;
+    margin: 0;
+}
+.license-hero-copy p {
+    margin: .4rem 0 0;
+    color: #cbd5e1 !important;
+    font-size: .82rem;
+    line-height: 1.55;
+    max-width: 640px;
+}
+.license-hero-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .9rem; }
+.license-hero .hero-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .36rem .65rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .08);
+    border: 1px solid rgba(255, 255, 255, .12);
+    color: #e2e8f0 !important;
+    font-size: .68rem;
+    font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.license-hero .hero-chip i { color: #93c5fd !important; font-size: .7rem; }
+.license-hero .badge {
+    background: rgba(255, 255, 255, .14) !important;
+    color: #fff !important;
+    border: 1px solid rgba(255, 255, 255, .18);
+    border-radius: 999px;
+    padding: .4rem .7rem;
+    font-size: .68rem;
+    font-weight: 700;
+}
+.license-hero .badge-success { background: rgba(16, 185, 129, .3) !important; border-color: rgba(110, 231, 183, .42); }
+.license-hero .badge-warning { background: rgba(245, 158, 11, .28) !important; border-color: rgba(253, 230, 138, .4); }
+.license-hero .badge-danger { background: rgba(244, 63, 94, .28) !important; border-color: rgba(253, 164, 175, .4); }
+.license-hero .badge-info { background: rgba(56, 189, 248, .28) !important; border-color: rgba(125, 211, 252, .4); }
+.license-hero-actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; justify-content: flex-end; }
+.license-hero .hero-action-form { margin: 0; display: flex; }
+.license-hero .hero-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, .18);
+    background: rgba(255, 255, 255, .08);
+    color: #f8fafc !important;
+    padding: .62rem .9rem;
+    font-size: .72rem;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: all .18s ease;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+}
+.license-hero .hero-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .16);
+    transform: translateY(-1px);
+}
+.license-hero .hero-btn:disabled { opacity: .45; cursor: not-allowed; }
+.license-hero .hero-btn-primary { background: #fff; color: #0f172a !important; border-color: #fff; }
+.license-hero .hero-btn-primary:hover:not(:disabled) { background: #eff6ff; }
+.license-hero .hero-btn-primary i { color: #2563eb !important; }
+
+.license-notice {
+    display: flex;
+    gap: .75rem;
+    align-items: flex-start;
+    padding: .9rem 1.05rem;
+    border-radius: 14px;
+    border: 1px solid #fde68a;
+    background: #fffbeb;
+    color: #92400e !important;
+    font-size: .78rem;
+    line-height: 1.55;
+    margin-bottom: 1.25rem;
+}
+.license-notice i { color: #d97706 !important; margin-top: .15rem; }
+.license-notice strong { color: #78350f !important; }
+
+/* Info cards */
+.license-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7rem;
+}
+.license-card-installation .card-body { display: flex; flex-direction: column; }
+.license-card-installation .license-info-grid { flex: 1; align-content: start; }
+.license-card-installation .license-info-grid .info-box:first-child { grid-column: 1 / -1; }
+.license-info-grid .info-box,
+.license-card-license .info-box {
+    margin: 0;
+    padding: .72rem .82rem;
+    border: 1px solid #edf2f7;
+    border-radius: 12px;
+    background: #f8fafc;
+}
+.license-page .info-label {
+    font-size: .64rem;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: #64748b !important;
+    font-weight: 700;
+    margin-bottom: .28rem;
+}
+.license-page .info-value {
+    font-size: .86rem;
+    color: #0f172a !important;
+    font-weight: 650;
+    line-height: 1.45;
+    word-break: break-word;
+}
+.license-page .skeleton-note { font-size: .66rem; line-height: 1.45; color: #94a3b8 !important; }
+.license-card-footnote {
+    display: flex;
+    gap: .7rem;
+    align-items: flex-start;
+    margin-top: 1rem;
+    padding: .8rem .9rem;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #eff6ff, #f0fdf4);
+    border: 1px solid #dbeafe;
+}
+.license-footnote-icon {
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: #fff;
+    color: #2563eb !important;
+    display: grid;
+    place-items: center;
+    flex: 0 0 28px;
+    font-size: .75rem;
+    box-shadow: 0 2px 6px rgba(37, 99, 235, .12);
+}
+.license-card-footnote strong {
+    display: block;
+    font-size: .72rem;
+    color: #1e3a8a !important;
+    margin-bottom: .1rem;
+}
+.license-footnote-text { font-size: .68rem; line-height: 1.5; color: #475569 !important; }
+
+/* Activation */
+.license-activation-panel {
+    margin-top: 1.1rem;
+    padding: 1rem;
+    border-radius: 16px;
+    border: 1px solid #dbeafe;
+    background: linear-gradient(180deg, #f8fbff 0%, #f8fafc 100%);
+}
+.license-activation-head { display: flex; gap: .7rem; align-items: flex-start; margin-bottom: .9rem; }
+.license-activation-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: #dbeafe;
+    color: #1d4ed8 !important;
+    flex: 0 0 34px;
+    font-size: .82rem;
+}
+.license-activation-panel h6 { font-size: .82rem; font-weight: 700; color: #0f172a !important; margin: 0 0 .2rem; }
+.license-activation-panel p { font-size: .7rem; line-height: 1.55; color: #64748b !important; margin: 0; }
+.license-page .form-control {
+    border-radius: 10px;
+    border: 1px solid #dbe3ef;
+    background: #fff;
+    color: #0f172a !important;
+    font-size: .78rem;
+    box-shadow: none;
+    transition: border-color .15s, box-shadow .15s;
+}
+.license-page .form-control:focus {
+    border-color: #93c5fd;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
+}
+.license-page label { font-size: .68rem; font-weight: 700; color: #475569 !important; letter-spacing: .02em; margin-bottom: .3rem; }
+.license-page .form-text { font-size: .66rem; line-height: 1.45; color: #94a3b8 !important; }
+.license-page .btn {
+    border-radius: 10px;
+    font-weight: 700;
+    font-size: .72rem;
+    padding: .55rem .85rem;
+    transition: all .16s ease;
+}
+.license-page .btn-sm { font-size: .68rem; padding: .42rem .68rem; border-radius: 9px; }
+.license-page .btn-success {
+    background: linear-gradient(135deg, #059669, #10b981) !important;
+    border-color: transparent !important;
+    box-shadow: 0 6px 14px -6px rgba(5, 150, 105, .55);
+}
+.license-page .btn-success:hover { transform: translateY(-1px); filter: brightness(1.03); }
+.license-page .btn-warning {
+    background: linear-gradient(135deg, #d97706, #f59e0b) !important;
+    border-color: transparent !important;
+    box-shadow: 0 6px 14px -6px rgba(217, 119, 6, .55);
+}
+.license-page .btn-outline-secondary { border-color: #cbd5e1; color: #475569 !important; background: #fff; }
+.license-page .btn-outline-secondary:hover { background: #f1f5f9; color: #0f172a !important; }
+.license-page .btn-outline-primary { border-color: #bfdbfe; color: #2563eb !important; background: #eff6ff; }
+.license-page .btn-outline-primary:hover { background: #dbeafe; }
+.license-page .custom-control-label { font-size: .72rem; font-weight: 600; color: #475569 !important; }
+
+/* Modern tables */
+.license-page .license-modern-table { margin: 0; width: 100%; }
+.license-page .license-modern-table thead th {
+    background: #f8fafc !important;
+    color: #64748b !important;
+    font-size: .64rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    font-weight: 700;
+    border: 0;
+    border-bottom: 1px solid #e2e8f0;
+    padding: .8rem 1rem;
+    white-space: nowrap;
+}
+.license-page .license-modern-table tbody td {
+    border-top: 1px solid #f1f5f9;
+    color: #0f172a !important;
+    padding: .85rem 1rem;
+    vertical-align: middle;
+    font-size: .78rem;
+}
+.license-page .license-modern-table tbody tr:hover { background: #f8fbff; }
+.license-page .license-modern-table tbody tr:first-child td { border-top: 0; }
+.license-feature-name { font-size: .8rem; font-weight: 700; color: #0f172a !important; margin-bottom: .15rem; }
+.license-feature-desc { font-size: .68rem; line-height: 1.45; color: #64748b !important; }
+.license-category-pill {
+    display: inline-block;
+    padding: .25rem .55rem;
+    border-radius: 999px;
+    background: #f1f5f9;
+    color: #475569 !important;
+    font-size: .66rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.license-page .feature-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .34rem .62rem;
+    border-radius: 999px;
+    font-size: .66rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.license-page .feature-pill.on { background: #ecfdf5 !important; color: #047857 !important; border: 1px solid #a7f3d0; }
+.license-page .feature-pill.off { background: #f8fafc !important; color: #64748b !important; border: 1px solid #e2e8f0; }
+.license-page .feature-pill i { color: inherit !important; }
+.license-feature-note {
+    margin: 0;
+    padding: .8rem 1.1rem;
+    border-top: 1px solid #eef2f7;
+    background: #fbfdff;
+    font-size: .68rem;
+    line-height: 1.5;
+    color: #64748b !important;
+}
+.license-empty-state {
+    padding: 1.4rem;
+    font-size: .76rem;
+    line-height: 1.55;
+    color: #64748b !important;
+    text-align: center;
+}
+.license-action-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .28rem .55rem;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    color: #334155 !important;
+    font-size: .66rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+.license-actor { display: inline-flex; align-items: center; gap: .45rem; font-size: .72rem; color: #475569 !important; }
+.license-actor-dot {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #eff6ff;
+    color: #2563eb !important;
+    display: grid;
+    place-items: center;
+    font-size: .6rem;
+    flex: 0 0 24px;
+}
+.license-note-text { font-size: .7rem; line-height: 1.45; color: #475569 !important; }
+
+/* Features + connection cards */
+.license-card-features .card-body { padding: 0; }
+.license-card-history .card-body { padding: 0; }
+.license-card-connection .info-box {
+    padding: .85rem 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+.license-card-connection .info-box:last-of-type { border-bottom: 0; }
+.license-card-connection .alert-light {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    color: #475569 !important;
+    border-radius: 12px;
+    font-size: .68rem;
+    line-height: 1.5;
+}
+.license-page code {
+    background: #f1f5f9;
+    color: #334155 !important;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: .12rem .38rem;
+    font-size: .66rem;
+    word-break: break-all;
+}
+.license-page .badge {
+    border-radius: 999px;
+    padding: .38em .68em;
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .01em;
+}
+
+/* Scrollbars & panel sizing */
+.license-scroll { max-height: 460px; overflow-y: auto; }
+.license-card-history .license-scroll { max-height: none; overflow-y: visible; overflow-x: auto; }
+.license-scroll thead th,
+.license-package-scroll thead th { position: sticky; top: 0; z-index: 2; }
+.license-card-history .license-scroll thead th { position: static; }
+.license-panel-card > .card-body,
+.license-scroll,
+.license-package-scroll {
     scrollbar-width: thin;
-    scrollbar-color: #c6ccda transparent;
+    scrollbar-color: #cbd5e1 transparent;
     scroll-behavior: smooth;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
 }
-.license-page .license-panel-card > .card-body::-webkit-scrollbar,
-.license-page .license-scroll::-webkit-scrollbar,
-.license-page .license-package-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
-.license-page .license-panel-card > .card-body::-webkit-scrollbar-track,
-.license-page .license-scroll::-webkit-scrollbar-track,
-.license-page .license-package-scroll::-webkit-scrollbar-track { background: transparent; }
-.license-page .license-panel-card > .card-body::-webkit-scrollbar-thumb,
-.license-page .license-scroll::-webkit-scrollbar-thumb,
-.license-page .license-package-scroll::-webkit-scrollbar-thumb { background: #c6ccda; border-radius: 999px; border: 2px solid #fff; }
-.license-page .license-panel-card > .card-body::-webkit-scrollbar-thumb:hover,
-.license-page .license-scroll::-webkit-scrollbar-thumb:hover,
-.license-page .license-package-scroll::-webkit-scrollbar-thumb:hover { background: #9aa3b5; }
-.license-page .license-panel-card > .card-body::-webkit-scrollbar-corner,
-.license-page .license-scroll::-webkit-scrollbar-corner,
-.license-page .license-package-scroll::-webkit-scrollbar-corner { background: transparent; }
-@media (min-width: 1200px) {
+.license-panel-card > .card-body::-webkit-scrollbar,
+.license-scroll::-webkit-scrollbar,
+.license-package-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.license-panel-card > .card-body::-webkit-scrollbar-thumb,
+.license-scroll::-webkit-scrollbar-thumb,
+.license-package-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; border: 2px solid #fff; }
+.license-panel-card > .card-body::-webkit-scrollbar-thumb:hover,
+.license-scroll::-webkit-scrollbar-thumb:hover,
+.license-package-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+@media (min-width: 992px) {
     .license-page .license-panel-row > [class*="col-"] { display: flex; }
-    .license-page .license-panel-card { width: 100%; height: clamp(460px, 58vh, 600px); }
+    .license-page .license-panel-card { width: 100%; height: clamp(480px, 60vh, 620px); }
     .license-page .license-panel-card > .card-body { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; }
     .license-page .license-package-scroll { overflow: visible; max-height: none; }
 }
-@media (max-width: 1199.98px) {
+@media (max-width: 991.98px) {
     .license-page .license-package-scroll { max-height: 440px; overflow-y: auto; overflow-x: auto; }
+    .license-hero { padding: 1.3rem; }
+    .license-hero-actions { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 575.98px) {
+    .license-info-grid { grid-template-columns: 1fr; }
+    .license-card-installation .license-info-grid .info-box:first-child { grid-column: auto; }
+    .license-hero h2 { font-size: 1.1rem; }
+    .license-page .card-header { padding: .9rem 1rem; }
+    .license-page .card-body { padding: 1rem; }
+    .license-card-features .card-body,
+    .license-card-history .card-body { padding: 0; }
 }
 </style>
 
@@ -272,31 +735,43 @@ include __DIR__ . '/../templates/sidebar.php';
 
         <div class="section-body">
 <div class="container-fluid px-0 license-page">
-    <div class="d-sm-flex align-items-center justify-content-between mb-4">
-        <div>
-            <p class="mb-0 text-muted small">Informasi lisensi, identitas instalasi, dan status koneksi Superadmin SIMAD.</p>
+    <div class="license-hero mb-4">
+        <div class="license-hero-main">
+            <div class="license-hero-icon"><i class="fas fa-shield-alt"></i></div>
+            <div class="license-hero-copy">
+                <div class="license-hero-eyebrow">SIMAD License Center</div>
+                <h2>Lisensi &amp; Aktivasi</h2>
+                <p>Pantau status lisensi, identitas instalasi, paket fitur, dan koneksi Superadmin dalam satu tempat.</p>
+                <div class="license-hero-chips">
+                    <span class="badge badge-<?= $statusBadge ?>"><i class="fas fa-circle mr-1" style="font-size:.45rem"></i><?= htmlspecialchars((string) $lic['status_label'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="hero-chip"><i class="fas fa-certificate"></i><?= htmlspecialchars((string) ($lic['type_label'] ?: '-'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="hero-chip"><i class="fas fa-box-open"></i><?= htmlspecialchars((string) ($lic['package_name'] ?: 'Tanpa paket'), ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="hero-chip"><i class="fas fa-server"></i><?= htmlspecialchars((string) $inst['installation_id'], ENT_QUOTES, 'UTF-8') ?></span>
+                    <span class="hero-chip"><i class="fas fa-globe"></i><?= htmlspecialchars((string) ($rowDomain ?: ($_SERVER['HTTP_HOST'] ?? '-')), ENT_QUOTES, 'UTF-8') ?></span>
+                </div>
+            </div>
         </div>
         <?php if ($canManage): ?>
-        <div class="mt-3 mt-sm-0">
-            <form method="POST" class="d-inline" id="formHeartbeat">
+        <div class="license-hero-actions">
+            <form method="POST" class="hero-action-form" id="formHeartbeat">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="heartbeat">
-                <button type="submit" class="btn btn-outline-primary btn-sm" <?= $superadminConfigured ? '' : 'disabled' ?>>
-                    <i class="fas fa-heartbeat mr-1"></i> Kirim Heartbeat
+                <button type="submit" class="hero-btn" <?= $superadminConfigured ? '' : 'disabled' ?>>
+                    <i class="fas fa-heartbeat"></i> Kirim Heartbeat
                 </button>
             </form>
-            <form method="POST" class="d-inline" id="formCheckConnection">
+            <form method="POST" class="hero-action-form" id="formCheckConnection">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="check_connection">
-                <button type="submit" class="btn btn-outline-secondary btn-sm" <?= $superadminConfigured ? '' : 'disabled' ?>>
-                    <i class="fas fa-plug mr-1"></i> Periksa Koneksi
+                <button type="submit" class="hero-btn" <?= $superadminConfigured ? '' : 'disabled' ?>>
+                    <i class="fas fa-plug"></i> Periksa Koneksi
                 </button>
             </form>
-            <form method="POST" class="d-inline ml-1" id="formSyncLicense">
+            <form method="POST" class="hero-action-form" id="formSyncLicense">
                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                 <input type="hidden" name="action" value="sync">
-                <button type="submit" class="btn btn-primary btn-sm" <?= $superadminConfigured ? '' : 'disabled' ?>>
-                    <i class="fas fa-sync-alt mr-1"></i> Sinkronkan Sekarang
+                <button type="submit" class="hero-btn hero-btn-primary" <?= $superadminConfigured ? '' : 'disabled' ?>>
+                    <i class="fas fa-sync-alt"></i> Sinkronkan Sekarang
                 </button>
             </form>
         </div>
@@ -315,20 +790,27 @@ include __DIR__ . '/../templates/sidebar.php';
     <?php endif; ?>
 
     <?php if (!$superadminConfigured && $canManage): ?>
-        <div class="alert alert-warning">
-            <i class="fas fa-exclamation-triangle mr-1"></i>
-            URL Superadmin belum dikonfigurasi. Set environment variable <code>SIMAD_FEATURE_SUPERADMIN</code> di server, atau simpan melalui proses aktivasi yang mengembalikan konfigurasi server. Identitas instalasi lokal tetap dibuat otomatis.
+        <div class="license-notice">
+            <i class="fas fa-exclamation-triangle"></i>
+            <div>URL Superadmin belum dikonfigurasi. Set environment variable <code>SIMAD_FEATURE_SUPERADMIN</code> di server, atau simpan melalui proses aktivasi yang mengembalikan konfigurasi server. Identitas instalasi lokal tetap dibuat otomatis.</div>
         </div>
     <?php endif; ?>
 
     <div class="row">
-        <div class="col-xl-4 col-lg-5 mb-4">
-            <div class="card shadow h-100">
-                <div class="card-header py-3 d-flex align-items-center justify-content-between">
-                    <h6 class="m-0 font-weight-bold text-primary">Informasi Instalasi</h6>
-                    <span class="badge badge-<?= !empty($inst['is_registered']) ? 'success' : 'secondary' ?>"><?= !empty($inst['is_registered']) ? 'Terdaftar' : 'Belum terdaftar' ?></span>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100 license-card license-card-installation">
+                <div class="card-header license-card-header">
+                    <div class="license-card-heading">
+                        <span class="license-card-icon license-icon-blue"><i class="fas fa-server"></i></span>
+                        <div>
+                            <h6>Informasi Instalasi</h6>
+                            <div class="license-card-subtitle">Identitas perangkat &amp; domain SIMAD</div>
+                        </div>
+                    </div>
+                    <span class="license-meta-badge"><?= !empty($inst['is_registered']) ? '<i class="fas fa-check-circle text-success"></i> Terdaftar' : 'Belum terdaftar' ?></span>
                 </div>
                 <div class="card-body">
+                    <div class="license-info-grid">
                     <div class="info-box">
                         <div class="info-label">Nama Madrasah/Lembaga</div>
                         <div class="info-value"><?= htmlspecialchars((string) $inst['institution_name'], ENT_QUOTES, 'UTF-8') ?></div>
@@ -337,7 +819,7 @@ include __DIR__ . '/../templates/sidebar.php';
                         <div class="info-label">Installation ID</div>
                         <div class="d-flex align-items-center justify-content-between">
                             <div class="info-value mr-2" id="installationIdValue"><?= htmlspecialchars((string) $inst['installation_id'], ENT_QUOTES, 'UTF-8') ?></div>
-                            <button type="button" class="btn btn-light btn-sm border" id="btnCopyInstallationId" title="Salin Installation ID">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCopyInstallationId" title="Salin Installation ID">
                                 <i class="far fa-copy"></i>
                             </button>
                         </div>
@@ -363,19 +845,32 @@ include __DIR__ . '/../templates/sidebar.php';
                         <div class="info-label">Jenis Instalasi</div>
                         <div class="info-value"><?= strtolower((string) $inst['installation_type']) === 'cloud' ? 'Cloud' : 'Self-hosted' ?></div>
                     </div>
+                    </div>
+                    <div class="license-card-footnote">
+                        <span class="license-footnote-icon"><i class="fas fa-fingerprint"></i></span>
+                        <div>
+                            <strong>Identitas instalasi permanen</strong>
+                            <div class="license-footnote-text">Installation ID terikat pada server ini dan dipakai Superadmin untuk memverifikasi lisensi serta paket fitur.</div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <div class="col-xl-8 col-lg-7 mb-4">
-            <div class="card shadow h-100">
-                <div class="card-header py-3 d-flex align-items-center justify-content-between">
-                    <h6 class="m-0 font-weight-bold text-primary">Informasi Lisensi</h6>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100 license-card license-card-license">
+                <div class="card-header license-card-header">
+                    <div class="license-card-heading">
+                        <span class="license-card-icon license-icon-emerald"><i class="fas fa-certificate"></i></span>
+                        <div>
+                            <h6>Informasi Lisensi</h6>
+                            <div class="license-card-subtitle">Status langganan &amp; hak pembaruan</div>
+                        </div>
+                    </div>
                     <span class="badge badge-<?= $statusBadge ?> px-3 py-2"><?= htmlspecialchars((string) $lic['status_label'], ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
                 <div class="card-body">
-                    <div class="row">
-                        <div class="col-md-6">
+                    <div class="license-info-grid">
                             <div class="info-box">
                                 <div class="info-label">License Key / Token</div>
                                 <div class="info-value"><?= htmlspecialchars((string) ($lic['license_key_masked'] ?: 'Belum ada lisensi'), ENT_QUOTES, 'UTF-8') ?></div>
@@ -398,8 +893,6 @@ include __DIR__ . '/../templates/sidebar.php';
                                 <div class="info-label">Status Pembayaran</div>
                                 <div class="info-value"><?= htmlspecialchars((string) ($lic['payment_status'] ?: '-'), ENT_QUOTES, 'UTF-8') ?></div>
                             </div>
-                        </div>
-                        <div class="col-md-6">
                             <div class="info-box">
                                 <div class="info-label">Tanggal Aktivasi</div>
                                 <div class="info-value"><?php $activationAt = $lic['activated_at'] ?: ($lic['registered_at'] ?? null); ?><?= !empty($activationAt) ? htmlspecialchars(date('d M Y H:i', strtotime((string) $activationAt)), ENT_QUOTES, 'UTF-8') : '-' ?></div>
@@ -433,14 +926,17 @@ include __DIR__ . '/../templates/sidebar.php';
                                 <div class="info-label">Batas Pengguna</div>
                                 <div class="info-value"><?= !empty($lic['user_limit']) ? htmlspecialchars((string) $lic['user_limit']) . ' pengguna' : '-' ?></div>
                             </div>
-                        </div>
                     </div>
 
                     <?php if ($canManage): ?>
-                    <hr>
-                    <div class="mt-2">
-                        <h6 class="font-weight-bold text-gray-800 mb-2"><?= $isActiveLike ? 'Ganti / Aktivasi Ulang Lisensi' : 'Aktivasi Lisensi' ?></h6>
-                        <p class="small text-muted mb-3">Masukkan <strong>Token Aktivasi</strong> dari Superadmin. Installation ID dan domain harus sama persis dengan data di Superadmin. Secret/API key akan diterima otomatis dari server (tidak diinput manual).</p>
+                    <div class="license-activation-panel">
+                        <div class="license-activation-head">
+                            <span class="license-activation-icon"><i class="fas fa-key"></i></span>
+                            <div>
+                                <h6><?= $isActiveLike ? 'Ganti / Aktivasi Ulang Lisensi' : 'Aktivasi Lisensi' ?></h6>
+                                <p>Masukkan <strong>Token Aktivasi</strong> dari Superadmin. Installation ID dan domain harus sama persis dengan data di Superadmin. Secret/API key akan diterima otomatis dari server (tidak diinput manual).</p>
+                            </div>
+                        </div>
                         <form method="POST" id="formActivateLicense" autocomplete="off">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="action" value="activate">
@@ -461,7 +957,7 @@ include __DIR__ . '/../templates/sidebar.php';
                             <div class="form-row align-items-end">
                                 <div class="form-group col-md-8 mb-2">
                                     <label for="license_key" class="small font-weight-bold">Token Aktivasi</label>
-                                    <textarea class="form-control" id="license_key" name="license_key" rows="4" placeholder="Masukkan token aktivasi dari Superadmin" required minlength="8" autocomplete="off" spellcheck="false" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; word-break: break-all; white-space: pre-wrap; resize: vertical;"></textarea>
+                                    <textarea class="form-control" id="license_key" name="license_key" rows="3" placeholder="Masukkan token aktivasi dari Superadmin" required minlength="8" autocomplete="off" spellcheck="false" style="font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; word-break: break-all; white-space: pre-wrap; resize: vertical;"></textarea>
                                     <small class="form-text text-muted">Tempel token lengkap (64 karakter). Token diverifikasi ke Superadmin melalui backend server. Token/secret tidak disimpan dalam bentuk lengkap di log.</small>
                                 </div>
                                 <div class="form-group col-md-4 mb-2">
@@ -474,8 +970,7 @@ include __DIR__ . '/../templates/sidebar.php';
                         </form>
                     </div>
                     <?php else: ?>
-                    <hr>
-                    <p class="small text-muted mb-0"><i class="fas fa-info-circle mr-1"></i>Penggantian lisensi hanya dapat dilakukan oleh admin yang berwenang.</p>
+                    <p class="small text-muted mt-3 mb-0"><i class="fas fa-info-circle mr-1"></i>Penggantian lisensi hanya dapat dilakukan oleh admin yang berwenang.</p>
                     <?php endif; ?>
                 </div>
             </div>
@@ -483,19 +978,25 @@ include __DIR__ . '/../templates/sidebar.php';
     </div>
 
     <div class="row license-panel-row">
-        <div class="col-xl-7 mb-4">
-            <div class="card shadow license-panel-card">
-                <div class="card-header py-3 d-flex align-items-center justify-content-between">
-                    <h6 class="m-0 font-weight-bold text-primary">Paket &amp; Fitur</h6>
-                    <span class="small text-muted"><?= count($entitled) ?> fitur aktif dari <?= count($features) ?> terdaftar</span>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow license-panel-card license-card license-card-features">
+                <div class="card-header license-card-header">
+                    <div class="license-card-heading">
+                        <span class="license-card-icon license-icon-violet"><i class="fas fa-cubes"></i></span>
+                        <div>
+                            <h6>Paket &amp; Fitur</h6>
+                            <div class="license-card-subtitle">Fitur yang tersedia untuk paket aktif</div>
+                        </div>
+                    </div>
+                    <span class="license-count-badge"><i class="fas fa-check"></i><?= count($entitled) ?> / <?= count($features) ?> aktif</span>
                 </div>
                 <div class="card-body">
                     <?php if (empty($features)): ?>
-                        <div class="text-muted small">Data fitur belum tersedia. Jalankan sinkronisasi setelah aktivasi.</div>
+                        <div class="license-empty-state">Data fitur belum tersedia. Jalankan sinkronisasi setelah aktivasi.</div>
                     <?php else: ?>
                         <div class="table-responsive license-package-scroll">
-                            <table class="table table-sm table-hover mb-0">
-                                <thead class="thead-light">
+                            <table class="table table-sm mb-0 license-modern-table">
+                                <thead>
                                     <tr>
                                         <th>Fitur</th>
                                         <th>Kategori</th>
@@ -507,10 +1008,10 @@ include __DIR__ . '/../templates/sidebar.php';
                                     <?php $code = strtolower((string) ($f['code'] ?? '')); $isOn = in_array($code, $entitled, true); ?>
                                     <tr>
                                         <td>
-                                            <div class="font-weight-bold text-gray-800"><?= htmlspecialchars((string) ($f['name'] ?? $code), ENT_QUOTES, 'UTF-8') ?></div>
-                                            <div class="small text-muted"><?= htmlspecialchars((string) ($f['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
+                                            <div class="license-feature-name"><?= htmlspecialchars((string) ($f['name'] ?? $code), ENT_QUOTES, 'UTF-8') ?></div>
+                                            <div class="license-feature-desc"><?= htmlspecialchars((string) ($f['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>
                                         </td>
-                                        <td class="small align-middle"><?= htmlspecialchars((string) ($f['category'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td class="align-middle"><span class="license-category-pill"><?= htmlspecialchars((string) ($f['category'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></span></td>
                                         <td class="text-center align-middle">
                                             <?php if ($isOn): ?>
                                                 <span class="feature-pill on"><i class="fas fa-check-circle"></i> Aktif</span>
@@ -523,16 +1024,23 @@ include __DIR__ . '/../templates/sidebar.php';
                                 </tbody>
                             </table>
                         </div>
-                        <p class="small text-muted mt-3 mb-0">Daftar fitur mengikuti paket dari Superadmin. Penegakan akses tetap dilakukan di server (backend), bukan hanya dari tampilan menu.</p>
+                        <p class="license-feature-note mb-0">Daftar fitur mengikuti paket dari Superadmin. Penegakan akses tetap dilakukan di server (backend), bukan hanya dari tampilan menu.</p>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <div class="col-xl-5 mb-4">
-            <div class="card shadow license-panel-card">
-                <div class="card-header py-3">
-                    <h6 class="m-0 font-weight-bold text-primary">Status Koneksi Superadmin</h6>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow license-panel-card license-card license-card-connection">
+                <div class="card-header license-card-header">
+                    <div class="license-card-heading">
+                        <span class="license-card-icon license-icon-sky"><i class="fas fa-plug"></i></span>
+                        <div>
+                            <h6>Status Koneksi Superadmin</h6>
+                            <div class="license-card-subtitle">Sinkronisasi lisensi &amp; monitoring operasional</div>
+                        </div>
+                    </div>
+                    <span class="badge badge-<?= $connectionBadge ?>"><?= htmlspecialchars($connectionLabel, ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
                 <div class="card-body">
                     <div class="info-box">
@@ -688,15 +1196,21 @@ include __DIR__ . '/../templates/sidebar.php';
     <?php if ($canManage): ?>
     <div class="row">
         <div class="col-12 mb-4">
-            <div class="card shadow">
-                <div class="card-header py-3 d-flex align-items-center justify-content-between">
-                    <h6 class="m-0 font-weight-bold text-primary">Riwayat Aktivitas Lisensi</h6>
-                    <span class="small text-muted">Maks. 15 aktivitas terakhir</span>
+            <div class="card shadow license-card license-card-history">
+                <div class="card-header license-card-header">
+                    <div class="license-card-heading">
+                        <span class="license-card-icon license-icon-slate"><i class="fas fa-history"></i></span>
+                        <div>
+                            <h6>Riwayat Aktivitas Lisensi</h6>
+                            <div class="license-card-subtitle">Otomatis dibersihkan setelah 24 jam</div>
+                        </div>
+                    </div>
+                    <span class="license-meta-badge"><i class="far fa-clock"></i>Maks. 15 aktivitas</span>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive license-scroll">
-                        <table class="table table-sm table-hover mb-0">
-                            <thead class="thead-light">
+                        <table class="table table-sm mb-0 license-modern-table">
+                            <thead>
                                 <tr>
                                     <th class="pl-3">Waktu</th>
                                     <th>Aktivitas</th>
@@ -707,19 +1221,24 @@ include __DIR__ . '/../templates/sidebar.php';
                             </thead>
                             <tbody>
                                 <?php if (empty($audits)): ?>
-                                    <tr><td colspan="5" class="text-center text-muted py-3">Belum ada riwayat aktivitas.</td></tr>
+                                    <tr><td colspan="5" class="text-center text-muted py-4">Belum ada riwayat aktivitas dalam 24 jam terakhir.</td></tr>
                                 <?php else: foreach ($audits as $a): ?>
                                     <tr>
-                                        <td class="pl-3 small"><?= htmlspecialchars((string) ($a['event_time'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td class="small"><?= htmlspecialchars((string) ($a['action'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td class="pl-3 small text-nowrap"><?= htmlspecialchars((string) ($a['event_time'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td><span class="license-action-pill"><i class="fas fa-bolt"></i><?= htmlspecialchars((string) ($a['action'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></span></td>
                                         <td>
                                             <?php $st = strtolower((string) ($a['status'] ?? '')); ?>
                                             <span class="badge badge-<?= $st === 'success' ? 'success' : ($st === 'failed' ? 'danger' : 'secondary') ?>">
                                                 <?= htmlspecialchars((string) ($a['status'] ?? '-'), ENT_QUOTES, 'UTF-8') ?>
                                             </span>
                                         </td>
-                                        <td class="small"><?= htmlspecialchars((string) ($a['actor_name'] ?? 'Sistem'), ENT_QUOTES, 'UTF-8') ?></td>
-                                        <td class="pr-3 small"><?= htmlspecialchars((string) ($a['note'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td>
+                                            <span class="license-actor">
+                                                <span class="license-actor-dot"><i class="fas fa-user"></i></span>
+                                                <?= htmlspecialchars((string) ($a['actor_name'] ?? 'Sistem'), ENT_QUOTES, 'UTF-8') ?>
+                                            </span>
+                                        </td>
+                                        <td class="pr-3"><span class="license-note-text"><?= htmlspecialchars((string) ($a['note'] ?? ''), ENT_QUOTES, 'UTF-8') ?></span></td>
                                     </tr>
                                 <?php endforeach; endif; ?>
                             </tbody>

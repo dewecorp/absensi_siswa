@@ -689,12 +689,6 @@ switch ($user_level) {
                 'url' => '../admin/pengaturan_endpoint.php',
                 'active' => $current_page === 'pengaturan_endpoint.php'
             ],
-            [
-                'title' => 'Registry Fitur',
-                'icon' => 'fas fa-cubes',
-                'url' => '../admin/feature_registry.php',
-                'active' => $current_page === 'feature_registry.php'
-            ],
             ['title' => 'Referensi Kurikulum', 'icon' => 'fas fa-book-open', 'url' => '../admin/pengaturan_kurikulum.php', 'active' => $current_page === 'pengaturan_kurikulum.php'],
             [
                 'title' => 'Pengaturan',
