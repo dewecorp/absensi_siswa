@@ -63,7 +63,7 @@ if (!function_exists('simad_update_public_keys')) {
 }
 
 if (!function_exists('simad_update_verify_checksum_signature')) {
-    function simad_update_verify_checksum_signature(string $checksum, string $signature, ?string $keyId = null): bool
+    function simad_update_verify_checksum_signature(string $checksum, string $signature, ?string $keyId = null, ?string $publicKeyOverride = null): bool
     {
         if ($checksum === '' || $signature === '') {
             return false;
@@ -83,7 +83,7 @@ if (!function_exists('simad_update_verify_checksum_signature')) {
             }
             return base64_decode($value, true);
         };
-        $public = $decodeBase64((string) $keys[$keyId]);
+        $public = $decodeBase64($publicKeyOverride !== null && trim($publicKeyOverride) !== '' ? $publicKeyOverride : (string) $keys[$keyId]);
         $sig = $decodeBase64($signature);
         if ($public === false || $sig === false || strlen($public) !== 32 || strlen($sig) !== 64) {
             return false;
@@ -216,6 +216,7 @@ if (!function_exists('simad_update_check')) {
         // Tanda tangan paket melekat pada release_files dan menandatangani checksum ZIP.
         // Pakai signature file lebih dulu; signature level rilis hanya fallback untuk data lama.
         $file = is_array($release['file'] ?? null) ? $release['file'] : [];
+        $remotePublicKey = trim((string) ($release['signing_public_key'] ?? ''));
         $checksum = strtolower(trim((string) ($file['checksum_sha256'] ?? '')));
         $candidates = [
             ['source' => 'file', 'signature' => trim((string) ($file['signature'] ?? '')), 'key_id' => trim((string) ($file['signing_key_id'] ?? ''))],
@@ -224,7 +225,7 @@ if (!function_exists('simad_update_check')) {
         $verified = null;
         foreach ($candidates as $candidate) {
             $candidateKey = $candidate['key_id'] !== '' ? $candidate['key_id'] : 'simad-release-v1';
-            if (simad_update_verify_checksum_signature($checksum, $candidate['signature'], $candidateKey)) {
+            if (simad_update_verify_checksum_signature($checksum, $candidate['signature'], $candidateKey, $remotePublicKey)) {
                 $verified = ['source' => $candidate['source'], 'signature' => $candidate['signature'], 'key_id' => $candidateKey];
                 break;
             }
@@ -324,7 +325,7 @@ if (!function_exists('simad_update_download')) {
         // Header download menjadi sumber utama; fallback ke signature file lalu release.
         $signature = trim((string) ($headers['x-signature'] ?? ($file['signature'] ?? ($release['signature'] ?? ''))));
         $keyId = trim((string) ($headers['x-signing-key-id'] ?? ($file['signing_key_id'] ?? ($release['signing_key_id'] ?? 'simad-release-v1'))));
-        $downloadSignatureValid = simad_update_verify_checksum_signature($checksum, $signature, $keyId);
+        $downloadSignatureValid = simad_update_verify_checksum_signature($checksum, $signature, $keyId, $release['signing_public_key'] ?? null);
         if (!$downloadSignatureValid) {
             // Sebagian proxy menghapus header X-Signature. Coba signature metadata file/release.
             $fallbacks = [
@@ -333,7 +334,7 @@ if (!function_exists('simad_update_download')) {
             ];
             foreach ($fallbacks as [$fallbackSignature, $fallbackKey]) {
                 $fallbackKey = trim($fallbackKey) ?: 'simad-release-v1';
-                if (simad_update_verify_checksum_signature($checksum, trim($fallbackSignature), $fallbackKey)) {
+                if (simad_update_verify_checksum_signature($checksum, trim($fallbackSignature), $fallbackKey, $release['signing_public_key'] ?? null)) {
                     $signature = trim($fallbackSignature);
                     $keyId = $fallbackKey;
                     $downloadSignatureValid = true;
@@ -399,15 +400,39 @@ if (!function_exists('simad_update_backup_database')) {
         $user = defined('DB_USER') ? DB_USER : '';
         $pass = defined('DB_PASS') ? DB_PASS : '';
         $name = defined('DB_NAME') ? DB_NAME : '';
-        $mysqldump = trim((string) @shell_exec('where mysqldump 2>NUL'));
-        $mysqldump = $mysqldump !== '' ? strtok($mysqldump, "\r\n") : trim((string) @shell_exec('command -v mysqldump 2>/dev/null'));
+        // Shared hosting sering menonaktifkan shell_exec/exec. Selalu punya jalur
+        // backup PHP PDO yang tidak bergantung fungsi shell.
+        $canExec = function_exists('shell_exec') && function_exists('exec');
+        $mysqldump = '';
+        if ($canExec) {
+            $out = null;
+            try {
+                $out = @shell_exec('command -v mysqldump 2>/dev/null');
+            } catch (Throwable $e) {
+                $out = null;
+            }
+            $mysqldump = is_string($out) ? trim($out) : '';
+            if ($mysqldump === '' && DIRECTORY_SEPARATOR === '\\') {
+                try {
+                    $out = @shell_exec('where mysqldump 2>NUL');
+                } catch (Throwable $e) {
+                    $out = null;
+                }
+                $mysqldump = is_string($out) ? trim($out) : '';
+            }
+            $mysqldump = $mysqldump !== '' ? (string) strtok($mysqldump, "\r\n") : '';
+        }
         if ($mysqldump !== '') {
-            $cmd = escapeshellarg($mysqldump) . ' --host=' . escapeshellarg($host) . ' --user=' . escapeshellarg($user);
-            if ($pass !== '') $cmd .= ' --password=' . escapeshellarg($pass);
-            $cmd .= ' --single-transaction --routines --skip-lock-tables ' . escapeshellarg($name) . ' > ' . escapeshellarg($target) . ' 2>&1';
-            @exec($cmd, $output, $code);
-            if ($code === 0 && is_file($target) && filesize($target) > 0) {
-                return ['ok' => true, 'path' => $target, 'tool' => 'mysqldump'];
+            try {
+                $cmd = escapeshellarg($mysqldump) . ' --host=' . escapeshellarg($host) . ' --user=' . escapeshellarg($user);
+                if ($pass !== '') $cmd .= ' --password=' . escapeshellarg($pass);
+                $cmd .= ' --single-transaction --routines --skip-lock-tables ' . escapeshellarg($name) . ' > ' . escapeshellarg($target) . ' 2>&1';
+                @exec($cmd, $output, $code);
+                if (($code ?? 1) === 0 && is_file($target) && filesize($target) > 0) {
+                    return ['ok' => true, 'path' => $target, 'tool' => 'mysqldump'];
+                }
+            } catch (Throwable $e) {
+                // lanjut fallback PDO
             }
             @unlink($target);
         }
