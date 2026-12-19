@@ -352,16 +352,25 @@ if (!function_exists('simad_license_heartbeat')) {
         } catch (Throwable $e) {
             $profile = [];
         }
+        $profileValue = static function (array $row, array $keys): string {
+            $normalized = [];
+            foreach ($row as $key => $value) $normalized[strtolower((string) $key)] = $value;
+            foreach ($keys as $key) {
+                $value = trim((string) ($normalized[strtolower($key)] ?? ''));
+                if ($value !== '') return $value;
+            }
+            return '';
+        };
         $payload = [
             'domain' => $domain,
             'institution_profile' => [
-                'name' => trim((string) ($profile['nama_madrasah'] ?? '')),
-                'npsn' => trim((string) ($profile['npsn'] ?? $profile['npsn_madrasah'] ?? $profile['nomor_npsn'] ?? '')),
-                'nsm' => trim((string) ($profile['nsm'] ?? $profile['nsm_madrasah'] ?? $profile['nomor_nsm'] ?? '')),
-                'level' => trim((string) ($profile['jenjang'] ?? $profile['level'] ?? $profile['tingkat'] ?? '')),
-                'head_name' => trim((string) ($profile['kepala_madrasah'] ?? '')),
-                'email' => trim((string) ($profile['email_madrasah'] ?? '')),
-                'address' => trim((string) ($profile['alamat'] ?? '')),
+                'name' => $profileValue($profile, ['nama_madrasah', 'nama_sekolah']),
+                'npsn' => $profileValue($profile, ['npsn', 'npsn_madrasah', 'nomor_npsn']),
+                'nsm' => $profileValue($profile, ['nsm', 'nsm_madrasah', 'nomor_nsm']),
+                'level' => $profileValue($profile, ['jenjang', 'level', 'tingkat']),
+                'head_name' => $profileValue($profile, ['kepala_madrasah']),
+                'email' => $profileValue($profile, ['email_madrasah']),
+                'address' => $profileValue($profile, ['alamat']),
             ],
             'app_version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
             'php_version' => PHP_VERSION,
