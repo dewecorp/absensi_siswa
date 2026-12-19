@@ -356,9 +356,9 @@ if (!function_exists('simad_license_heartbeat')) {
             'domain' => $domain,
             'institution_profile' => [
                 'name' => trim((string) ($profile['nama_madrasah'] ?? '')),
-                'npsn' => trim((string) ($profile['npsn'] ?? '')),
-                'nsm' => trim((string) ($profile['nsm'] ?? '')),
-                'level' => trim((string) ($profile['jenjang'] ?? '')),
+                'npsn' => trim((string) ($profile['npsn'] ?? $profile['npsn_madrasah'] ?? $profile['nomor_npsn'] ?? '')),
+                'nsm' => trim((string) ($profile['nsm'] ?? $profile['nsm_madrasah'] ?? $profile['nomor_nsm'] ?? '')),
+                'level' => trim((string) ($profile['jenjang'] ?? $profile['level'] ?? $profile['tingkat'] ?? '')),
                 'head_name' => trim((string) ($profile['kepala_madrasah'] ?? '')),
                 'email' => trim((string) ($profile['email_madrasah'] ?? '')),
                 'address' => trim((string) ($profile['alamat'] ?? '')),
