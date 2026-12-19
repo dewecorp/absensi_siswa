@@ -216,8 +216,6 @@ include __DIR__ . '/../templates/sidebar.php';
     --lp-ink: #0f172a;
     --lp-muted: #64748b;
     --lp-border: #e2e8f0;
-    --lp-blue: #2563eb;
-    --lp-emerald: #059669;
     color: var(--lp-ink);
     padding-bottom: 1rem;
 }
@@ -259,16 +257,26 @@ include __DIR__ . '/../templates/sidebar.php';
     font-size: .95rem;
     flex: 0 0 38px;
 }
-.license-icon-blue { background: #eff6ff; color: #2563eb; }
-.license-icon-emerald { background: #ecfdf5; color: #059669; }
-.license-icon-violet { background: #f5f3ff; color: #7c3aed; }
-.license-icon-sky { background: #f0f9ff; color: #0284c7; }
-.license-icon-slate { background: #f1f5f9; color: #475569; }
+.license-icon-blue { background: var(--simad-primary-soft); color: var(--simad-primary); }
+.license-icon-emerald { background: var(--simad-primary-tint); color: var(--simad-primary-dark); }
+.license-icon-violet { background: var(--simad-primary-soft); color: var(--simad-primary-dark); }
+.license-icon-sky { background: var(--simad-primary-tint); color: var(--simad-primary); }
+.license-icon-slate { background: var(--simad-primary-soft); color: var(--simad-primary-dark); }
 .license-card-subtitle {
     font-size: .7rem;
     color: #94a3b8 !important;
     margin-top: .15rem;
     font-weight: 500;
+}
+.license-count-badge {
+    background: var(--simad-primary-soft);
+    color: var(--simad-primary-dark) !important;
+    border: 1px solid var(--simad-primary-border);
+}
+.license-meta-badge {
+    background: #f1f5f9;
+    color: #475569 !important;
+    border: 1px solid #e2e8f0;
 }
 .license-count-badge,
 .license-meta-badge {
@@ -278,11 +286,8 @@ include __DIR__ . '/../templates/sidebar.php';
     white-space: nowrap;
     padding: .38rem .68rem;
     border-radius: 999px;
-    background: #f1f5f9;
-    color: #475569 !important;
     font-size: .68rem;
     font-weight: 700;
-    border: 1px solid #e2e8f0;
 }
 
 /* Hero */
@@ -292,8 +297,8 @@ include __DIR__ . '/../templates/sidebar.php';
     border-radius: 24px;
     padding: 1.65rem 1.75rem;
     background:
-        radial-gradient(circle at 92% 8%, rgba(16, 185, 129, .28), transparent 34%),
-        linear-gradient(135deg, #0f172a 0%, #172554 55%, #1e3a8a 100%);
+        radial-gradient(circle at 92% 8%, rgba(var(--simad-primary-rgb), .32), transparent 34%),
+        var(--simad-hero-gradient);
     box-shadow: 0 22px 45px -24px rgba(15, 23, 42, .55);
     color: #fff;
     display: flex;
@@ -324,7 +329,7 @@ include __DIR__ . '/../templates/sidebar.php';
     display: grid;
     place-items: center;
     font-size: 1.3rem;
-    color: #a7f3d0 !important;
+    color: var(--simad-primary-tint-text) !important;
     background: rgba(255, 255, 255, .1);
     border: 1px solid rgba(255, 255, 255, .16);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
@@ -335,7 +340,7 @@ include __DIR__ . '/../templates/sidebar.php';
     letter-spacing: .14em;
     text-transform: uppercase;
     font-weight: 700;
-    color: #93c5fd !important;
+    color: var(--simad-primary-tint-text) !important;
     margin-bottom: .35rem;
 }
 .license-hero h2 {
@@ -370,7 +375,7 @@ include __DIR__ . '/../templates/sidebar.php';
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-.license-hero .hero-chip i { color: #93c5fd !important; font-size: .7rem; }
+.license-hero .hero-chip i { color: var(--simad-primary-tint-text) !important; font-size: .7rem; }
 .license-hero .badge {
     background: rgba(255, 255, 255, .14) !important;
     color: #fff !important;
@@ -380,10 +385,10 @@ include __DIR__ . '/../templates/sidebar.php';
     font-size: .68rem;
     font-weight: 700;
 }
-.license-hero .badge-success { background: rgba(16, 185, 129, .3) !important; border-color: rgba(110, 231, 183, .42); }
-.license-hero .badge-warning { background: rgba(245, 158, 11, .28) !important; border-color: rgba(253, 230, 138, .4); }
-.license-hero .badge-danger { background: rgba(244, 63, 94, .28) !important; border-color: rgba(253, 164, 175, .4); }
-.license-hero .badge-info { background: rgba(56, 189, 248, .28) !important; border-color: rgba(125, 211, 252, .4); }
+.license-hero .badge.badge-success { background: rgba(var(--simad-primary-rgb), .42) !important; border-color: var(--simad-primary-tint-text); }
+.license-hero .badge.badge-warning { background: rgba(var(--simad-primary-rgb), .30) !important; border-color: var(--simad-primary-tint-text); }
+.license-hero .badge.badge-danger { background: color-mix(in srgb, var(--simad-primary-dark) 70%, transparent) !important; border-color: var(--simad-primary-tint-text); }
+.license-hero .badge.badge-info { background: rgba(var(--simad-primary-rgb), .28) !important; border-color: var(--simad-primary-tint-text); }
 .license-hero-actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; justify-content: flex-end; }
 .license-hero .hero-action-form { margin: 0; display: flex; }
 .license-hero .hero-btn {
@@ -409,8 +414,8 @@ include __DIR__ . '/../templates/sidebar.php';
 }
 .license-hero .hero-btn:disabled { opacity: .45; cursor: not-allowed; }
 .license-hero .hero-btn-primary { background: #fff; color: #0f172a !important; border-color: #fff; }
-.license-hero .hero-btn-primary:hover:not(:disabled) { background: #eff6ff; }
-.license-hero .hero-btn-primary i { color: #2563eb !important; }
+.license-hero .hero-btn-primary:hover:not(:disabled) { background: var(--simad-primary-soft); }
+.license-hero .hero-btn-primary i { color: var(--simad-primary) !important; }
 
 .license-notice {
     display: flex;
@@ -418,15 +423,15 @@ include __DIR__ . '/../templates/sidebar.php';
     align-items: flex-start;
     padding: .9rem 1.05rem;
     border-radius: 14px;
-    border: 1px solid #fde68a;
-    background: #fffbeb;
-    color: #92400e !important;
+    border: 1px solid var(--simad-primary-border);
+    background: var(--simad-primary-soft);
+    color: var(--simad-primary-dark) !important;
     font-size: .78rem;
     line-height: 1.55;
     margin-bottom: 1.25rem;
 }
-.license-notice i { color: #d97706 !important; margin-top: .15rem; }
-.license-notice strong { color: #78350f !important; }
+.license-notice i { color: var(--simad-primary-dark) !important; margin-top: .15rem; }
+.license-notice strong { color: var(--simad-primary-dark) !important; }
 
 /* Info cards */
 .license-info-grid {
@@ -468,25 +473,25 @@ include __DIR__ . '/../templates/sidebar.php';
     margin-top: 1rem;
     padding: .8rem .9rem;
     border-radius: 12px;
-    background: linear-gradient(135deg, #eff6ff, #f0fdf4);
-    border: 1px solid #dbeafe;
+    background: linear-gradient(135deg, var(--simad-primary-soft), var(--simad-primary-tint));
+    border: 1px solid var(--simad-primary-border);
 }
 .license-footnote-icon {
     width: 28px;
     height: 28px;
     border-radius: 9px;
     background: #fff;
-    color: #2563eb !important;
+    color: var(--simad-primary) !important;
     display: grid;
     place-items: center;
     flex: 0 0 28px;
     font-size: .75rem;
-    box-shadow: 0 2px 6px rgba(37, 99, 235, .12);
+    box-shadow: 0 2px 6px rgba(var(--simad-primary-rgb), .12);
 }
 .license-card-footnote strong {
     display: block;
     font-size: .72rem;
-    color: #1e3a8a !important;
+    color: var(--simad-primary-dark) !important;
     margin-bottom: .1rem;
 }
 .license-footnote-text { font-size: .68rem; line-height: 1.5; color: #475569 !important; }
@@ -496,8 +501,8 @@ include __DIR__ . '/../templates/sidebar.php';
     margin-top: 1.1rem;
     padding: 1rem;
     border-radius: 16px;
-    border: 1px solid #dbeafe;
-    background: linear-gradient(180deg, #f8fbff 0%, #f8fafc 100%);
+    border: 1px solid var(--simad-primary-border);
+    background: linear-gradient(180deg, var(--simad-primary-soft) 0%, #ffffff 100%);
 }
 .license-activation-head { display: flex; gap: .7rem; align-items: flex-start; margin-bottom: .9rem; }
 .license-activation-icon {
@@ -506,8 +511,8 @@ include __DIR__ . '/../templates/sidebar.php';
     border-radius: 10px;
     display: grid;
     place-items: center;
-    background: #dbeafe;
-    color: #1d4ed8 !important;
+    background: var(--simad-primary-tint);
+    color: var(--simad-primary-dark) !important;
     flex: 0 0 34px;
     font-size: .82rem;
 }
@@ -523,8 +528,8 @@ include __DIR__ . '/../templates/sidebar.php';
     transition: border-color .15s, box-shadow .15s;
 }
 .license-page .form-control:focus {
-    border-color: #93c5fd;
-    box-shadow: 0 0 0 3px rgba(59, 130, 246, .12);
+    border-color: var(--simad-primary-border-strong);
+    box-shadow: 0 0 0 3px rgba(var(--simad-primary-rgb), .12);
 }
 .license-page label { font-size: .68rem; font-weight: 700; color: #475569 !important; letter-spacing: .02em; margin-bottom: .3rem; }
 .license-page .form-text { font-size: .66rem; line-height: 1.45; color: #94a3b8 !important; }
@@ -536,21 +541,16 @@ include __DIR__ . '/../templates/sidebar.php';
     transition: all .16s ease;
 }
 .license-page .btn-sm { font-size: .68rem; padding: .42rem .68rem; border-radius: 9px; }
-.license-page .btn-success {
-    background: linear-gradient(135deg, #059669, #10b981) !important;
-    border-color: transparent !important;
-    box-shadow: 0 6px 14px -6px rgba(5, 150, 105, .55);
-}
-.license-page .btn-success:hover { transform: translateY(-1px); filter: brightness(1.03); }
 .license-page .btn-warning {
-    background: linear-gradient(135deg, #d97706, #f59e0b) !important;
+    background-image: var(--simad-button-gradient) !important;
+    background-color: var(--simad-primary) !important;
     border-color: transparent !important;
-    box-shadow: 0 6px 14px -6px rgba(217, 119, 6, .55);
+    box-shadow: 0 4px 12px rgba(var(--simad-primary-rgb), .28) !important;
 }
 .license-page .btn-outline-secondary { border-color: #cbd5e1; color: #475569 !important; background: #fff; }
 .license-page .btn-outline-secondary:hover { background: #f1f5f9; color: #0f172a !important; }
-.license-page .btn-outline-primary { border-color: #bfdbfe; color: #2563eb !important; background: #eff6ff; }
-.license-page .btn-outline-primary:hover { background: #dbeafe; }
+.license-page .btn-outline-primary { border-color: var(--simad-primary-border); color: var(--simad-primary) !important; background: var(--simad-primary-soft); }
+.license-page .btn-outline-primary:hover { background: var(--simad-primary-tint); }
 .license-page .custom-control-label { font-size: .72rem; font-weight: 600; color: #475569 !important; }
 
 /* Modern tables */
@@ -574,7 +574,7 @@ include __DIR__ . '/../templates/sidebar.php';
     vertical-align: middle;
     font-size: .78rem;
 }
-.license-page .license-modern-table tbody tr:hover { background: #f8fbff; }
+.license-page .license-modern-table tbody tr:hover { background: var(--simad-primary-soft); }
 .license-page .license-modern-table tbody tr:first-child td { border-top: 0; }
 .license-feature-name { font-size: .8rem; font-weight: 700; color: #0f172a !important; margin-bottom: .15rem; }
 .license-feature-desc { font-size: .68rem; line-height: 1.45; color: #64748b !important; }
@@ -598,14 +598,14 @@ include __DIR__ . '/../templates/sidebar.php';
     font-weight: 700;
     white-space: nowrap;
 }
-.license-page .feature-pill.on { background: #ecfdf5 !important; color: #047857 !important; border: 1px solid #a7f3d0; }
+.license-page .feature-pill.on { background: var(--simad-primary-soft) !important; color: var(--simad-primary-dark) !important; border: 1px solid var(--simad-primary-border); }
 .license-page .feature-pill.off { background: #f8fafc !important; color: #64748b !important; border: 1px solid #e2e8f0; }
 .license-page .feature-pill i { color: inherit !important; }
 .license-feature-note {
     margin: 0;
     padding: .8rem 1.1rem;
     border-top: 1px solid #eef2f7;
-    background: #fbfdff;
+    background: var(--simad-primary-soft);
     font-size: .68rem;
     line-height: 1.5;
     color: #64748b !important;
@@ -635,8 +635,8 @@ include __DIR__ . '/../templates/sidebar.php';
     width: 24px;
     height: 24px;
     border-radius: 50%;
-    background: #eff6ff;
-    color: #2563eb !important;
+    background: var(--simad-primary-soft);
+    color: var(--simad-primary) !important;
     display: grid;
     place-items: center;
     font-size: .6rem;
@@ -676,6 +676,16 @@ include __DIR__ . '/../templates/sidebar.php';
     font-weight: 700;
     letter-spacing: .01em;
 }
+.license-page .badge-success { background: var(--simad-primary-dark) !important; color: #fff !important; }
+.license-page .badge-info { background: var(--simad-primary) !important; color: #fff !important; }
+.license-page .badge-warning { background: var(--simad-primary-light) !important; color: #0f172a !important; }
+.license-page .badge-danger { background: color-mix(in srgb, var(--simad-primary-dark) 75%, #000) !important; color: #fff !important; }
+.license-page .badge-secondary { background: var(--simad-primary-soft) !important; color: var(--simad-primary-dark) !important; border: 1px solid var(--simad-primary-border); }
+.license-page .badge-dark { background: var(--simad-primary-dark) !important; color: #fff !important; }
+.license-page .text-primary { color: var(--simad-primary) !important; }
+.license-page .text-success { color: var(--simad-primary-dark) !important; }
+.license-page .text-warning { color: var(--simad-primary) !important; }
+.license-page .text-danger { color: color-mix(in srgb, var(--simad-primary-dark) 75%, #000) !important; }
 
 /* Scrollbars & panel sizing */
 .license-scroll { max-height: 460px; overflow-y: auto; }
@@ -962,7 +972,7 @@ include __DIR__ . '/../templates/sidebar.php';
                                 </div>
                                 <div class="form-group col-md-4 mb-2">
                                     <button type="button" class="btn btn-outline-secondary btn-block mb-2" id="btnToggleLicenseKey"><i class="far fa-eye mr-1"></i> Tampilkan</button>
-                                    <button type="submit" class="btn btn-<?= $isActiveLike ? 'warning' : 'success' ?> btn-block" id="btnActivateLicense">
+                                    <button type="submit" class="btn btn-<?= $isActiveLike ? 'warning' : 'primary' ?> btn-block" id="btnActivateLicense">
                                         <i class="fas fa-key mr-1"></i> <?= $isActiveLike ? 'Verifikasi &amp; Ganti Lisensi' : 'Aktifkan Lisensi' ?>
                                     </button>
                                 </div>
