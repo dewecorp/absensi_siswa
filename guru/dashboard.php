@@ -652,7 +652,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <!-- Profile Box -->
                     <div class="row mapp-row-profile">
                         <div class="col-12 mb-3">
-                            <div class="card border-0 shadow-lg" style="background: linear-gradient(135deg, #4f46e5 0%, #3b82f6 50%, #06b6d4 100%); border-radius: 12px; overflow: hidden; color: #fff; position: relative;">
+                            <div class="card border-0 shadow-lg" style="background: var(--simad-hero-gradient); border-radius: 12px; overflow: hidden; color: #fff; position: relative;">
                                 <div style="position: absolute; right: -20px; bottom: -20px; width: 180px; height: 180px; background: rgba(255,255,255,0.07); border-radius: 50%; pointer-events: none;"></div>
                                 <div class="card-body p-4 p-md-4">
                                     <div class="row align-items-center">
@@ -664,23 +664,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                                 echo $avatar_img;
                                                 ?>
                                                 <div class="mt-2">
-                                                    <span class="badge badge-success px-3 py-1 shadow-sm" style="font-size: 11px; font-weight: 800; background: #16a34a !important; color: #ffffff !important; border: 1px solid #4ade80;"><i class="fas fa-circle mr-1" style="font-size: 6px; color: #4ade80;"></i> Aktif</span>
+                                                    <span class="badge badge-success px-3 py-1 shadow-sm" style="font-size: 11px; font-weight: 800; background: var(--simad-primary-dark) !important; color: #ffffff !important; border: 1px solid var(--simad-primary-light);"><i class="fas fa-circle mr-1" style="font-size: 6px; color: var(--simad-primary-light);"></i> Aktif</span>
                                                 </div>
                                             </div>
                                         </div>
                                         <div class="col-12 col-md text-center text-md-left">
                                             <div class="d-flex flex-column flex-md-row align-items-center justify-content-between mb-3" style="gap: 12px;">
                                                 <div class="text-center text-md-left mb-2 mb-md-0">
-                                                    <div class="text-uppercase mb-1" style="font-size: 10.5px; letter-spacing: 1.5px; font-weight: 800; color: #93c5fd;">Selamat Datang Kembali</div>
+                                                    <div class="text-uppercase mb-1" style="font-size: 10.5px; letter-spacing: 1.5px; font-weight: 800; color: var(--simad-primary-tint-text);">Selamat Datang Kembali</div>
                                                     <h3 class="font-weight-bold text-white mb-2" style="font-size: 1.45rem; text-shadow: 0 2px 4px rgba(0,0,0,0.2); word-break: break-word;">Assalamualaikum, <?php echo isset($teacher['nama_guru']) ? htmlspecialchars($teacher['nama_guru']) : 'Guru'; ?></h3>
                                                     <div class="d-inline-block px-3 py-1 rounded-pill" style="background: rgba(255,255,255,0.2) !important; backdrop-filter: blur(6px); border: 1px solid rgba(255,255,255,0.3); color: #ffffff !important;">
-                                                        <i class="fas fa-chalkboard-teacher mr-2" style="color: #fde047;"></i>
+                                                        <i class="fas fa-chalkboard-teacher mr-2" style="color: var(--simad-primary-tint-text);"></i>
                                                         <span style="font-size: 12px; font-weight: 600; color: #ffffff !important;">Guru Pengampu &bull; Mengajar <b><?php echo $total_kelas; ?></b> Kelas (<b><?php echo $total_siswa; ?></b> Siswa)</span>
                                                     </div>
                                                 </div>
                                                 <div class="text-center text-md-right flex-shrink-0">
-                                                    <a href="profil.php" class="btn btn-light font-weight-bold px-3.5 py-2 shadow-sm" style="border-radius: 10px; font-size: 12px; color: #1e3a8a; white-space: nowrap;">
-                                                        <i class="fas fa-user-cog mr-2" style="color: #2563eb;"></i> Profil & Pengaturan
+                                                    <a href="profil.php" class="btn btn-light font-weight-bold px-3.5 py-2 shadow-sm" style="border-radius: 10px; font-size: 12px; color: var(--simad-primary-dark); white-space: nowrap;">
+                                                        <i class="fas fa-user-cog mr-2" style="color: var(--simad-primary);"></i> Profil & Pengaturan
                                                     </a>
                                                 </div>
                                             </div>
@@ -688,23 +688,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                             <div class="p-3 mt-3 rounded d-none d-md-block" style="background: rgba(15, 23, 42, 0.25); border: 1px solid rgba(255, 255, 255, 0.25); backdrop-filter: blur(8px); box-shadow: inset 0 1px 2px rgba(0,0,0,0.1); border-radius: 10px !important;">
                                                 <div class="row text-center text-md-left align-items-center">
                                                     <div class="col mb-2 mb-md-0 pr-md-3 border-right border-light border-opacity-15">
-                                                        <span class="d-block" style="color: #93c5fd; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">NUPTK</span>
+                                                        <span class="d-block" style="color: var(--simad-primary-tint-text); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">NUPTK</span>
                                                         <span class="font-weight-bold text-white" style="font-size: 12.5px;"><?php echo !empty($teacher['nuptk']) ? htmlspecialchars($teacher['nuptk']) : '-'; ?></span>
                                                     </div>
                                                     <div class="col mb-2 mb-md-0 px-md-3 border-right border-light border-opacity-15">
-                                                        <span class="d-block" style="color: #93c5fd; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">Status</span>
-                                                        <span class="badge badge-success px-2 py-0.5 mt-1" style="font-size: 10px; font-weight: 800; background: #16a34a;"><?php echo !empty($teacher['status_kepegawaian']) ? htmlspecialchars($teacher['status_kepegawaian']) : 'Aktif'; ?></span>
+                                                        <span class="d-block" style="color: var(--simad-primary-tint-text); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">Status</span>
+                                                        <span class="badge badge-success px-2 py-0.5 mt-1" style="font-size: 10px; font-weight: 800; background: var(--simad-primary-dark);"><?php echo !empty($teacher['status_kepegawaian']) ? htmlspecialchars($teacher['status_kepegawaian']) : 'Aktif'; ?></span>
                                                     </div>
                                                     <div class="col mb-2 mb-md-0 px-md-3 border-right border-light border-opacity-15">
-                                                        <span class="d-block" style="color: #93c5fd; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">TMT</span>
+                                                        <span class="d-block" style="color: var(--simad-primary-tint-text); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">TMT</span>
                                                         <span class="font-weight-bold text-white" style="font-size: 12.5px;"><?php echo !empty($teacher['tmt']) ? date('d/m/Y', strtotime($teacher['tmt'])) : '-'; ?></span>
                                                     </div>
                                                     <div class="col mb-2 mb-md-0 px-md-3 border-right border-light border-opacity-15">
-                                                        <span class="d-block" style="color: #93c5fd; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">Masa Bakti</span>
-                                                        <span class="font-weight-bold" style="color: #fef08a; font-size: 12.5px;"><?php echo calculateMasaBakti($teacher['tmt'] ?? null); ?></span>
+                                                        <span class="d-block" style="color: var(--simad-primary-tint-text); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">Masa Bakti</span>
+                                                        <span class="font-weight-bold" style="color: var(--simad-primary-tint-text); font-size: 12.5px;"><?php echo calculateMasaBakti($teacher['tmt'] ?? null); ?></span>
                                                     </div>
                                                     <div class="col mt-2 mt-md-0 pl-md-3">
-                                                        <span class="d-block" style="color: #93c5fd; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">Tempat, Tgl Lahir</span>
+                                                        <span class="d-block" style="color: var(--simad-primary-tint-text); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px;">Tempat, Tgl Lahir</span>
                                                         <span class="font-weight-bold text-white" style="font-size: 12px;">
                                                             <?php
                                                             $ttl = [];
