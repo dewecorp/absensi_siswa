@@ -39,6 +39,16 @@ try {
         $pdo->exec("ALTER TABLE tb_profil_madrasah ADD COLUMN id_bendahara INT NULL AFTER {$after}");
     }
     $cols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('nsm', $cols, true)) {
+        $after = in_array('nama_madrasah', $cols, true) ? 'nama_madrasah' : 'nama_yayasan';
+        $pdo->exec("ALTER TABLE tb_profil_madrasah ADD COLUMN nsm VARCHAR(255) DEFAULT NULL AFTER {$after}");
+    }
+    $cols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah')->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('npsn', $cols, true)) {
+        $after = in_array('nsm', $cols, true) ? 'nsm' : (in_array('nama_madrasah', $cols, true) ? 'nama_madrasah' : 'nama_yayasan');
+        $pdo->exec("ALTER TABLE tb_profil_madrasah ADD COLUMN npsn VARCHAR(255) DEFAULT NULL AFTER {$after}");
+    }
+    $cols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah')->fetchAll(PDO::FETCH_COLUMN);
     if (!in_array('tanggal_mulai_tahun_ajaran', $cols, true)) {
         $after = in_array('tahun_ajaran', $cols, true) ? 'tahun_ajaran' : (in_array('semester', $cols, true) ? 'semester' : 'nama_madrasah');
         $pdo->exec("ALTER TABLE tb_profil_madrasah ADD COLUMN tanggal_mulai_tahun_ajaran DATE NULL AFTER {$after}");
@@ -349,6 +359,8 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
                  }
              }
              $nip_kepala = sanitizeInput($_POST['nip_kepala']);
+             $nsm = sanitizeInput($_POST['nsm'] ?? '');
+             $npsn = sanitizeInput($_POST['npsn'] ?? '');
              
              // Auto-fill id_bendahara from auto-detected bendahara if not manually set
              $id_bendahara = !empty($_POST['id_bendahara']) ? (int)$_POST['id_bendahara'] : null;
@@ -429,8 +441,8 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
     }
     
             if (empty($message)) {
-        $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET nama_yayasan=?, nama_madrasah=?, id_kepala=?, alamat=?, email_madrasah=?, website_madrasah=?, kepala_madrasah=?, nip_kepala=?, id_bendahara=?, tahun_ajaran=?, semester=?, tanggal_mulai_tahun_ajaran=?, tanggal_jadwal=?, tempat_jadwal=?, hari_libur_mingguan=?, logo=?, ttd_kepala=? WHERE id=1");
-        if ($stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala])) {
+        $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET nama_yayasan=?, nama_madrasah=?, id_kepala=?, alamat=?, email_madrasah=?, website_madrasah=?, kepala_madrasah=?, nip_kepala=?, id_bendahara=?, nsm=?, npsn=?, tahun_ajaran=?, semester=?, tanggal_mulai_tahun_ajaran=?, tanggal_jadwal=?, tempat_jadwal=?, hari_libur_mingguan=?, logo=?, ttd_kepala=? WHERE id=1");
+        if ($stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala])) {
             $message = ['type' => 'success', 'text' => 'Profil madrasah berhasil diperbarui!'];
             // Refresh school profile
             $school_profile = getSchoolProfile($pdo);
@@ -530,6 +542,21 @@ include '../templates/sidebar.php';
                                                 <div class="form-group">
                                                     <label>Nama Madrasah</label>
                                                     <input type="text" class="form-control" name="nama_madrasah" value="<?php echo htmlspecialchars($school_profile['nama_madrasah']); ?>" required>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="row mt-2">
+                                            <div class="col-md-6">
+                                                <div class="form-group">
+                                                    <label>NPSN</label>
+                                                    <input type="text" class="form-control" name="npsn" value="<?php echo htmlspecialchars($school_profile['npsn'] ?? ''); ?>" placeholder="Contoh: 20363210">
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
+                                                <div class="form-group">
+                                                    <label>NSM</label>
+                                                    <input type="text" class="form-control" name="nsm" value="<?php echo htmlspecialchars($school_profile['nsm'] ?? ''); ?>" placeholder="Contoh: 121233200001">
                                                 </div>
                                             </div>
                                         </div>

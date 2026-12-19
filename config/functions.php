@@ -873,6 +873,8 @@ function getSchoolProfile(PDO $pdo): array {
         'kepala_madrasah' => '',
         'nama_kepala' => '',
         'nip_kepala' => '',
+        'nsm' => '',
+        'npsn' => '',
         'id_bendahara' => null,
         'logo' => '',
         'ttd_kepala' => '',
