@@ -345,8 +345,24 @@ if (!function_exists('simad_license_heartbeat')) {
             $storageLimit = null;
         }
 
+        $profile = [];
+        try {
+            $stmt = $pdo->query('SELECT * FROM tb_profil_madrasah LIMIT 1');
+            $profile = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        } catch (Throwable $e) {
+            $profile = [];
+        }
         $payload = [
             'domain' => $domain,
+            'institution_profile' => [
+                'name' => trim((string) ($profile['nama_madrasah'] ?? '')),
+                'npsn' => trim((string) ($profile['npsn'] ?? '')),
+                'nsm' => trim((string) ($profile['nsm'] ?? '')),
+                'level' => trim((string) ($profile['jenjang'] ?? '')),
+                'head_name' => trim((string) ($profile['kepala_madrasah'] ?? '')),
+                'email' => trim((string) ($profile['email_madrasah'] ?? '')),
+                'address' => trim((string) ($profile['alamat'] ?? '')),
+            ],
             'app_version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
             'php_version' => PHP_VERSION,
             'storage_used_mb' => $storageUsed,
