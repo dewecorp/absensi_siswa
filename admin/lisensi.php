@@ -175,6 +175,8 @@ $monitoringConsent = (int) ($row['monitoring_consent'] ?? 0) === 1;
 $rowDomain = trim((string) ($row['domain'] ?? (simad_license_local_read()['domain'] ?? ($_SERVER['HTTP_HOST'] ?? ''))));
 $features = function_exists('simad_feature_registry_all') ? simad_feature_registry_all($pdo) : [];
 $entitled = array_map('strtolower', array_map('strval', $featureStatus['features'] ?? []));
+$isInternalPackage = !empty($featureStatus['package']['is_internal']);
+$features = simad_license_available_features($features, $entitled, $isInternalPackage);
 $audits = $canManage ? simad_license_recent_audits($pdo, 15) : [];
 $canShowExpiry = !empty($lic['show_expiry']);
 $isActiveLike = in_array(strtolower((string) $lic['status']), ['active', 'trial', 'grace_period'], true);
@@ -998,25 +1000,27 @@ include __DIR__ . '/../templates/sidebar.php';
                             <div class="license-card-subtitle">Fitur yang tersedia untuk paket aktif</div>
                         </div>
                     </div>
-                    <span class="license-count-badge"><i class="fas fa-check"></i><?= count($entitled) ?> / <?= count($features) ?> aktif</span>
+                    <span class="license-count-badge"><i class="fas fa-check"></i><?= count($features) ?> aktif</span>
                 </div>
                 <div class="card-body">
                     <?php if (empty($features)): ?>
-                        <div class="license-empty-state">Data fitur belum tersedia. Jalankan sinkronisasi setelah aktivasi.</div>
+                        <div class="license-empty-state">Belum ada fitur aktif untuk paket ini.</div>
                     <?php else: ?>
                         <div class="table-responsive license-package-scroll">
                             <table class="table table-sm mb-0 license-modern-table">
                                 <thead>
                                     <tr>
+                                        <th class="text-center">No</th>
                                         <th>Fitur</th>
                                         <th>Kategori</th>
                                         <th class="text-center">Status</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                <?php foreach ($features as $f): ?>
+                                <?php foreach ($features as $index => $f): ?>
                                     <?php $code = strtolower((string) ($f['code'] ?? '')); $isOn = in_array($code, $entitled, true); ?>
                                     <tr>
+                                        <td class="text-center align-middle text-muted"><?= $index + 1 ?></td>
                                         <td>
                                             <div class="license-feature-name"><?= htmlspecialchars((string) ($f['name'] ?? $code), ENT_QUOTES, 'UTF-8') ?></div>
                                             <div class="license-feature-desc"><?= htmlspecialchars((string) ($f['description'] ?? ''), ENT_QUOTES, 'UTF-8') ?></div>

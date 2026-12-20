@@ -197,6 +197,38 @@ if (!function_exists('simad_license_prune_audit_log')) {
     }
 }
 
+if (!function_exists('simad_license_available_features')) {
+    /**
+     * Filter katalog lokal agar hanya memuat fitur yang tersedia untuk paket aktif.
+     * Fitur yang tidak berhak tidak boleh terlihat oleh client.
+     */
+    function simad_license_available_features(array $features, array $entitledCodes, bool $isInternalPackage = false): array
+    {
+        $entitled = [];
+        foreach ($entitledCodes as $code) {
+            $normalized = strtolower(trim((string) $code));
+            if ($normalized !== '') {
+                $entitled[$normalized] = true;
+            }
+        }
+        $visible = [];
+        foreach ($features as $feature) {
+            if (!is_array($feature)) {
+                continue;
+            }
+            $code = strtolower(trim((string) ($feature['code'] ?? '')));
+            if ($code === '' || !isset($entitled[$code])) {
+                continue;
+            }
+            if (!$isInternalPackage && function_exists('simad_feature_is_internal_only') && simad_feature_is_internal_only($code)) {
+                continue;
+            }
+            $visible[] = $feature;
+        }
+        return array_values($visible);
+    }
+}
+
 if (!function_exists('simad_license_get_installation_row')) {
     function simad_license_get_installation_row(PDO $pdo): ?array
     {

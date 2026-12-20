@@ -230,5 +230,20 @@ $assert(strpos($shown, 'simad-theme-menu') !== false && strpos($shown, 'simad-th
 simad_feature_config_override(null);
 simad_feature_cache_state(true);
 
+echo "Coverage: client license feature box hides unavailable features\n";
+require_once $root . '/features/license.php';
+$catalogRows = [
+    ['code' => 'core.dashboard', 'name' => 'Dashboard'],
+    ['code' => 'academic.curriculum_reference', 'name' => 'Referensi Kurikulum'],
+    ['code' => 'academic.grades', 'name' => 'Nilai Akademik'],
+];
+$visible = simad_license_available_features($catalogRows, ['core.dashboard', 'academic.curriculum_reference'], false);
+$visibleCodes = array_column($visible, 'code');
+$assert($visibleCodes === ['core.dashboard'], 'unentitled and internal-only features are hidden for client package');
+$internalVisible = simad_license_available_features($catalogRows, ['core.dashboard', 'academic.curriculum_reference'], true);
+$assert(array_column($internalVisible, 'code') === ['core.dashboard', 'academic.curriculum_reference'], 'internal package still sees its entitled internal feature');
+$licenseView = (string) file_get_contents($root . '/admin/lisensi.php');
+$assert(strpos($licenseView, '<th class="text-center">No</th>') !== false && strpos($licenseView, '<?= $index + 1 ?>') !== false, 'license feature table renders row number column');
+
 echo PHP_EOL . ($failures === 0 ? "Coverage OK: {$total} checks passed" : "{$failures} of {$total} checks failed") . PHP_EOL;
 exit($failures === 0 ? 0 : 1);
