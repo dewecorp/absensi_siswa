@@ -74,10 +74,145 @@ $assert(simad_feature_code_for_path('admin/pengaturan_kurikulum.php') === 'acade
 $assert(simad_feature_code_for_path('admin/ajax_ekstrak_kurikulum.php') === 'academic.curriculum_reference', 'curriculum extraction endpoint uses academic.curriculum_reference');
 $assert(simad_feature_code_for_path('guru/ajax_generate_perangkat.php') === 'academic.curriculum', 'curriculum generator stays in academic.curriculum');
 $assert(simad_feature_code_for_path('admin/pengaturan_presensi.php') === 'core.institution_profile', 'attendance time settings uses core.institution_profile');
+$assert(isset($manifest['finance.extracurricular_budget']), 'extracurricular budget feature is registered');
+$assert(simad_feature_code_for_path('admin/rab_ekstrakurikuler.php') === 'finance.extracurricular_budget', 'extracurricular budget page uses finance.extracurricular_budget');
+$assert(simad_feature_code_for_path('admin/cetak_rab_ekstra.php') === 'finance.extracurricular_budget', 'extracurricular budget print uses finance.extracurricular_budget');
+$assert(simad_feature_code_for_path('admin/export_excel_rab_ekstra.php') === 'finance.extracurricular_budget', 'extracurricular budget export uses finance.extracurricular_budget');
+$assert(isset($manifest['letters.decree']), 'decree letter feature is registered');
+$assert(simad_feature_code_for_path('admin/surat_keputusan.php') === 'letters.decree', 'decree page uses letters.decree');
+$assert(simad_feature_code_for_path('kepala/rekap_sholat.php') === 'attendance.prayer', 'headmaster prayer recap uses attendance.prayer');
+$assert(simad_feature_code_for_path('kepala/rekap_sholat_dhuha.php') === 'attendance.prayer', 'headmaster dhuha recap uses attendance.prayer');
+$assert(simad_feature_code_for_path('bendahara/gaji/pages/honor/index.php') === 'finance.honor', 'nested honor page uses finance.honor');
+$assert(simad_feature_code_for_path('bendahara/gaji/pages/gaji_pokok/index.php') === 'finance.payroll', 'nested payroll page uses finance.payroll');
+$assert(simad_feature_code_for_path('bendahara/tabungan/api/saldo.php') === 'finance.savings', 'nested savings API uses finance.savings');
+
+echo "Coverage: manifest categories follow sidebar parent\n";
+$manifestCategories = [];
+foreach ($manifest as $code => $feature) {
+    $category = trim((string) ($feature['category'] ?? ''));
+    $group = trim((string) ($feature['group'] ?? ''));
+    $manifestCategories[$code] = $category;
+    $assert($category !== '' && $category === $group, "{$code} has grouped category");
+}
+$assert(($manifestCategories['finance.savings'] ?? '') === 'Tabungan', 'tabungan category is Tabungan');
+$assert(($manifestCategories['finance.honor'] ?? '') === 'Honor & Insentif', 'honor category is Honor & Insentif');
+$assert(($manifestCategories['finance.payroll'] ?? '') === 'Gaji Guru', 'payroll category is Gaji Guru');
+$assert(($manifestCategories['finance.payments'] ?? '') === 'Pembayaran Siswa', 'payments category is Pembayaran Siswa');
+$assert(($manifestCategories['finance.budget'] ?? '') === 'Keuangan', 'budget category is Keuangan');
+$assert(($manifestCategories['finance.extracurricular_budget'] ?? '') === 'Keuangan', 'extracurricular budget category is Keuangan');
+$assert(($manifestCategories['academic.grades'] ?? '') === 'Nilai Siswa', 'grades category is Nilai Siswa');
+$assert(($manifestCategories['academic.remedial'] ?? '') === 'Remidial', 'remedial category is Remidial');
+$assert(($manifestCategories['academic.journal'] ?? '') === 'Pembelajaran', 'journal category is Pembelajaran');
+$assert(($manifestCategories['attendance.lessons'] ?? '') === 'Kehadiran', 'lesson attendance category is Kehadiran');
+$assert(($manifestCategories['schedule.teaching_hours'] ?? '') === 'Master Data', 'teaching hours category is Master Data');
+$assert(($manifestCategories['classroom.management'] ?? '') === 'Pengelolaan Kelas', 'classroom management category is Pengelolaan Kelas');
+$assert(($manifestCategories['management.agenda'] ?? '') === 'Agenda', 'agenda category is Agenda');
+$assert(($manifestCategories['communication.forum'] ?? '') === 'Forum Guru', 'forum category is Forum Guru');
+$assert(($manifestCategories['communication.classroom'] ?? '') === 'Pembelajaran', 'classroom communication category is Pembelajaran');
+$assert(($manifestCategories['communication.student_discussion'] ?? '') === 'Diskusi Kelas', 'student discussion category is Diskusi Kelas');
+$assert(($manifestCategories['core.profile'] ?? '') === 'Profil', 'profile category is Profil');
+$assert(($manifestCategories['letters.certificates'] ?? '') === 'Pramuka', 'certificate letter category is Pramuka');
+$assert(($manifestCategories['letters.graduation'] ?? '') === 'Surat-Surat', 'graduation letter category is Surat-Surat');
+$assert(simad_feature_code_for_path('admin/absensi_les_guru.php') === 'attendance.lessons', 'lesson attendance page uses attendance.lessons');
+$assert(simad_feature_code_for_path('admin/jurnal_mengajar.php') === 'academic.journal', 'teaching journal page uses academic.journal');
+$assert(simad_feature_code_for_path('admin/jam_mengajar.php') === 'schedule.teaching_hours', 'teaching hours page uses schedule.teaching_hours');
+$assert(simad_feature_code_for_path('admin/program_remidi.php') === 'academic.remedial', 'remedial page uses academic.remedial');
+$assert(simad_feature_code_for_path('admin/scan_qr.php') === 'attendance.students', 'attendance QR scan uses attendance.students');
+$assert(simad_feature_code_for_path('wali/agenda_kelas.php') === 'classroom.management', 'class agenda uses classroom.management');
+$assert(simad_feature_code_for_path('kepala/data_agenda.php') === 'management.agenda', 'agenda page uses management.agenda');
+$assert(simad_feature_code_for_path('guru/forum.php') === 'communication.forum', 'teacher forum uses communication.forum');
+$assert(simad_feature_code_for_path('guru/komunikasi_kelas.php') === 'communication.classroom', 'class communication uses communication.classroom');
+$assert(simad_feature_code_for_path('siswa/diskusi.php') === 'communication.student_discussion', 'student discussion uses communication.student_discussion');
+$assert(simad_feature_code_for_path('guru/profil.php') === 'core.profile', 'teacher profile uses core.profile');
+$assert(simad_feature_code_for_path('admin/cetak_surat_kelulusan.php') === 'letters.graduation', 'graduation letter uses letters.graduation');
+
+$sidebarSource = (string) file_get_contents($root . '/templates/sidebar.php');
+$guardStart = strpos($sidebarSource, "if (defined('SIMAD_SIDEBAR_RENDERED'))");
+$guardEndNeedle = "define('SIMAD_SIDEBAR_RENDERED', true);";
+$guardEnd = strpos($sidebarSource, $guardEndNeedle);
+if ($guardStart !== false && $guardEnd !== false) {
+    $sidebarSource = substr($sidebarSource, 0, $guardStart) . substr($sidebarSource, $guardEnd + strlen($guardEndNeedle));
+}
+$sidebarTemp = $root . '/templates/sidebar_coverage_' . getmypid() . '.php';
+file_put_contents($sidebarTemp, $sidebarSource);
+simad_feature_config_override([
+    'package' => ['is_internal' => true],
+    'features' => array_keys($manifest),
+]);
+simad_feature_cache_state(true);
+$knownParents = [];
+$adminPathParents = [];
+$roleParents = [];
+try {
+    foreach (['admin', 'kepala_madrasah', 'tata_usaha', 'bendahara', 'guru', 'wali', 'siswa'] as $sidebarRole) {
+        $_GET['session_type'] = $sidebarRole;
+        $_SESSION = ['user_id' => 1, 'level' => $sidebarRole, 'nama' => 'Coverage', 'nama_guru' => 'Coverage'];
+        $GLOBALS['menu_items'] = [];
+        ob_start();
+        include $sidebarTemp;
+        ob_end_clean();
+        foreach (($GLOBALS['menu_items'] ?? []) as $menuItem) {
+            $parentTitle = trim((string) ($menuItem['title'] ?? ''));
+            if ($parentTitle === '' || $parentTitle === 'Logout') {
+                continue;
+            }
+            $knownParents[$parentTitle] = true;
+            $roleParents[$sidebarRole][$parentTitle] = true;
+            $menuLinks = [];
+            if (!empty($menuItem['url'])) {
+                $menuLinks[] = $menuItem['url'];
+            }
+            foreach (($menuItem['submenu'] ?? []) as $subMenu) {
+                if (!empty($subMenu['url'])) {
+                    $menuLinks[] = $subMenu['url'];
+                }
+            }
+            foreach ($menuLinks as $menuUrl) {
+                $menuPath = parse_url($menuUrl, PHP_URL_PATH);
+                $menuPath = ltrim(preg_replace('#^\.\./#', '', (string) $menuPath), '/');
+                if ($menuPath === '' || $menuPath === '#' || simad_feature_path_is_exempt($menuPath)) {
+                    continue;
+                }
+                if ($sidebarRole === 'admin') {
+                    $adminPathParents[$menuPath] = $parentTitle;
+                }
+            }
+        }
+    }
+} finally {
+    @unlink($sidebarTemp);
+    unset($_GET['session_type']);
+    $_SESSION = [];
+    simad_feature_config_override(null);
+    simad_feature_cache_state(true);
+}
+$unknownCategory = [];
+foreach ($manifestCategories as $code => $category) {
+    if ($category === '' || !isset($knownParents[$category])) {
+        $unknownCategory[] = $code . ' => ' . $category;
+    }
+}
+$assert($unknownCategory === [], 'all manifest categories are sidebar parent menus');
+foreach ($unknownCategory as $item) {
+    echo '       unknown category: ' . $item . PHP_EOL;
+}
+$categoryMismatches = [];
+foreach ($adminPathParents as $menuPath => $parentTitle) {
+    $menuCode = simad_feature_code_for_path($menuPath);
+    $menuCategory = $menuCode !== null ? (string) ($manifest[$menuCode]['category'] ?? '') : '';
+    if ($menuCode === null || $menuCategory !== $parentTitle) {
+        $categoryMismatches[] = $menuPath . ' => ' . (string) $menuCode . ' (' . $menuCategory . ') vs ' . $parentTitle;
+    }
+}
+$assert($categoryMismatches === [], 'every admin sidebar page uses its parent menu as feature category');
+foreach ($categoryMismatches as $item) {
+    echo '       category mismatch: ' . $item . PHP_EOL;
+}
 
 echo "Coverage: theme picker entitlement\n";
 require_once $root . '/templates/theme.php';
 simad_feature_config_override(['package' => ['is_internal' => false], 'features' => []]);
+simad_feature_cache_state(true);
 $assert(!simad_theme_enabled(), 'theme picker disabled without entitlement');
 ob_start();
 simad_theme_render_menu();

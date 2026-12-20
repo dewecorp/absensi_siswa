@@ -137,6 +137,10 @@ $assert('wali/jadwal_reguler.php -> schedule.regular', simad_feature_code_for_pa
 $assert('kepala/rekap_absensi_guru.php -> attendance.teachers', simad_feature_code_for_path('kepala/rekap_absensi_guru.php') === 'attendance.teachers');
 $assert('admin/pengaturan_kurikulum.php -> academic.curriculum_reference', simad_feature_code_for_path('admin/pengaturan_kurikulum.php') === 'academic.curriculum_reference');
 $assert('admin/ajax_ekstrak_kurikulum.php -> academic.curriculum_reference', simad_feature_code_for_path('admin/ajax_ekstrak_kurikulum.php') === 'academic.curriculum_reference');
+$assert('admin/rab_ekstrakurikuler.php -> finance.extracurricular_budget', simad_feature_code_for_path('admin/rab_ekstrakurikuler.php') === 'finance.extracurricular_budget');
+$assert('admin/cetak_rab_ekstra.php -> finance.extracurricular_budget', simad_feature_code_for_path('admin/cetak_rab_ekstra.php') === 'finance.extracurricular_budget');
+$assert('admin/export_excel_rab_ekstra.php -> finance.extracurricular_budget', simad_feature_code_for_path('admin/export_excel_rab_ekstra.php') === 'finance.extracurricular_budget');
+$assert('admin/surat_keputusan.php -> letters.decree', simad_feature_code_for_path('admin/surat_keputusan.php') === 'letters.decree');
 $assert('admin/feature_registry.php exempt', simad_feature_path_is_exempt('admin/feature_registry.php'));
 $assert('features/upgrade.php exempt', simad_feature_path_is_exempt('features/upgrade.php'));
 $assert('unmapped page passes through', simad_feature_code_for_path('admin/unmapped_new_page.php') === null);

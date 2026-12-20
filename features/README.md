@@ -46,7 +46,7 @@ request (tidak disarankan). Cron tetap berguna untuk instalasi yang jarang dibuk
 ## Manifest katalog Superadmin
 
 Payload `features/sync` menyimpan `category`, `group`, dan `module` untuk tiap fitur.
-`category` tetap kategori produk; `group` menentukan pengelompokan katalog; `module`
+`category` dan `group` mengikuti nama induk menu sidebar tempat fitur berada; `module`
 menjelaskan bagian aplikasi. Field lama (`code`, `name`, `description`, `category`,
 `version`, `status`) tetap dikirim agar integrasi Superadmin existing tidak putus.
 Kode fitur tidak berubah; registri lokal menambah kolom kelompok secara otomatis saat
@@ -77,9 +77,10 @@ Folder `config`, `uploads`, dan `backups` tidak ditimpa.
 ## Menambah fitur baru
 
 1. Tambahkan entri di `config/feature_manifest.php` dengan `code` permanen.
-2. Tambahkan pola path di `simad_feature_path_rules()` agar URL/API ikut dijaga.
-3. Jalankan sinkronisasi. Fitur masuk katalog Superadmin sebagai **Belum Ditetapkan**.
-4. Owner mengaktifkan dan mencentang fitur pada paket.
+2. Pasang `category` dan `group` sesuai nama induk menu sidebar fitur tersebut.
+3. Tambahkan pola path di `simad_feature_path_rules()` agar URL/API ikut dijaga.
+4. Jalankan sinkronisasi. Fitur masuk katalog Superadmin sebagai **Belum Ditetapkan**.
+5. Owner mengaktifkan dan mencentang fitur pada paket.
 
 Jangan mengganti `code` saat hanya mengubah nama menu. Jangan menghapus kode lama;
 identitas fitur harus stabil agar entitlement pelanggan tidak rusak.
