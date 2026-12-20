@@ -105,6 +105,10 @@ $assert(($manifestCategories['academic.remedial'] ?? '') === 'Remidial', 'remedi
 $assert(($manifestCategories['academic.journal'] ?? '') === 'Pembelajaran', 'journal category is Pembelajaran');
 $assert(($manifestCategories['attendance.lessons'] ?? '') === 'Kehadiran', 'lesson attendance category is Kehadiran');
 $assert(($manifestCategories['schedule.teaching_hours'] ?? '') === 'Master Data', 'teaching hours category is Master Data');
+foreach (['schedule.regular', 'schedule.ramadhan', 'schedule.imam_dhuha', 'schedule.teacher_uniform', 'schedule.student_uniform', 'schedule.teacher_picket', 'schedule.ceremony_officer', 'schedule.lessons'] as $scheduleCode) {
+    $assert(($manifestCategories[$scheduleCode] ?? '') === 'Jadwal', "{$scheduleCode} category is Jadwal");
+    $assert(isset($manifest[$scheduleCode]), "{$scheduleCode} exists in manifest");
+}
 $assert(($manifestCategories['classroom.management'] ?? '') === 'Pengelolaan Kelas', 'classroom management category is Pengelolaan Kelas');
 $assert(($manifestCategories['management.agenda'] ?? '') === 'Agenda', 'agenda category is Agenda');
 $assert(($manifestCategories['communication.forum'] ?? '') === 'Forum Guru', 'forum category is Forum Guru');
@@ -116,6 +120,17 @@ $assert(($manifestCategories['letters.graduation'] ?? '') === 'Surat-Surat', 'gr
 $assert(simad_feature_code_for_path('admin/absensi_les_guru.php') === 'attendance.lessons', 'lesson attendance page uses attendance.lessons');
 $assert(simad_feature_code_for_path('admin/jurnal_mengajar.php') === 'academic.journal', 'teaching journal page uses academic.journal');
 $assert(simad_feature_code_for_path('admin/jam_mengajar.php') === 'schedule.teaching_hours', 'teaching hours page uses schedule.teaching_hours');
+$assert(simad_feature_code_for_path('admin/jadwal_ramadhan.php') === 'schedule.ramadhan', 'ramadhan schedule uses schedule.ramadhan');
+$assert(simad_feature_code_for_path('tata_usaha/jadwal_ramadhan.php') === 'schedule.ramadhan', 'treasurer ramadhan schedule uses schedule.ramadhan');
+$assert(simad_feature_code_for_path('admin/jadwal_imam.php') === 'schedule.imam_dhuha', 'imam schedule uses schedule.imam_dhuha');
+$assert(simad_feature_code_for_path('admin/jadwal_seragam.php') === 'schedule.teacher_uniform', 'teacher uniform schedule uses schedule.teacher_uniform');
+$assert(simad_feature_code_for_path('admin/jadwal_seragam_siswa.php') === 'schedule.student_uniform', 'student uniform schedule uses schedule.student_uniform');
+$assert(simad_feature_code_for_path('admin/jadwal_piket.php') === 'schedule.teacher_picket', 'teacher picket schedule uses schedule.teacher_picket');
+$assert(simad_feature_code_for_path('admin/export_jadwal_piket_pdf.php') === 'schedule.teacher_picket', 'teacher picket export uses schedule.teacher_picket');
+$assert(simad_feature_code_for_path('admin/jadwal_pembina_upacara.php') === 'schedule.ceremony_officer', 'ceremony schedule uses schedule.ceremony_officer');
+$assert(simad_feature_code_for_path('admin/cetak_jadwal_pembina_upacara.php') === 'schedule.ceremony_officer', 'ceremony print uses schedule.ceremony_officer');
+$assert(simad_feature_code_for_path('admin/export_jadwal_pembina_upacara_excel.php') === 'schedule.ceremony_officer', 'ceremony export uses schedule.ceremony_officer');
+$assert(simad_feature_code_for_path('admin/jadwal_reguler.php') === 'schedule.regular', 'regular schedule uses schedule.regular');
 $assert(simad_feature_code_for_path('admin/program_remidi.php') === 'academic.remedial', 'remedial page uses academic.remedial');
 $assert(simad_feature_code_for_path('admin/scan_qr.php') === 'attendance.students', 'attendance QR scan uses attendance.students');
 $assert(simad_feature_code_for_path('wali/agenda_kelas.php') === 'classroom.management', 'class agenda uses classroom.management');
