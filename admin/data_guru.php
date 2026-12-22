@@ -53,6 +53,40 @@ function fetchTeachersWithWaliKelas($pdo) {
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
+function deleteGuruById(PDO $pdo, $rawId): array {
+    $id = (int) $rawId;
+    if ($id <= 0) {
+        return ['ok' => false, 'reason' => 'invalid', 'message' => 'ID guru tidak valid.'];
+    }
+
+    try {
+        $nameStmt = $pdo->prepare("SELECT nama_guru FROM tb_guru WHERE id_guru = ? LIMIT 1");
+        $nameStmt->execute([$id]);
+        $teacherName = $nameStmt->fetchColumn();
+        if ($teacherName === false) {
+            return ['ok' => false, 'reason' => 'not_found', 'message' => 'Data guru tidak ditemukan atau sudah dihapus.'];
+        }
+
+        // Check if teacher is assigned as class advisor
+        $checkStmt = $pdo->prepare("SELECT COUNT(*) FROM tb_kelas WHERE wali_kelas = ?");
+        $checkStmt->execute([$teacherName]);
+        if ((int) $checkStmt->fetchColumn() > 0) {
+            return ['ok' => false, 'reason' => 'wali_kelas', 'message' => 'Guru tidak dapat dihapus karena masih menjadi wali kelas!'];
+        }
+
+        $stmt = $pdo->prepare("DELETE FROM tb_guru WHERE id_guru = ?");
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() < 1) {
+            return ['ok' => false, 'reason' => 'not_deleted', 'message' => 'Data guru gagal dihapus. Muat ulang halaman lalu coba lagi.'];
+        }
+
+        return ['ok' => true, 'id' => $id, 'name' => (string) $teacherName, 'message' => 'Data guru berhasil dihapus!'];
+    } catch (Throwable $e) {
+        error_log('Hapus guru gagal: ' . $e->getMessage());
+        return ['ok' => false, 'reason' => 'error', 'message' => 'Gagal menghapus data guru: ' . $e->getMessage()];
+    }
+}
+
 // Handle update teacher form submission (AJAX) - MUST BE FIRST
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_guru']) && isset($_POST['ajax'])) {
     header('Content-Type: application/json');
@@ -356,74 +390,70 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 
 
 // Handle delete teacher
 if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 'POST' && isset($_POST['delete_guru'])) {
-    $id_guru = $_POST['id_guru'] ?? '';
-    
-    if (!empty($id_guru)) {
-        // Check if teacher is assigned as class advisor
-        $check_stmt = $pdo->prepare("SELECT COUNT(*) FROM tb_kelas WHERE wali_kelas = (SELECT nama_guru FROM tb_guru WHERE id_guru = ?)");
-        $check_stmt->execute([$id_guru]);
-        $kelas_count = $check_stmt->fetchColumn();
-        
-        if ($kelas_count > 0) {
-            $message = ['type' => 'danger', 'text' => 'Guru tidak dapat dihapus karena masih menjadi wali kelas!'];
-        } else {
-            // Get teacher name for logging
-            $name_stmt = $pdo->prepare("SELECT nama_guru FROM tb_guru WHERE id_guru = ?");
-            $name_stmt->execute([$id_guru]);
-            $teacher_name = $name_stmt->fetchColumn();
-            
-            $stmt = $pdo->prepare("DELETE FROM tb_guru WHERE id_guru = ?");
-            if ($stmt->execute([$id_guru])) {
-                $message = ['type' => 'success', 'text' => 'Data guru berhasil dihapus!'];
-                
-                // Log activity - ensure session is available
-                $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
-                $log_result = logActivity($pdo, $username, 'Hapus Guru', "Menghapus data guru: $teacher_name");
-                
-                if (!$log_result) {
-                    error_log("Failed to log activity for Hapus Guru: $teacher_name");
-                }
-            } else {
-                $message = ['type' => 'danger', 'text' => 'Gagal menghapus data guru!'];
-            }
+    $isAjaxDelete = (isset($_POST['ajax']) && (string) $_POST['ajax'] === '1')
+        || strpos(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json') !== false;
+    $deleteResult = deleteGuruById($pdo, $_POST['id_guru'] ?? '');
+
+    if ($deleteResult['ok']) {
+        $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
+        $log_result = logActivity($pdo, $username, 'Hapus Guru', "Menghapus data guru: {$deleteResult['name']}");
+        if (!$log_result) {
+            error_log("Failed to log activity for Hapus Guru: {$deleteResult['name']}");
         }
     }
+
+    if ($isAjaxDelete) {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'success' => (bool) $deleteResult['ok'],
+            'message' => (string) $deleteResult['message'],
+            'id' => (int) ($deleteResult['id'] ?? (int) ($_POST['id_guru'] ?? 0)),
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit;
+    }
+
+    $message = [
+        'type' => $deleteResult['ok'] ? 'success' : 'danger',
+        'text' => (string) $deleteResult['message'],
+    ];
 }
 
 // Handle bulk delete
 if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 'POST' && isset($_POST['bulk_delete_guru'])) {
     $ids = $_POST['id_guru'] ?? [];
-    
+
     if (is_array($ids) && count($ids) > 0) {
         $deleted_count = 0;
+        $deleteErrors = [];
         foreach ($ids as $id) {
-            if (!empty($id)) {
-                // Check if teacher is assigned as class advisor
-                $check_stmt = $pdo->prepare("SELECT COUNT(*) FROM tb_kelas WHERE wali_kelas = (SELECT nama_guru FROM tb_guru WHERE id_guru = ?)");
-                $check_stmt->execute([$id]);
-                $kelas_count = $check_stmt->fetchColumn();
-                
-                if ($kelas_count == 0) {
-                    $stmt = $pdo->prepare("DELETE FROM tb_guru WHERE id_guru = ?");
-                    if ($stmt->execute([$id])) {
-                        $deleted_count++;
-                    }
-                }
+            if (empty($id)) continue;
+            $result = deleteGuruById($pdo, $id);
+            if ($result['ok']) {
+                $deleted_count++;
+            } elseif ($result['reason'] !== 'not_found') {
+                $deleteErrors[] = $result['message'];
             }
         }
-        
+
         if ($deleted_count > 0) {
-            $message = ['type' => 'success', 'text' => "Berhasil menghapus $deleted_count data guru!"];
-            
+            $messageText = "Berhasil menghapus $deleted_count data guru!";
+            if (!empty($deleteErrors)) {
+                $messageText .= ' ' . implode(' ', array_unique($deleteErrors));
+            }
+            $message = ['type' => 'success', 'text' => $messageText];
+
             // Log activity - ensure session is available
             $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
             $log_result = logActivity($pdo, $username, 'Bulk Hapus Guru', "Bulk menghapus $deleted_count data guru");
-            
+
             if (!$log_result) {
                 error_log("Failed to log activity for Bulk Hapus Guru: $deleted_count data");
             }
         } else {
-            $message = ['type' => 'danger', 'text' => 'Gagal menghapus data guru!'];
+            $message = [
+                'type' => 'danger',
+                'text' => !empty($deleteErrors) ? implode(' ', array_unique($deleteErrors)) : 'Gagal menghapus data guru!',
+            ];
         }
     }
 }
@@ -700,43 +730,52 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') ===
     if (isset($_POST['bulk_delete']) && $_POST['bulk_delete'] === '1') {
         // Handle bulk delete
         $ids = json_decode($_POST['ids'], true);
-        
-        if (!empty($ids)) {
+
+        header('Content-Type: application/json; charset=utf-8');
+        if (!empty($ids) && is_array($ids)) {
             try {
                 $deletedCount = 0;
-                
+                $deleteErrors = [];
+
                 foreach ($ids as $id) {
-                    // Check if teacher is assigned as class advisor
-                    $check_stmt = $pdo->prepare("SELECT COUNT(*) FROM tb_kelas WHERE wali_kelas = (SELECT nama_guru FROM tb_guru WHERE id_guru = ?)");
-                    $check_stmt->execute([$id]);
-                    $kelas_count = $check_stmt->fetchColumn();
-                    
-                    if ($kelas_count == 0) {
-                        $stmt = $pdo->prepare("DELETE FROM tb_guru WHERE id_guru = ?");
-                        if ($stmt->execute([$id])) {
-                            $deletedCount++;
-                        }
+                    $result = deleteGuruById($pdo, $id);
+                    if ($result['ok']) {
+                        $deletedCount++;
+                    } elseif ($result['reason'] !== 'not_found') {
+                        $deleteErrors[] = $result['message'];
                     }
                 }
-                
-                header('Content-Type: application/json');
+
+                $ok = $deletedCount > 0;
+                $messageText = $ok
+                    ? "Berhasil menghapus $deletedCount data guru!"
+                    : 'Tidak ada data guru yang dapat dihapus.';
+                if (!empty($deleteErrors)) {
+                    $messageText .= ' ' . implode(' ', array_unique($deleteErrors));
+                }
+                if ($ok) {
+                    $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
+                    logActivity($pdo, $username, 'Bulk Hapus Guru', "Bulk menghapus $deletedCount data guru");
+                }
+
                 echo json_encode([
-                    'success' => true,
-                    'message' => "Berhasil menghapus $deletedCount data guru!"
-                ]);
-            } catch (Exception $e) {
-                header('Content-Type: application/json');
+                    'success' => $ok,
+                    'message' => $messageText,
+                    'deleted' => $deletedCount,
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            } catch (Throwable $e) {
                 echo json_encode([
                     'success' => false,
-                    'message' => 'Gagal menghapus data: ' . $e->getMessage()
-                ]);
+                    'message' => 'Gagal menghapus data: ' . $e->getMessage(),
+                    'deleted' => 0,
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             }
         } else {
-            header('Content-Type: application/json');
             echo json_encode([
                 'success' => false,
-                'message' => 'Tidak ada data yang dipilih!'
-            ]);
+                'message' => 'Tidak ada data yang dipilih!',
+                'deleted' => 0,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         }
         exit;
     }
@@ -1398,11 +1437,11 @@ ob_start(); ?>
 $(document).ready(function() {
     $(document).on('click', '.delete-btn', function(e) {
         e.preventDefault();
-        
-        var id = $(this).data('id');
-        var name = $(this).data('name');
-        var action = $(this).data('action');
-        
+
+        var id = $(this).attr('data-id') || $(this).data('id');
+        var name = $(this).attr('data-name') || $(this).data('name') || '';
+        var action = $(this).attr('data-action') || $(this).data('action');
+
         Swal.fire({
             title: 'Konfirmasi Hapus',
             text: 'Apakah Anda yakin ingin menghapus data guru ' + name + '?',
@@ -1414,10 +1453,51 @@ $(document).ready(function() {
             cancelButtonText: 'Batal'
         }).then((result) => {
             if (result.isConfirmed) {
-                // Create a temporary form and submit it
-                var form = $('<form method=\"POST\" action=\"\"><input type=\"hidden\" name=\"id_guru\" value=\"' + id + '\"><input type=\"hidden\" name=\"delete_guru\" value=\"1\"></form>');
-                $('body').append(form);
-                form.submit();
+                $.ajax({
+                    url: 'data_guru.php',
+                    type: 'POST',
+                    data: {
+                        id_guru: id,
+                        delete_guru: '1',
+                        ajax: '1'
+                    },
+                    dataType: 'json',
+                    success: function(response) {
+                        if (response && response.success) {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Berhasil!',
+                                text: response.message || 'Data guru berhasil dihapus!',
+                                timer: 1500,
+                                showConfirmButton: false
+                            }).then(function() {
+                                location.reload();
+                            });
+                        } else {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Gagal!',
+                                text: (response && response.message) ? response.message : 'Gagal menghapus data guru.'
+                            });
+                        }
+                    },
+                    error: function(xhr, status, error) {
+                        var errorMessage = 'Terjadi kesalahan saat menghapus data guru.';
+                        try {
+                            var response = JSON.parse(xhr.responseText);
+                            if (response && response.message) {
+                                errorMessage = response.message;
+                            }
+                        } catch (err) {
+                            errorMessage += ' ' + (error || status || '');
+                        }
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Error!',
+                            text: errorMessage
+                        });
+                    }
+                });
             }
         });
     });
