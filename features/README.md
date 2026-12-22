@@ -28,10 +28,10 @@ live non-lokal), bukan dari `installed_at` installer/localhost. Di localhost mas
 tidak berjalan. Bila salinan proyek dari localhost/.test diunggah ke hosting, lisensi lokal
 warisan proyek utama (baris `tb_app_license`, `cache/license_local.json`, cache
 fitur/token) otomatis dikosongkan saat request hosting pertama; URL Superadmin
-tetap dipertahankan. Identitas host (`bound_host`) dicatat sejak instalasi dibuat
-sehingga salinan dari host lain juga dikenali; identitas madrasah pada salinan
-tersebut dikosongkan (NSM/NPSN/alamat/kepala/logo), sedangkan data operasional
-tidak dihapus. Setelah masa uji habis, SIMAD masuk **mode baca saja**:
+tetap dipertahankan. Deteksi hanya memakai asal lokal pada domain atau penanda
+`bound_host` di store lokal (`cache/license_local.json`); instalasi hosting lama
+tanpa penanda host tidak pernah direset otomatis dan identitas madrasah hanya
+dibersihkan untuk salinan yang jelas berasal dari proyek lokal. Setelah masa uji habis, SIMAD masuk **mode baca saja**:
 halaman tetap bisa dibuka, data bisa dilihat/dicetak/diekspor, tetapi request tulis
 (POST/PUT/PATCH/DELETE dan aksi tulis legacy lewat GET) diblokir sampai lisensi
 diaktivasi. Halaman lisensi, bantuan, update center, dan login tetap dapat diakses.

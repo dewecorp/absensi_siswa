@@ -172,8 +172,13 @@ if (!function_exists('simad_license_clear_local_state')) {
 
 if (!function_exists('simad_license_reset_stale_copy_on_hosting')) {
     /**
-     * Kosongkan lisensi yang berasal dari localhost/.test atau salinan host
-     * lain bila aplikasi berjalan di hosting. Kembalikan true bila dibersihkan.
+     * Kosongkan lisensi salinan proyek lokal/localhost saat berjalan di hosting.
+     *
+     * Deteksi sengaja konservatif agar tidak pernah menghapus lisensi sah pada
+     * instalasi hosting lain:
+     * - domain lisensi berasal dari localhost/.test/.local, atau
+     * - penanda bound_host di store lokal jelas berasal dari host lain.
+     * Instalasi lama tanpa penanda host TIDAK pernah di-reset otomatis.
      */
     function simad_license_reset_stale_copy_on_hosting(PDO $pdo): bool
     {
@@ -181,15 +186,10 @@ if (!function_exists('simad_license_reset_stale_copy_on_hosting')) {
             return false;
         }
         if (function_exists('simad_feature_is_local_environment') && simad_feature_is_local_environment()) {
-            // Tandai kepemilikan host lokal agar salinan yang diunggah ke
-            // hosting selalu dikenali walau kolom domain sudah diubah.
+            // Tandai kepemilikan host lokal hanya di store lokal agar salinan
+            // yang diunggah ke hosting selalu dikenali.
             $currentHost = simad_license_current_host();
             if ($currentHost !== '') {
-                try {
-                    $stmt = $pdo->prepare("UPDATE tb_app_license SET bound_host = ? WHERE id = 1 AND (bound_host IS NULL OR bound_host = '')");
-                    $stmt->execute([$currentHost]);
-                } catch (Throwable $e) {
-                }
                 $local = simad_license_local_read();
                 if (trim((string) ($local['installation_id'] ?? '')) !== '' && trim((string) ($local['bound_host'] ?? '')) === '') {
                     $local['bound_host'] = $currentHost;
@@ -214,42 +214,22 @@ if (!function_exists('simad_license_reset_stale_copy_on_hosting')) {
 
         $localDomain = trim((string) ($local['domain'] ?? ''));
         $localBound = trim((string) ($local['bound_host'] ?? ''));
-        $localHasCred = trim((string) ($local['installation_id'] ?? '')) !== ''
-            || trim((string) ($local['api_secret'] ?? '')) !== '';
         $rowDomain = is_array($row) ? trim((string) ($row['domain'] ?? '')) : '';
-        $rowBound = is_array($row) ? trim((string) ($row['bound_host'] ?? '')) : '';
-        $rowLicenseType = is_array($row) ? strtolower(trim((string) ($row['license_type'] ?? ''))) : '';
-        $rowStatus = is_array($row) ? strtolower(trim((string) ($row['status'] ?? ''))) : '';
-        $rowHasLicense = is_array($row) && (
-            trim((string) ($row['license_key_hash'] ?? '')) !== ''
-            || trim((string) ($row['license_key_masked'] ?? '')) !== ''
-            || trim((string) ($row['license_number'] ?? '')) !== ''
-            || trim((string) ($row['activated_at'] ?? '')) !== ''
-            || !empty($row['perpetual_token'])
-            || in_array($rowStatus, ['active', 'trial', 'grace_period', 'expired', 'suspended', 'revoked', 'pending_payment'], true)
-        );
 
-        $stale = false;
-        if (simad_license_reset_has_local_origin([$localDomain, $rowDomain])) {
-            $stale = true;
-        } elseif ($localBound !== '' && !simad_license_hosts_match($localBound, $currentHost)) {
-            $stale = true;
-        } elseif ($rowBound !== '' && !simad_license_hosts_match($rowBound, $currentHost)) {
-            $stale = true;
-        } elseif ($rowHasLicense && $rowBound === '' && $rowLicenseType === 'internal') {
-            // Lisensi internal legacy tanpa penanda host di hosting adalah
-            // salinan proyek utama; client baru harus aktivasi lisensi sendiri.
-            $stale = true;
-        } elseif ($rowHasLicense && $rowDomain === '' && $rowBound === '') {
-            $stale = true;
-        }
+        $localOrigin = simad_license_reset_has_local_origin([$localDomain, $rowDomain])
+            || ($localBound !== '' && simad_license_reset_host_is_local($localBound));
+        $boundMismatch = $localBound !== '' && !simad_license_hosts_match($localBound, $currentHost);
 
-        if (!$stale) {
+        if (!$localOrigin && !$boundMismatch) {
             return false;
         }
 
         simad_license_clear_local_state($pdo);
-        simad_license_clear_profile_identity($pdo);
+        // Identitas madrasah hanya dibersihkan untuk salinan proyek lokal.
+        // Salinan antar-host hosting cukup direset lisensinya saja.
+        if ($localOrigin) {
+            simad_license_clear_profile_identity($pdo);
+        }
         error_log('[SIMAD LICENSE] Lisensi salinan host lokal/lain dikosongkan otomatis di hosting.');
         return true;
     }

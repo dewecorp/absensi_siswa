@@ -130,7 +130,6 @@ if (!function_exists('simad_license_apply_remote_data')) {
             'last_error' => null,
             'superadmin_base' => $superadminBase !== '' ? $superadminBase : ($row['superadmin_base'] ?? null),
             'domain' => $domain !== '' ? $domain : ($row['domain'] ?? null),
-            'bound_host' => $currentHost !== '' ? $currentHost : ($row['bound_host'] ?? null),
             'license_number' => $licenseNumber !== '' ? $licenseNumber : ($row['license_number'] ?? null),
             'registered_at' => $row['registered_at'] ?? simad_license_now(),
         ];
@@ -253,8 +252,8 @@ if (!function_exists('simad_license_activate')) {
         $local['bound_host'] = simad_license_current_host() ?: (string) ($local['bound_host'] ?? '');
         simad_license_local_write($local);
         try {
-            $pdo->prepare("UPDATE tb_app_license SET installation_id = ?, domain = ?, bound_host = ?, updated_at = NOW() WHERE id = 1")
-                ->execute([$installationId, $domain, simad_license_current_host() ?: null]);
+            $pdo->prepare("UPDATE tb_app_license SET installation_id = ?, domain = ?, updated_at = NOW() WHERE id = 1")
+                ->execute([$installationId, $domain]);
         } catch (Throwable $e) {
         }
 

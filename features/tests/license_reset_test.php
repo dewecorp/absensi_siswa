@@ -35,14 +35,14 @@ $assert = static function (string $label, bool $condition) use (&$passed, &$fail
 
 $pdo = new PDO('sqlite::memory:');
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-$pdo->exec('CREATE TABLE tb_app_license (id INTEGER PRIMARY KEY, installation_id TEXT, client_id TEXT, domain TEXT, bound_host TEXT, status TEXT, license_type TEXT, license_key_masked TEXT, license_key_hash TEXT, license_number TEXT, activated_at TEXT, perpetual_token TEXT, superadmin_base TEXT)');
+$pdo->exec('CREATE TABLE tb_app_license (id INTEGER PRIMARY KEY, installation_id TEXT, client_id TEXT, domain TEXT, status TEXT, license_type TEXT, license_key_masked TEXT, license_key_hash TEXT, license_number TEXT, activated_at TEXT, perpetual_token TEXT, superadmin_base TEXT)');
 $pdo->exec('CREATE TABLE tb_license_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT)');
 $pdo->exec('CREATE TABLE tb_profil_madrasah (id INTEGER PRIMARY KEY, nama_madrasah TEXT, nsm TEXT, npsn TEXT, alamat TEXT, logo TEXT)');
 
-$seedDb = static function (string $domain, string $type = 'subscription', string $status = 'active', ?string $boundHost = null) use ($pdo): void {
+$seedDb = static function (string $domain, string $type = 'subscription', string $status = 'active') use ($pdo): void {
     $pdo->exec('DELETE FROM tb_app_license');
-    $stmt = $pdo->prepare('INSERT INTO tb_app_license (id, installation_id, client_id, domain, bound_host, status, license_type, license_key_masked, license_key_hash, license_number, activated_at, superadmin_base) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-    $stmt->execute(['INS-OLD-MAIN', 'CL-OLD-MAIN', $domain, $boundHost, $status, $type, 'a24a****f653', 'oldhash', 'LIC-OLD', '2026-12-18 14:39:28', 'https://superadmin.example.id']);
+    $stmt = $pdo->prepare('INSERT INTO tb_app_license (id, installation_id, client_id, domain, status, license_type, license_key_masked, license_key_hash, license_number, activated_at, superadmin_base) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    $stmt->execute(['INS-OLD-MAIN', 'CL-OLD-MAIN', $domain, $status, $type, 'a24a****f653', 'oldhash', 'LIC-OLD', '2026-12-18 14:39:28', 'https://superadmin.example.id']);
 };
 $seedLocal = static function (string $domain, ?string $boundHost = null) use ($localFile): void {
     file_put_contents($localFile, json_encode([
@@ -77,7 +77,7 @@ $seedCache();
 $assert('no reset on local environment', simad_license_reset_stale_copy_on_hosting($pdo) === false);
 $assert('main license row stays on local', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
 $assert('main local credential stays on local', (simad_license_local_read()['installation_id'] ?? '') === 'INS-OLD-MAIN');
-$assert('local host binding stamped', (string) $pdo->query('SELECT bound_host FROM tb_app_license WHERE id = 1')->fetchColumn() === 'simad.test');
+$assert('local host binding stamped in local store', (simad_license_local_read()['bound_host'] ?? '') === 'simad.test');
 
 echo "License reset: hosted request never uses local-origin credentials\n";
 $_SERVER['HTTP_HOST'] = 'sekolah.example.id';
@@ -87,6 +87,7 @@ $assert('stale api_secret hidden on hosted', ($hostedCreds['api_secret'] ?? '') 
 $assert('superadmin URL still exposed on hosted', ($hostedCreds['superadmin_base'] ?? '') === 'https://superadmin.example.id');
 
 echo "License reset: hosted first request clears copied main license\n";
+$pdo->exec("INSERT INTO tb_profil_madrasah (id, nama_madrasah, nsm, npsn, alamat, logo) VALUES (1, 'MI Proyek Utama', '111', '222', 'Jl Lama', 'logo.png')");
 $pdo->exec("INSERT INTO tb_license_audit_log (action) VALUES ('old_audit')");
 $assert('stale copy detected and reset', simad_license_reset_stale_copy_on_hosting($pdo) === true);
 $assert('license row cleared from hosted DB', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 0);
@@ -102,32 +103,35 @@ $assert('informational cache removed', !is_file($cacheFile . '.informational.jso
 $assert('license token cache removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'license_token.json'));
 $assert('config check marker removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'feature_config_check'));
 $assert('old hosted trial marker removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'hosting_trial_started_at'));
+$profileAfter = $pdo->query('SELECT * FROM tb_profil_madrasah WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+$assert('copied main madrasah name cleared', trim((string) ($profileAfter['nama_madrasah'] ?? '')) === '');
+$assert('copied main nsm/npsn/address cleared', trim((string) $profileAfter['nsm']) === '' && trim((string) $profileAfter['npsn']) === '' && trim((string) $profileAfter['alamat']) === '');
+$assert('copied main logo cleared', trim((string) $profileAfter['logo']) === '');
 $assert('second hosted call is no-op', simad_license_reset_stale_copy_on_hosting($pdo) === false);
 
-echo "License reset: hosted legitimate license stays\n";
-$seedDb('https://sekolah.example.id', 'subscription', 'active', 'sekolah.example.id');
-$seedLocal('https://sekolah.example.id', 'sekolah.example.id');
-$seedCache();
-$assert('legitimate hosted license not reset', simad_license_reset_stale_copy_on_hosting($pdo) === false);
-$assert('hosted license row remains', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
-$assert('hosted credential remains', (simad_license_local_read()['installation_id'] ?? '') === 'INS-OLD-MAIN');
-
-echo "License reset: legacy internal license with overwritten domain is cleared\n";
-$pdo->exec("INSERT INTO tb_profil_madrasah (id, nama_madrasah, nsm, npsn, alamat, logo) VALUES (1, 'MI Proyek Utama', '111', '222', 'Jl Lama', 'logo.png')");
-$seedDb('https://sekolah.example.id', 'internal', 'active', null);
+echo "License reset: existing hosted license without bound_host stays\n";
+$pdo->exec("UPDATE tb_profil_madrasah SET nama_madrasah = 'MI Hosting Lama', nsm = '999', npsn = '888', alamat = 'Jl Hosting', logo = 'hosting.png' WHERE id = 1");
+$seedDb('https://sekolah.example.id', 'internal', 'active');
 $seedLocal('https://sekolah.example.id');
-$assert('legacy internal copy detected', simad_license_reset_stale_copy_on_hosting($pdo) === true);
-$assert('legacy internal license row cleared', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 0);
-$profileAfter = $pdo->query('SELECT * FROM tb_profil_madrasah WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
-$assert('main madrasah name cleared', trim((string) ($profileAfter['nama_madrasah'] ?? '')) === '');
-$assert('main nsm/npsn/address cleared', trim((string) $profileAfter['nsm']) === '' && trim((string) $profileAfter['npsn']) === '' && trim((string) $profileAfter['alamat']) === '');
-$assert('main logo cleared', trim((string) $profileAfter['logo']) === '');
+$seedCache();
+$assert('old hosted internal license not reset', simad_license_reset_stale_copy_on_hosting($pdo) === false);
+$assert('old hosted license row remains', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
+$assert('old hosted credential remains', (simad_license_local_read()['installation_id'] ?? '') === 'INS-OLD-MAIN');
+$assert('old hosted profile identity stays', trim((string) $pdo->query('SELECT nama_madrasah FROM tb_profil_madrasah WHERE id = 1')->fetchColumn()) === 'MI Hosting Lama');
 
-echo "License reset: bound host mismatch is cleared\n";
-$seedDb('https://sekolah.example.id', 'subscription', 'active', 'simad.test');
-$seedLocal('https://sekolah.example.id', 'simad.test');
+echo "License reset: legacy hosted license with empty domain stays\n";
+$seedDb('', 'internal', 'active');
+$seedLocal('https://sekolah.example.id');
+$assert('empty-domain hosted license not reset', simad_license_reset_stale_copy_on_hosting($pdo) === false);
+$assert('empty-domain hosted row remains', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
+
+echo "License reset: local-store bound host mismatch is cleared\n";
+$pdo->exec("UPDATE tb_profil_madrasah SET nama_madrasah = 'MI Proyek Utama' WHERE id = 1");
+$seedDb('https://sekolah.example.id', 'subscription', 'active');
+$seedLocal('https://sekolah.example.id', 'old-host.example.id');
 $assert('bound host mismatch reset', simad_license_reset_stale_copy_on_hosting($pdo) === true);
 $assert('bound host mismatch row cleared', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 0);
+$assert('cross-host reset keeps profile identity', trim((string) $pdo->query('SELECT nama_madrasah FROM tb_profil_madrasah WHERE id = 1')->fetchColumn()) === 'MI Proyek Utama');
 
 echo "License reset: local file copy without DB row is cleared\n";
 $pdo->exec('DELETE FROM tb_app_license');
