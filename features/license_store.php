@@ -7,6 +7,62 @@
  * ke browser / JS / log.
  */
 
+if (!function_exists('simad_license_domain_host')) {
+    function simad_license_domain_host(string $domain): string
+    {
+        $domain = trim($domain);
+        if ($domain === '') {
+            return '';
+        }
+        if (!preg_match('#^[a-z][a-z0-9+.-]*://#i', $domain)) {
+            $domain = 'https://' . $domain;
+        }
+        $host = parse_url($domain, PHP_URL_HOST);
+        if (!is_string($host)) {
+            return '';
+        }
+        $host = strtolower(trim($host, " \t\n\r\0\x0B[]"));
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+        return rtrim($host, '.');
+    }
+}
+
+if (!function_exists('simad_license_host_is_local')) {
+    function simad_license_host_is_local(string $host): bool
+    {
+        $host = simad_license_domain_host($host);
+        if ($host === '') {
+            return false;
+        }
+        return $host === 'localhost'
+            || $host === '127.0.0.1'
+            || $host === '::1'
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.test')
+            || str_ends_with($host, '.local');
+    }
+}
+
+if (!function_exists('simad_license_current_host')) {
+    function simad_license_current_host(): string
+    {
+        return simad_license_domain_host((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    }
+}
+
+if (!function_exists('simad_license_hosts_match')) {
+    function simad_license_hosts_match(string $a, string $b): bool
+    {
+        $normalize = static function (string $host): string {
+            $host = simad_license_domain_host($host);
+            return preg_replace('/^www\./', '', $host) ?? $host;
+        };
+        $a = $normalize($a);
+        $b = $normalize($b);
+        return $a !== '' && $b !== '' && $a === $b;
+    }
+}
+
 if (!function_exists('simad_license_local_file')) {
     function simad_license_local_file(): string
     {
@@ -52,6 +108,7 @@ if (!function_exists('simad_license_local_write')) {
             'superadmin_base' => rtrim(trim((string) ($data['superadmin_base'] ?? '')), '/'),
             'domain' => trim((string) ($data['domain'] ?? '')),
             'license_number' => trim((string) ($data['license_number'] ?? '')),
+            'bound_host' => trim((string) ($data['bound_host'] ?? '')),
             'updated_at' => date('c'),
         ];
         $tmp = $file . '.tmp-' . bin2hex(random_bytes(4));
@@ -74,13 +131,33 @@ if (!function_exists('simad_license_local_credentials')) {
     function simad_license_local_credentials(): array
     {
         $d = simad_license_local_read();
+        $superadmin = rtrim(trim((string) ($d['superadmin_base'] ?? '')), '/');
+        $installationId = trim((string) ($d['installation_id'] ?? ''));
+        $apiSecret = trim((string) ($d['api_secret'] ?? ''));
+        $clientId = trim((string) ($d['client_id'] ?? ''));
+        $domain = trim((string) ($d['domain'] ?? ''));
+        $licenseNumber = trim((string) ($d['license_number'] ?? ''));
+        $boundHost = trim((string) ($d['bound_host'] ?? ''));
+
+        // Jangan pernah memakai kredensial yang berasal dari localhost/.test
+        // saat aplikasi berjalan di hosting (mis. file cache ikut terunggah).
+        $currentHost = simad_license_current_host();
+        if ($currentHost !== '' && !simad_license_host_is_local($currentHost) && simad_license_host_is_local($domain)) {
+            $installationId = '';
+            $apiSecret = '';
+            $clientId = '';
+            $domain = '';
+            $licenseNumber = '';
+        }
+
         return [
-            'superadmin_base' => rtrim(trim((string) ($d['superadmin_base'] ?? '')), '/'),
-            'installation_id' => trim((string) ($d['installation_id'] ?? '')),
-            'api_secret' => trim((string) ($d['api_secret'] ?? '')),
-            'client_id' => trim((string) ($d['client_id'] ?? '')),
-            'domain' => trim((string) ($d['domain'] ?? '')),
-            'license_number' => trim((string) ($d['license_number'] ?? '')),
+            'superadmin_base' => $superadmin,
+            'installation_id' => $installationId,
+            'api_secret' => $apiSecret,
+            'client_id' => $clientId,
+            'domain' => $domain,
+            'license_number' => $licenseNumber,
+            'bound_host' => $boundHost,
         ];
     }
 }

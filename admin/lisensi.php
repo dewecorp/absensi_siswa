@@ -96,6 +96,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'type' => $ok ? 'success' : 'danger',
                 'text' => $ok ? 'Konfigurasi endpoint Superadmin berhasil disimpan.' : 'Gagal menyimpan konfigurasi endpoint Superadmin.'
             ];
+        } elseif ($action === 'reset_license_local') {
+            if (simad_license_force_reset_hosting($pdo)) {
+                simad_feature_client_config(true);
+                simad_license_ensure_installation($pdo);
+                $_SESSION['license_flash'] = ['type' => 'success', 'text' => 'Lisensi lokal dikosongkan. Identitas instalasi baru sudah dibuat dan siap diaktivasi.'];
+            } else {
+                $_SESSION['license_flash'] = ['type' => 'warning', 'text' => 'Reset lisensi hanya dapat dilakukan di hosting, bukan di localhost.'];
+            }
         } elseif ($action === 'activate') {
             $licenseKey = trim((string) ($_POST['license_key'] ?? ''));
             $confirm = trim((string) ($_POST['confirm_replace'] ?? ''));
@@ -1137,6 +1145,14 @@ include __DIR__ . '/../templates/sidebar.php';
                                 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save mr-1"></i>Simpan Konfigurasi</button>
                                 <small class="form-text text-muted mt-2">Secret/API key tidak diinput di sini. API Secret diisi otomatis saat aktivasi berhasil.</small>
                             </form>
+                            <?php if (!simad_feature_is_local_environment()): ?>
+                            <form method="POST" class="mt-3 pt-3 border-top" onsubmit="return confirm('Kosongkan lisensi lokal dan buat Installation ID baru?');">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="action" value="reset_license_local">
+                                <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fas fa-eraser mr-1"></i>Kosongkan Lisensi Lokal</button>
+                                <small class="form-text text-muted mt-2">Menghapus lisensi, secret, token, dan cache fitur lama. URL Superadmin tetap disimpan.</small>
+                            </form>
+                            <?php endif; ?>
                         <?php else: ?>
                             <div class="info-value"><?= htmlspecialchars((string) ($conn['superadmin_base'] ?: '-'), ENT_QUOTES, 'UTF-8') ?></div>
                         <?php endif; ?>

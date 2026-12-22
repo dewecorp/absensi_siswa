@@ -83,6 +83,8 @@ if (!function_exists('simad_license_apply_remote_data')) {
         $domainLocal = trim((string) ($data['domain'] ?? ''));
         if ($domainLocal === '') $domainLocal = trim((string) ($row['domain'] ?? ''));
         if ($domainLocal !== '') $local['domain'] = $domainLocal;
+        $currentHost = simad_license_current_host();
+        if ($currentHost !== '') $local['bound_host'] = $currentHost;
         $licenseNo = trim((string) ($data['license_number'] ?? ''));
         if ($licenseNo !== '') $local['license_number'] = $licenseNo;
         if (!empty($local['installation_id'])) simad_license_local_write($local);
@@ -128,6 +130,7 @@ if (!function_exists('simad_license_apply_remote_data')) {
             'last_error' => null,
             'superadmin_base' => $superadminBase !== '' ? $superadminBase : ($row['superadmin_base'] ?? null),
             'domain' => $domain !== '' ? $domain : ($row['domain'] ?? null),
+            'bound_host' => $currentHost !== '' ? $currentHost : ($row['bound_host'] ?? null),
             'license_number' => $licenseNumber !== '' ? $licenseNumber : ($row['license_number'] ?? null),
             'registered_at' => $row['registered_at'] ?? simad_license_now(),
         ];
@@ -209,18 +212,10 @@ if (!function_exists('simad_license_activate')) {
             return ['ok' => false, 'error' => 'domain_missing', 'message' => 'Domain instalasi kosong. Isi domain di Konfigurasi Koneksi Superadmin.'];
         }
 
-        // Simpan override (jika ada) agar DB/local store konsisten sebelum aktivasi.
-        if ($installationId !== (string) ($row['installation_id'] ?? '') || $domain !== (string) ($row['domain'] ?? '')) {
-            $local['installation_id'] = $installationId;
-            $local['domain'] = $domain;
-            simad_license_local_write($local);
-            try {
-                $pdo->prepare("UPDATE tb_app_license SET installation_id = ?, domain = ?, updated_at = NOW() WHERE id = 1")
-                    ->execute([$installationId, $domain]);
-            } catch (Throwable $e) {}
-        }
-
         // Payload sesuai spec Superadmin (activation_token) + kompatibilitas field lama.
+        $previousInstallationId = (string) ($row['installation_id'] ?? '');
+        $previousDomain = (string) ($row['domain'] ?? '');
+        $previousLocal = $local;
         $payload = [
             'installation_id' => $installationId,
             'activation_token' => $licenseKey,
@@ -236,11 +231,31 @@ if (!function_exists('simad_license_activate')) {
 
         $res = simad_license_http_post($pdo, '/api/v1/license/activate', $payload, false);
         if (!$res['ok']) {
+            // Jangan biarkan percobaan aktivasi gagal menimpa penanda host asal.
+            if ($previousLocal !== $local) {
+                simad_license_local_write($previousLocal);
+            }
+            try {
+                $pdo->prepare("UPDATE tb_app_license SET installation_id = ?, domain = ?, updated_at = NOW() WHERE id = 1")
+                    ->execute([$previousInstallationId, $previousDomain]);
+            } catch (Throwable $e) {
+            }
             $msg = $res['message'] ?: 'Aktivasi gagal.';
             simad_license_audit($pdo, 'activation_failed', 'failed', $msg, $actor);
             $pdo->prepare("UPDATE tb_app_license SET last_error = ?, last_validation_at = NOW(), last_validation_status = 'failed', updated_at = NOW() WHERE id = 1")
                 ->execute([mb_substr($msg, 0, 500)]);
             return ['ok' => false, 'error' => $res['error'] ?? 'activation_failed', 'message' => $msg];
+        }
+
+        // Aktivasi berhasil: simpan override Installation ID/domain yang dipakai.
+        $local['installation_id'] = $installationId;
+        $local['domain'] = $domain;
+        $local['bound_host'] = simad_license_current_host() ?: (string) ($local['bound_host'] ?? '');
+        simad_license_local_write($local);
+        try {
+            $pdo->prepare("UPDATE tb_app_license SET installation_id = ?, domain = ?, bound_host = ?, updated_at = NOW() WHERE id = 1")
+                ->execute([$installationId, $domain, simad_license_current_host() ?: null]);
+        } catch (Throwable $e) {
         }
 
         $data = is_array($res['data']) ? $res['data'] : [];

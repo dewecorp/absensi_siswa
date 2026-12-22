@@ -9,6 +9,7 @@
  */
 
 require_once __DIR__ . '/license_store.php';
+require_once __DIR__ . '/license_reset.php';
 require_once __DIR__ . '/../config/feature_client.php';
 require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/client.php';
@@ -46,6 +47,7 @@ if (!function_exists('simad_license_schema')) {
                 last_heartbeat_at DATETIME NULL,
                 last_error TEXT NULL,
                 superadmin_base VARCHAR(255) NULL,
+                bound_host VARCHAR(190) NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -72,6 +74,7 @@ if (!function_exists('simad_license_schema')) {
             'monitoring_consent' => "ALTER TABLE tb_app_license ADD COLUMN monitoring_consent TINYINT(1) NOT NULL DEFAULT 0 AFTER last_validation_status",
             'last_heartbeat_at' => "ALTER TABLE tb_app_license ADD COLUMN last_heartbeat_at DATETIME NULL AFTER monitoring_consent",
             'trial_started_at' => "ALTER TABLE tb_app_license ADD COLUMN trial_started_at DATETIME NULL AFTER installed_at",
+            'bound_host' => "ALTER TABLE tb_app_license ADD COLUMN bound_host VARCHAR(190) NULL AFTER domain",
         ];
         foreach ($extraCols as $col => $sql) {
             try {
@@ -282,25 +285,39 @@ if (!function_exists('simad_license_ensure_installation')) {
     function simad_license_ensure_installation(PDO $pdo): array
     {
         simad_license_schema($pdo);
+        try {
+            simad_license_reset_stale_copy_on_hosting($pdo);
+        } catch (Throwable $e) {
+            error_log('License hosting reset failed: ' . $e->getMessage());
+        }
         $row = simad_license_get_installation_row($pdo);
         $local = simad_license_local_read();
         $institution = simad_license_institution_name($pdo);
         $type = simad_license_detect_installation_type();
+        $currentDomain = simad_license_current_host();
 
         if (!$row) {
             $installationId = trim((string) ($local['installation_id'] ?? '')) ?: simad_license_generate_installation_id();
             $clientId = trim((string) ($local['client_id'] ?? '')) ?: simad_license_generate_client_id();
-            $stmt = $pdo->prepare("INSERT INTO tb_app_license (id, installation_id, client_id, institution_name, installation_type, installed_at, status, superadmin_base, created_at, updated_at)
-                VALUES (1, ?, ?, ?, ?, NOW(), 'pending_activation', ?, NOW(), NOW())");
+            $stmt = $pdo->prepare("INSERT INTO tb_app_license (id, installation_id, client_id, institution_name, installation_type, installed_at, status, superadmin_base, domain, bound_host, created_at, updated_at)
+                VALUES (1, ?, ?, ?, ?, NOW(), 'pending_activation', ?, ?, ?, NOW(), NOW())");
             $stmt->execute([
                 $installationId,
                 $clientId,
                 $institution,
                 $type,
                 rtrim((string) ($local['superadmin_base'] ?? simad_feature_client_config()['superadmin_base']), '/'),
+                $currentDomain !== '' ? $currentDomain : null,
+                $currentDomain !== '' ? $currentDomain : null,
             ]);
             $local['installation_id'] = $installationId;
             $local['client_id'] = $clientId;
+            if ($currentDomain !== '') {
+                $local['bound_host'] = $currentDomain;
+                if (trim((string) ($local['domain'] ?? '')) === '') {
+                    $local['domain'] = $currentDomain;
+                }
+            }
             simad_license_local_write($local);
             simad_license_audit($pdo, 'installation_created', 'success', 'Identitas instalasi dibuat otomatis.');
             $row = simad_license_get_installation_row($pdo);
@@ -316,6 +333,14 @@ if (!function_exists('simad_license_ensure_installation')) {
                 $updates[] = 'installation_type = ?';
                 $params[] = $type;
             }
+            // Ikat identitas ke host asal. Instalasi lama tanpa penanda diikat
+            // ke host saat ini agar salinan dari host lain dapat dideteksi.
+            $boundHost = trim((string) ($row['bound_host'] ?? ''));
+            if ($currentDomain !== '' && $boundHost === '') {
+                $updates[] = 'bound_host = ?';
+                $params[] = $currentDomain;
+                $boundHost = $currentDomain;
+            }
             // Pastikan local store punya installation_id yang sama.
             $localChanged = false;
             if (trim((string) ($local['installation_id'] ?? '')) !== (string) $row['installation_id']) {
@@ -324,6 +349,10 @@ if (!function_exists('simad_license_ensure_installation')) {
             }
             if (trim((string) ($local['client_id'] ?? '')) === '' && !empty($row['client_id'])) {
                 $local['client_id'] = (string) $row['client_id'];
+                $localChanged = true;
+            }
+            if ($boundHost !== '' && trim((string) ($local['bound_host'] ?? '')) !== $boundHost) {
+                $local['bound_host'] = $boundHost;
                 $localChanged = true;
             }
             if ($localChanged) simad_license_local_write($local);
