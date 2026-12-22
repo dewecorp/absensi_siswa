@@ -67,13 +67,9 @@ function deleteGuruById(PDO $pdo, $rawId): array {
             return ['ok' => false, 'reason' => 'not_found', 'message' => 'Data guru tidak ditemukan atau sudah dihapus.'];
         }
 
-        // Check if teacher is assigned as class advisor
-        $checkStmt = $pdo->prepare("SELECT COUNT(*) FROM tb_kelas WHERE wali_kelas = ?");
-        $checkStmt->execute([$teacherName]);
-        if ((int) $checkStmt->fetchColumn() > 0) {
-            return ['ok' => false, 'reason' => 'wali_kelas', 'message' => 'Guru tidak dapat dihapus karena masih menjadi wali kelas!'];
-        }
-
+        // Penghapusan guru tetap diizinkan walau masih memiliki jabatan,
+        // wali kelas, kepala, atau relasi data lain. Foreign key database
+        // menangani relasi sesuai aturan CASCADE/SET NULL.
         $stmt = $pdo->prepare("DELETE FROM tb_guru WHERE id_guru = ?");
         $stmt->execute([$id]);
         if ($stmt->rowCount() < 1) {

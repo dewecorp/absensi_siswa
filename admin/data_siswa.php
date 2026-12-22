@@ -252,16 +252,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['bulk_delete_siswa'])) 
                 $student = $stmt->fetch(PDO::FETCH_ASSOC);
                 
                 if ($student) {
-                    // Check if student has attendance records
-                    $check_stmt = $pdo->prepare("SELECT COUNT(*) FROM tb_absensi WHERE id_siswa = ?");
-                    $check_stmt->execute([$id]);
-                    $absensi_count = $check_stmt->fetchColumn();
-                    
-                    if ($absensi_count > 0) {
-                        $errors[] = "Siswa {$student['nama_siswa']} memiliki data kehadiran dan tidak dapat dihapus";
-                        continue;
-                    }
-                    
+                    // Data kehadiran tidak menghalangi penghapusan siswa.
+                    // Relasi database menangani data turunan sesuai aturan FK.
                     try {
                         if (!$pdo->inTransaction()) {
                             $pdo->beginTransaction();
