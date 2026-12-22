@@ -11,21 +11,67 @@
 
 require_once __DIR__ . '/license_store.php';
 
+// Fallback host helpers: file store versi lama di hosting bisa belum memiliki
+// helper ini. Definisi guarded mencegah fatal error saat update parsial.
+if (!function_exists('simad_license_domain_host')) {
+    function simad_license_domain_host(string $domain): string
+    {
+        $domain = trim($domain);
+        if ($domain === '') return '';
+        if (!preg_match('#^[a-z][a-z0-9+.-]*://#i', $domain)) $domain = 'https://' . $domain;
+        $host = parse_url($domain, PHP_URL_HOST);
+        if (!is_string($host)) return '';
+        $host = strtolower(trim($host, " \t\n\r\0\x0B[]"));
+        $host = (string) preg_replace('/:\d+$/', '', $host);
+        return rtrim($host, '.');
+    }
+}
+
+if (!function_exists('simad_license_host_is_local')) {
+    function simad_license_host_is_local(string $host): bool
+    {
+        $host = simad_license_domain_host($host);
+        if ($host === '') return false;
+        return $host === 'localhost'
+            || $host === '127.0.0.1'
+            || $host === '::1'
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.test')
+            || str_ends_with($host, '.local');
+    }
+}
+
+if (!function_exists('simad_license_current_host')) {
+    function simad_license_current_host(): string
+    {
+        return simad_license_domain_host((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    }
+}
+
+if (!function_exists('simad_license_hosts_match')) {
+    function simad_license_hosts_match(string $a, string $b): bool
+    {
+        $normalize = static function (string $host): string {
+            $host = simad_license_domain_host($host);
+            return preg_replace('/^www\./', '', $host) ?? $host;
+        };
+        $a = $normalize($a);
+        $b = $normalize($b);
+        return $a !== '' && $b !== '' && $a === $b;
+    }
+}
+
 if (!function_exists('simad_license_reset_domain_host')) {
     function simad_license_reset_domain_host(string $domain): string
     {
-        return function_exists('simad_license_domain_host')
-            ? simad_license_domain_host($domain)
-            : '';
+        return simad_license_domain_host($domain);
     }
 }
 
 if (!function_exists('simad_license_reset_host_is_local')) {
     function simad_license_reset_host_is_local(string $host): bool
     {
-        return function_exists('simad_license_host_is_local')
-            ? simad_license_host_is_local($host)
-            : false;
+        return simad_license_host_is_local($host);
     }
 }
 

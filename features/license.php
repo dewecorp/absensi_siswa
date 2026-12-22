@@ -76,9 +76,10 @@ if (!function_exists('simad_license_schema')) {
         ];
         foreach ($extraCols as $col => $sql) {
             try {
-                $stmt = $pdo->prepare("SHOW COLUMNS FROM tb_app_license LIKE ?");
-                $stmt->execute([$col]);
-                if (!$stmt->fetchColumn()) {
+                // Jangan pakai prepared statement untuk SHOW COLUMNS; sebagian
+                // server MySQL/MariaDB menolak parameter marker di SHOW.
+                $stmt = $pdo->query("SHOW COLUMNS FROM tb_app_license LIKE " . $pdo->quote($col));
+                if (!$stmt || !$stmt->fetchColumn()) {
                     $pdo->exec($sql);
                 }
             } catch (Throwable $e) {

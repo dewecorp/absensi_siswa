@@ -173,19 +173,82 @@ if (!empty($_SESSION['license_flash'])) {
     unset($_SESSION['license_flash']);
 }
 
-$status = simad_license_status($pdo);
-$inst = $status['installation'];
-$lic = $status['license'];
-$conn = $status['connection'];
-$featureStatus = $status['feature_status'];
-$row = simad_license_get_installation_row($pdo) ?: [];
-$monitoringConsent = (int) ($row['monitoring_consent'] ?? 0) === 1;
-$rowDomain = trim((string) ($row['domain'] ?? (simad_license_local_read()['domain'] ?? ($_SERVER['HTTP_HOST'] ?? ''))));
-$features = function_exists('simad_feature_registry_all') ? simad_feature_registry_all($pdo) : [];
-$entitled = array_map('strtolower', array_map('strval', $featureStatus['features'] ?? []));
-$isInternalPackage = !empty($featureStatus['package']['is_internal']);
-$features = simad_license_available_features($features, $entitled, $isInternalPackage);
-$audits = $canManage ? simad_license_recent_audits($pdo, 15) : [];
+$licenseLoadError = '';
+try {
+    $status = simad_license_status($pdo);
+    $inst = $status['installation'];
+    $lic = $status['license'];
+    $conn = $status['connection'];
+    $featureStatus = $status['feature_status'];
+    $row = simad_license_get_installation_row($pdo) ?: [];
+    $monitoringConsent = (int) ($row['monitoring_consent'] ?? 0) === 1;
+    $rowDomain = trim((string) ($row['domain'] ?? (simad_license_local_read()['domain'] ?? ($_SERVER['HTTP_HOST'] ?? ''))));
+    $features = function_exists('simad_feature_registry_all') ? simad_feature_registry_all($pdo) : [];
+    $entitled = array_map('strtolower', array_map('strval', $featureStatus['features'] ?? []));
+    $isInternalPackage = !empty($featureStatus['package']['is_internal']);
+    $features = simad_license_available_features($features, $entitled, $isInternalPackage);
+    $audits = $canManage ? simad_license_recent_audits($pdo, 15) : [];
+} catch (Throwable $e) {
+    $licenseLoadError = $e->getMessage();
+    error_log('License page init failed: ' . $licenseLoadError);
+    $features = [];
+    $entitled = [];
+    $isInternalPackage = false;
+    $audits = [];
+    $row = [];
+    $monitoringConsent = false;
+    $rowDomain = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
+    $featureStatus = [
+        'valid' => false,
+        'config_version' => null,
+        'package' => ['name' => '', 'is_internal' => false],
+        'features' => [],
+    ];
+    $status = [
+        'installation' => [
+            'institution_name' => 'Madrasah',
+            'installation_id' => '',
+            'client_id' => '',
+            'installed_at' => null,
+            'trial_started_at' => null,
+            'app_version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: 'unknown',
+            'installation_type' => 'self_hosted',
+            'registered_at' => null,
+            'is_registered' => false,
+        ],
+        'license' => [
+            'license_key_masked' => '',
+            'type' => '',
+            'type_label' => '-',
+            'package_name' => '',
+            'status' => 'invalid',
+            'status_label' => 'Gagal memuat',
+            'activated_at' => null,
+            'registered_at' => null,
+            'starts_at' => null,
+            'ends_at' => null,
+            'payment_status' => null,
+            'user_limit' => null,
+            'update_entitled' => null,
+            'update_expires_at' => null,
+            'show_expiry' => false,
+        ],
+        'connection' => [
+            'superadmin_base' => '',
+            'configured' => false,
+            'has_secret' => false,
+            'last_sync_at' => null,
+            'last_validation_at' => null,
+            'last_validation_status' => null,
+            'last_error' => 'Status lisensi gagal dimuat. Periksa error log server.',
+        ],
+        'feature_status' => $featureStatus,
+    ];
+    $inst = $status['installation'];
+    $lic = $status['license'];
+    $conn = $status['connection'];
+    $message = ['type' => 'danger', 'text' => 'Status lisensi gagal dimuat. Muat ulang halaman atau periksa error log server.'];
+}
 $canShowExpiry = !empty($lic['show_expiry']);
 $isActiveLike = in_array(strtolower((string) $lic['status']), ['active', 'trial', 'grace_period'], true);
 $superadminConfigured = trim((string) $conn['superadmin_base']) !== '';

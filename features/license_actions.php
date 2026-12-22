@@ -622,7 +622,7 @@ if (!function_exists('simad_license_status')) {
                 'ends_at' => $row['ends_at'] ?? null,
                 'payment_status' => $row['payment_status'] ?? null,
                 'user_limit' => $row['user_limit'] ?? null,
-                'update_entitled' => $row['update_entitled'],
+                'update_entitled' => $row['update_entitled'] ?? null,
                 'update_expires_at' => $row['update_expires_at'] ?? null,
                 'show_expiry' => simad_license_should_show_expiry((string) ($row['license_type'] ?? '')),
             ],
