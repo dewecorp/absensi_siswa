@@ -1146,7 +1146,7 @@ include __DIR__ . '/../templates/sidebar.php';
                                 <small class="form-text text-muted mt-2">Secret/API key tidak diinput di sini. API Secret diisi otomatis saat aktivasi berhasil.</small>
                             </form>
                             <?php if (!simad_feature_is_local_environment()): ?>
-                            <form method="POST" class="mt-3 pt-3 border-top" onsubmit="return confirm('Kosongkan lisensi lokal dan buat Installation ID baru?');">
+                            <form method="POST" class="mt-3 pt-3 border-top" id="formResetLicenseLocal">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="reset_license_local">
                                 <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fas fa-eraser mr-1"></i>Kosongkan Lisensi Lokal</button>
@@ -1369,6 +1369,23 @@ include __DIR__ . '/../templates/sidebar.php';
     }
     confirmPostForm('formSyncLicense', 'Sinkronkan sekarang?', 'SIMAD akan mengambil status lisensi, paket, dan fitur terbaru dari Superadmin.');
     confirmPostForm('formCheckConnection', 'Periksa koneksi?', 'SIMAD akan menguji koneksi ke Superadmin.');
+
+    var resetForm = document.getElementById('formResetLicenseLocal');
+    if (resetForm) {
+        resetForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            Swal.fire({
+                icon: 'warning',
+                title: 'Kosongkan lisensi lokal?',
+                text: 'Lisensi, secret, token, dan cache fitur lama akan dihapus. Installation ID baru akan dibuat dan siap diaktivasi ulang.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, kosongkan',
+                cancelButtonText: 'Batal',
+                confirmButtonColor: '#dc3545',
+                reverseButtons: true
+            }).then(function(r){ if (r.isConfirmed) { Swal.fire({title:'Memproses...', allowOutsideClick:false, didOpen:function(){Swal.showLoading();}}); resetForm.submit(); } });
+        });
+    }
 })();
 </script>
 
