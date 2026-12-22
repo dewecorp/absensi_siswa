@@ -10,6 +10,10 @@
 if (!function_exists('simad_license_local_file')) {
     function simad_license_local_file(): string
     {
+        $override = getenv('SIMAD_LICENSE_LOCAL_FILE');
+        if ($override !== false && trim($override) !== '') {
+            return trim($override);
+        }
         return dirname(__DIR__) . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'license_local.json';
     }
 }

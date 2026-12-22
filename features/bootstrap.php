@@ -12,6 +12,7 @@ require_once __DIR__ . '/../config/feature_client.php';
 require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/client.php';
 require_once __DIR__ . '/gate.php';
+require_once __DIR__ . '/license_reset.php';
 
 if (!function_exists('simad_features_boot')) {
     function simad_features_boot(PDO $pdo): void
@@ -23,6 +24,11 @@ if (!function_exists('simad_features_boot')) {
         $booted = true;
         // Dipakai gate untuk menghitung masa uji sebelum aktivasi.
         $GLOBALS['SIMAD_FEATURE_PDO'] = $pdo;
+        try {
+            simad_license_reset_stale_copy_on_hosting($pdo);
+        } catch (Throwable $e) {
+            error_log('License hosting reset failed: ' . $e->getMessage());
+        }
         try {
             simad_feature_registry_schema($pdo);
             simad_feature_registry_seed($pdo);

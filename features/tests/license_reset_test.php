@@ -1,0 +1,126 @@
+<?php
+/**
+ * CLI tests for clearing local/main-project license copies on hosting.
+ * Run: php features/tests/license_reset_test.php
+ */
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only.');
+}
+
+$tempDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'simad_license_reset_' . getmypid() . '_' . bin2hex(random_bytes(4));
+@mkdir($tempDir, 0775, true);
+$cacheFile = $tempDir . DIRECTORY_SEPARATOR . 'feature_config.json';
+$localFile = $tempDir . DIRECTORY_SEPARATOR . 'license_local.json';
+
+putenv('SIMAD_FEATURE_CACHE_FILE=' . $cacheFile);
+putenv('SIMAD_LICENSE_LOCAL_FILE=' . $localFile);
+putenv('SIMAD_FEATURE_TRIAL_DAYS=30');
+
+require_once dirname(__DIR__) . '/gate.php';
+require_once dirname(__DIR__) . '/license_reset.php';
+
+$passed = 0;
+$failed = 0;
+$assert = static function (string $label, bool $condition) use (&$passed, &$failed): void {
+    if ($condition) {
+        $passed++;
+        echo "  OK   {$label}\n";
+    } else {
+        $failed++;
+        echo "  FAIL {$label}\n";
+    }
+};
+
+$pdo = new PDO('sqlite::memory:');
+$pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$pdo->exec('CREATE TABLE tb_app_license (id INTEGER PRIMARY KEY, installation_id TEXT, client_id TEXT, domain TEXT, status TEXT, superadmin_base TEXT)');
+$pdo->exec('CREATE TABLE tb_license_audit_log (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT)');
+
+$seedDb = static function (string $domain) use ($pdo): void {
+    $pdo->exec('DELETE FROM tb_app_license');
+    $stmt = $pdo->prepare('INSERT INTO tb_app_license (id, installation_id, client_id, domain, status, superadmin_base) VALUES (1, ?, ?, ?, ?, ?)');
+    $stmt->execute(['INS-OLD-MAIN', 'CL-OLD-MAIN', $domain, 'active', 'https://superadmin.example.id']);
+};
+$seedLocal = static function (string $domain) use ($localFile): void {
+    file_put_contents($localFile, json_encode([
+        'installation_id' => 'INS-OLD-MAIN',
+        'client_id' => 'CL-OLD-MAIN',
+        'api_secret' => 'old-secret-main',
+        'superadmin_base' => 'https://superadmin.example.id',
+        'domain' => $domain,
+        'license_number' => 'LIC-OLD',
+    ], JSON_UNESCAPED_SLASHES));
+};
+$seedCache = static function () use ($tempDir, $cacheFile): void {
+    file_put_contents($cacheFile, '{"old":true}');
+    file_put_contents($cacheFile . '.informational.json', '{}');
+    file_put_contents($tempDir . DIRECTORY_SEPARATOR . 'license_token.json', '{}');
+    file_put_contents($tempDir . DIRECTORY_SEPARATOR . 'feature_config_check', '1');
+    file_put_contents($tempDir . DIRECTORY_SEPARATOR . 'hosting_trial_started_at', (string) (time() - 3600));
+};
+
+echo "License reset: local-origin host detection\n";
+$assert('simad.test detected local', simad_license_reset_host_is_local('simad.test'));
+$assert('localhost detected local', simad_license_reset_host_is_local('http://localhost:8080'));
+$assert('hosting domain not local', !simad_license_reset_host_is_local('sekolah.example.id'));
+
+echo "License reset: localhost keeps main project license\n";
+$_SERVER['HTTP_HOST'] = 'simad.test';
+$seedDb('https://simad.test');
+$seedLocal('https://simad.test');
+$seedCache();
+$assert('no reset on local environment', simad_license_reset_stale_copy_on_hosting($pdo) === false);
+$assert('main license row stays on local', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
+$assert('main local credential stays on local', (simad_license_local_read()['installation_id'] ?? '') === 'INS-OLD-MAIN');
+
+echo "License reset: hosted first request clears copied main license\n";
+$_SERVER['HTTP_HOST'] = 'sekolah.example.id';
+$pdo->exec("INSERT INTO tb_license_audit_log (action) VALUES ('old_audit')");
+$assert('stale copy detected and reset', simad_license_reset_stale_copy_on_hosting($pdo) === true);
+$assert('license row cleared from hosted DB', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 0);
+$assert('audit history cleared from hosted DB', (int) $pdo->query('SELECT COUNT(*) FROM tb_license_audit_log')->fetchColumn() === 0);
+$localAfter = simad_license_local_read();
+$assert('local installation_id cleared', trim((string) ($localAfter['installation_id'] ?? '')) === '');
+$assert('local api_secret cleared', trim((string) ($localAfter['api_secret'] ?? '')) === '');
+$assert('local domain cleared', trim((string) ($localAfter['domain'] ?? '')) === '');
+$assert('local license_number cleared', trim((string) ($localAfter['license_number'] ?? '')) === '');
+$assert('superadmin URL preserved', ($localAfter['superadmin_base'] ?? '') === 'https://superadmin.example.id');
+$assert('feature config cache removed', !is_file($cacheFile));
+$assert('informational cache removed', !is_file($cacheFile . '.informational.json'));
+$assert('license token cache removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'license_token.json'));
+$assert('config check marker removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'feature_config_check'));
+$assert('old hosted trial marker removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'hosting_trial_started_at'));
+$assert('second hosted call is no-op', simad_license_reset_stale_copy_on_hosting($pdo) === false);
+
+echo "License reset: hosted legitimate license stays\n";
+$seedDb('https://sekolah.example.id');
+$seedLocal('https://sekolah.example.id');
+$seedCache();
+$assert('legitimate hosted license not reset', simad_license_reset_stale_copy_on_hosting($pdo) === false);
+$assert('hosted license row remains', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
+$assert('hosted credential remains', (simad_license_local_read()['installation_id'] ?? '') === 'INS-OLD-MAIN');
+
+echo "License reset: local file copy without DB row is cleared\n";
+$pdo->exec('DELETE FROM tb_app_license');
+$seedLocal('https://simad.test');
+$assert('file-only stale copy reset', simad_license_reset_stale_copy_on_hosting($pdo) === true);
+$assert('file-only credentials cleared', trim((string) (simad_license_local_read()['installation_id'] ?? '')) === '');
+
+echo "License reset: CLI without HTTP_HOST is skipped\n";
+$_SERVER['HTTP_HOST'] = '';
+$seedDb('https://simad.test');
+$seedLocal('https://simad.test');
+$assert('CLI no-host does not reset', simad_license_reset_stale_copy_on_hosting($pdo) === false);
+$assert('CLI no-host license remains', (int) $pdo->query('SELECT COUNT(*) FROM tb_app_license')->fetchColumn() === 1);
+
+foreach (glob($tempDir . DIRECTORY_SEPARATOR . '*') ?: [] as $file) {
+    if (is_file($file)) {
+        @unlink($file);
+    }
+}
+@rmdir($tempDir);
+
+echo "\n{$passed} passed, {$failed} failed\n";
+exit($failed === 0 ? 0 : 1);
