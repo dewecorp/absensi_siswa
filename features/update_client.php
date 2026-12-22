@@ -70,6 +70,18 @@ if (!function_exists('simad_update_verify_checksum_signature')) {
         }
         $keys = simad_update_public_keys();
         $keyId = $keyId ?: 'simad-release-v1';
+        // Key release dapat dikenali otomatis setelah aktivasi lisensi.
+        // Pakai hanya key yang diterima server-side dari Superadmin.
+        if (($publicKeyOverride === null || trim($publicKeyOverride) === '') && $keyId === 'simad-release-v1') {
+            $localStore = dirname(__DIR__) . '/features/license_store.php';
+            if (is_file($localStore)) {
+                require_once $localStore;
+                if (function_exists('simad_license_local_read')) {
+                    $stored = simad_license_local_read();
+                    $publicKeyOverride = trim((string) ($stored['release_signing_public_key'] ?? '')) ?: null;
+                }
+            }
+        }
         $hasOverride = $publicKeyOverride !== null && trim($publicKeyOverride) !== '';
         if (!$hasOverride && empty($keys[$keyId])) {
             return false;

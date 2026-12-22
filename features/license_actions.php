@@ -78,6 +78,14 @@ if (!function_exists('simad_license_apply_remote_data')) {
         $local = simad_license_local_read();
         if ($clientId !== '') $local['client_id'] = $clientId;
         if ($apiSecret !== '') $local['api_secret'] = $apiSecret;
+        // Public key rilis diterima otomatis dari respons aktivasi/validasi.
+        // Private key tidak pernah dikirim atau disimpan di SIMAD.
+        $releasePublicKey = trim((string) ($data['release_signing_public_key'] ?? ''));
+        $releaseKeyId = trim((string) ($data['release_signing_key_id'] ?? ''));
+        if ($releasePublicKey !== '' && preg_match('/^[A-Za-z0-9+\/=\s]{40,100}$/', $releasePublicKey)) {
+            $local['release_signing_public_key'] = preg_replace('/\s+/', '', $releasePublicKey);
+            if ($releaseKeyId !== '') $local['release_signing_key_id'] = $releaseKeyId;
+        }
         if ($superadminBase !== '') $local['superadmin_base'] = $superadminBase;
         $local['installation_id'] = (string) ($row['installation_id'] ?? $local['installation_id'] ?? '');
         $domainLocal = trim((string) ($data['domain'] ?? ''));
