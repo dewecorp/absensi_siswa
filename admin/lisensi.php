@@ -846,6 +846,10 @@ include __DIR__ . '/../templates/sidebar.php';
                         <div class="info-value"><?= !empty($inst['installed_at']) ? htmlspecialchars(date('d M Y H:i', strtotime((string) $inst['installed_at'])), ENT_QUOTES, 'UTF-8') : '-' ?></div>
                     </div>
                     <div class="info-box">
+                        <div class="info-label">Mulai Masa Uji Hosting</div>
+                        <div class="info-value"><?= !empty($inst['trial_started_at']) ? htmlspecialchars(date('d M Y H:i', strtotime((string) $inst['trial_started_at'])), ENT_QUOTES, 'UTF-8') : '-' ?></div>
+                    </div>
+                    <div class="info-box">
                         <div class="info-label">Versi SIMAD</div>
                         <div class="info-value"><?= htmlspecialchars((string) $inst['app_version'], ENT_QUOTES, 'UTF-8') ?></div>
                     </div>

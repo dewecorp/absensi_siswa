@@ -590,6 +590,7 @@ if (!function_exists('simad_license_status')) {
                 'installation_id' => (string) ($row['installation_id'] ?? ''),
                 'client_id' => (string) ($row['client_id'] ?? $local['client_id'] ?? ''),
                 'installed_at' => $row['installed_at'] ?? null,
+                'trial_started_at' => $row['trial_started_at'] ?? null,
                 'app_version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: 'unknown',
                 'installation_type' => (string) ($row['installation_type'] ?? simad_license_detect_installation_type()),
                 'registered_at' => $row['registered_at'] ?? null,

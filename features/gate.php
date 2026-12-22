@@ -43,7 +43,7 @@ if (!function_exists('simad_feature_license_row')) {
             return null;
         }
         try {
-            $stmt = $pdo->query('SELECT installed_at, status, ends_at, activated_at FROM tb_app_license WHERE id = 1 LIMIT 1');
+            $stmt = $pdo->query('SELECT * FROM tb_app_license WHERE id = 1 LIMIT 1');
             $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
             return is_array($row) ? $row : null;
         } catch (Throwable $e) {
@@ -52,40 +52,143 @@ if (!function_exists('simad_feature_license_row')) {
     }
 }
 
+if (!function_exists('simad_feature_trial_sentinel_file')) {
+    function simad_feature_trial_sentinel_file(): string
+    {
+        $client = simad_feature_client_config();
+        return dirname((string) $client['cache_file']) . DIRECTORY_SEPARATOR . 'hosting_trial_started_at';
+    }
+}
+
+if (!function_exists('simad_feature_trial_sentinel_write')) {
+    function simad_feature_trial_sentinel_write(string $file, int $timestamp): void
+    {
+        if (is_file($file) && is_readable($file)) {
+            $raw = trim((string) @file_get_contents($file));
+            if ($raw !== '' && ctype_digit($raw) && (int) $raw <= $timestamp) {
+                return;
+            }
+        }
+        $dir = dirname($file);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+        @file_put_contents($file, (string) $timestamp, LOCK_EX);
+    }
+}
+
+if (!function_exists('simad_feature_trial_db_column_ready')) {
+    function simad_feature_trial_db_column_ready(PDO $pdo): bool
+    {
+        static $ready = null;
+        if ($ready === true) {
+            return true;
+        }
+        try {
+            $stmt = $pdo->query("SHOW COLUMNS FROM tb_app_license LIKE 'trial_started_at'");
+            if ($stmt && $stmt->fetchColumn()) {
+                $ready = true;
+                return true;
+            }
+            $pdo->exec('ALTER TABLE tb_app_license ADD COLUMN trial_started_at DATETIME NULL');
+            $ready = true;
+        } catch (Throwable $e) {
+            $ready = false;
+        }
+        return $ready;
+    }
+}
+
+if (!function_exists('simad_feature_trial_db_started_at')) {
+    function simad_feature_trial_db_started_at(PDO $pdo): ?int
+    {
+        if (!simad_feature_trial_db_column_ready($pdo)) {
+            return null;
+        }
+        try {
+            $stmt = $pdo->query('SELECT trial_started_at FROM tb_app_license WHERE id = 1 LIMIT 1');
+            $raw = $stmt ? $stmt->fetchColumn() : false;
+            if (is_string($raw) && trim($raw) !== '') {
+                $ts = strtotime($raw);
+                return $ts !== false ? $ts : null;
+            }
+        } catch (Throwable $e) {
+        }
+        return null;
+    }
+}
+
+if (!function_exists('simad_feature_trial_db_store_started_at')) {
+    function simad_feature_trial_db_store_started_at(PDO $pdo, int $timestamp): void
+    {
+        if (!simad_feature_trial_db_column_ready($pdo)) {
+            return;
+        }
+        try {
+            $datetime = date('Y-m-d H:i:s', $timestamp);
+            $stmt = $pdo->prepare(
+                'UPDATE tb_app_license
+                 SET trial_started_at = CASE
+                     WHEN trial_started_at IS NULL OR trial_started_at > ? THEN ?
+                     ELSE trial_started_at
+                 END
+                 WHERE id = 1'
+            );
+            $stmt->execute([$datetime, $datetime]);
+        } catch (Throwable $e) {
+        }
+    }
+}
+
 if (!function_exists('simad_feature_trial_started_at')) {
     /**
-     * Titik awal masa uji. Pakai tanggal instalasi terverifikasi bila ada,
-     * lalu penanda file agar tidak bisa di-reset dengan menghapus baris DB.
+     * Titik awal masa uji dimulai saat aplikasi pertama kali berjalan di hosting.
+     * Tanggal instalasi dari installer/localhost tidak dipakai agar hitung mundur
+     * tidak sudah berjalan/expired sebelum paket diunggah ke hosting.
      */
     function simad_feature_trial_started_at(): ?int
     {
-        $candidates = [];
-
-        $row = simad_feature_license_row();
-        if ($row && !empty($row['installed_at'])) {
-            $ts = strtotime((string) $row['installed_at']);
-            if ($ts !== false) {
-                $candidates[] = $ts;
-            }
+        if (simad_feature_is_local_environment()) {
+            return null;
+        }
+        if (PHP_SAPI === 'cli' && empty($_SERVER['HTTP_HOST'])) {
+            return null;
         }
 
-        $client = simad_feature_client_config();
-        $sentinel = dirname((string) $client['cache_file']) . DIRECTORY_SEPARATOR . 'feature_trial_started_at';
-        if (!is_file($sentinel)) {
-            $dir = dirname($sentinel);
-            if (!is_dir($dir)) {
-                @mkdir($dir, 0775, true);
-            }
-            @file_put_contents($sentinel, (string) time(), LOCK_EX);
-        }
+        $pdo = $GLOBALS['SIMAD_FEATURE_PDO'] ?? null;
+        $dbStarted = $pdo instanceof PDO ? simad_feature_trial_db_started_at($pdo) : null;
+
+        $sentinel = simad_feature_trial_sentinel_file();
+        $fileStarted = null;
         if (is_file($sentinel) && is_readable($sentinel)) {
             $raw = trim((string) @file_get_contents($sentinel));
             if ($raw !== '' && ctype_digit($raw)) {
-                $candidates[] = (int) $raw;
+                $fileStarted = (int) $raw;
             }
         }
 
-        return $candidates ? min($candidates) : null;
+        $candidates = array_values(array_filter(
+            [$dbStarted, $fileStarted],
+            static fn($value): bool => is_int($value) && $value > 0
+        ));
+        if ($candidates) {
+            $started = min($candidates);
+            if ($pdo instanceof PDO && ($dbStarted === null || $dbStarted > $started)) {
+                simad_feature_trial_db_store_started_at($pdo, $started);
+            }
+            if ($fileStarted === null || $fileStarted > $started) {
+                simad_feature_trial_sentinel_write($sentinel, $started);
+            }
+            return $started;
+        }
+
+        // Upload ke hosting / request live pertama: mulai hitung mundur di sini.
+        $now = time();
+        if ($pdo instanceof PDO) {
+            simad_feature_trial_db_store_started_at($pdo, $now);
+        }
+        simad_feature_trial_sentinel_write($sentinel, $now);
+        return $now;
     }
 }
 

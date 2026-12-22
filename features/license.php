@@ -25,6 +25,7 @@ if (!function_exists('simad_license_schema')) {
                 institution_name VARCHAR(190) NULL,
                 installation_type VARCHAR(20) NOT NULL DEFAULT 'self_hosted',
                 installed_at DATETIME NULL,
+                trial_started_at DATETIME NULL,
                 registered_at DATETIME NULL,
                 license_key_masked VARCHAR(64) NULL,
                 license_key_hash VARCHAR(128) NULL,
@@ -70,6 +71,7 @@ if (!function_exists('simad_license_schema')) {
             'perpetual_token' => "ALTER TABLE tb_app_license ADD COLUMN perpetual_token TEXT NULL AFTER update_expires_at",
             'monitoring_consent' => "ALTER TABLE tb_app_license ADD COLUMN monitoring_consent TINYINT(1) NOT NULL DEFAULT 0 AFTER last_validation_status",
             'last_heartbeat_at' => "ALTER TABLE tb_app_license ADD COLUMN last_heartbeat_at DATETIME NULL AFTER monitoring_consent",
+            'trial_started_at' => "ALTER TABLE tb_app_license ADD COLUMN trial_started_at DATETIME NULL AFTER installed_at",
         ];
         foreach ($extraCols as $col => $sql) {
             try {

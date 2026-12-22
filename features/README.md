@@ -23,7 +23,9 @@ SIMAD_FEATURE_CONFIG_REFRESH_MINUTES=5
 ```
 
 Sebelum aktivasi, SIMAD berjalan penuh selama `SIMAD_FEATURE_TRIAL_DAYS` (default 30
-hari) sejak tanggal instalasi. Setelah masa uji habis, SIMAD masuk **mode baca saja**:
+hari). Hitung mundur dimulai saat aplikasi pertama kali berjalan di hosting (request
+live non-lokal), bukan dari `installed_at` installer/localhost. Di localhost masa uji
+tidak berjalan. Setelah masa uji habis, SIMAD masuk **mode baca saja**:
 halaman tetap bisa dibuka, data bisa dilihat/dicetak/diekspor, tetapi request tulis
 (POST/PUT/PATCH/DELETE dan aksi tulis legacy lewat GET) diblokir sampai lisensi
 diaktivasi. Halaman lisensi, bantuan, update center, dan login tetap dapat diakses.
