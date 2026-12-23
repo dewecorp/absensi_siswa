@@ -17,87 +17,136 @@ if (!function_exists('get_sims_root_url')) {
         $port = isset($parts['port']) ? ':' . $parts['port'] : '';
         $path = $parts['path'] ?? '';
 
-        $path = preg_replace('#/api/.*$#i', '', $path);
+        $path = preg_replace('#/api(?:/.*)?$#i', '', $path);
         $path = rtrim($path, '/');
 
         return $scheme . '://' . $host . $port . $path;
     }
 }
 
-if (!function_exists('sims_surat_endpoint_filename')) {
-    function sims_surat_endpoint_filename(string $type): string {
+if (!function_exists('sims_surat_endpoint_candidates')) {
+    function sims_surat_endpoint_candidates(string $type): array {
         switch ($type) {
             case 'surat-masuk':
-                return 'api/v1/surat-masuk.php';
+                $base = 'api/v1/surat-masuk';
+                break;
             case 'surat-keluar':
-                return 'api/v1/surat-keluar.php';
+                $base = 'api/v1/surat-keluar';
+                break;
             case 'surat-keputusan':
-                return 'api/v1/surat-keputusan.php';
+                $base = 'api/v1/surat-keputusan';
+                break;
             default:
-                return 'api/v1/' . ltrim($type, '/');
+                $base = 'api/v1/' . ltrim($type, '/');
+                break;
         }
+        if (preg_match('#\.php$#i', $base)) {
+            return [$base];
+        }
+        // SIMS mempublikasikan URL bersih tanpa .php; fallback .php untuk server tanpa rewrite.
+        return [$base, $base . '.php'];
+    }
+}
+
+if (!function_exists('sims_surat_endpoint_filename')) {
+    function sims_surat_endpoint_filename(string $type): string {
+        $candidates = sims_surat_endpoint_candidates($type);
+        return (string)($candidates[0] ?? ('api/v1/' . ltrim($type, '/')));
     }
 }
 
 if (!function_exists('sims_fetch_live_surat')) {
     /**
      * Ambil data surat langsung dari SIMS tanpa cache.
-     * Kembalikan detail error yang bisa ditampilkan agar kegagalan tidak senyap.
+     * Coba URL bersih SIMS dulu, lalu fallback .php; error detail dikembalikan agar tidak senyap.
      */
     function sims_fetch_live_surat(string $type, array $params, string $base_url, string $api_key): array {
         $root_url = get_sims_root_url($base_url);
-        $endpoint_filename = sims_surat_endpoint_filename($type);
-        $endpoint_url = rtrim($root_url, '/') . '/' . ltrim($endpoint_filename, '/');
-        $query_args = array_merge(['api_key' => $api_key], $params);
-        $full_target = $endpoint_url . '?' . http_build_query($query_args);
-
         $headers = ['X-API-KEY: ' . $api_key, 'Accept: application/json'];
-        [$body, $code, $err, $final_url] = endpoint_fetch_url($full_target, $headers);
+        $failures = [];
 
-        $json = null;
-        if ($body !== false) {
-            $decoded = json_decode((string)$body, true);
-            if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
-                $json = $decoded;
-            }
-        }
+        foreach (sims_surat_endpoint_candidates($type) as $endpoint_filename) {
+            $endpoint_url = rtrim($root_url, '/') . '/' . ltrim($endpoint_filename, '/');
+            $query_args = array_merge(['api_key' => $api_key], $params);
+            $full_target = $endpoint_url . '?' . http_build_query($query_args);
 
-        if ($body !== false && (int)$code === 200 && is_array($json) && (($json['status'] ?? '') === 'success')) {
-            return [
-                'ok' => true,
-                'response' => $json,
-                'code' => (int)$code,
-                'error' => '',
-                'endpoint' => $endpoint_url,
-                'final_url' => (string)$final_url,
-            ];
-        }
+            [$body, $code, $err, $final_url] = endpoint_fetch_url($full_target, $headers);
 
-        if ($body === false) {
-            $detail = 'Gagal terhubung ke ' . $endpoint_url . ($err !== '' ? ': ' . $err : '');
-        } else {
-            $detail = '';
-            if (is_array($json) && !empty($json['message'])) {
-                $detail = (string)$json['message'];
-            } else {
-                $snippet = trim(preg_replace('/\s+/', ' ', strip_tags((string)$body)));
-                if ($snippet !== '') {
-                    $detail = 'Respons bukan JSON sukses: ' . substr($snippet, 0, 160);
-                } else {
-                    $detail = 'Respons SIMS tidak dikenali';
+            $json = null;
+            if ($body !== false) {
+                $decoded = json_decode((string)$body, true);
+                if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+                    $json = $decoded;
                 }
             }
-            $detail = 'HTTP ' . (int)$code . ' - ' . $detail;
-            if ($err !== '') $detail .= ' (' . $err . ')';
+
+            if ($body !== false && (int)$code === 200 && is_array($json) && (($json['status'] ?? '') === 'success')) {
+                return [
+                    'ok' => true,
+                    'response' => $json,
+                    'code' => (int)$code,
+                    'error' => '',
+                    'endpoint' => $endpoint_url,
+                    'final_url' => (string)$final_url,
+                ];
+            }
+
+            if ($body === false) {
+                $detail = 'Gagal terhubung ke ' . $endpoint_url . ($err !== '' ? ': ' . $err : '');
+            } else {
+                $detail = '';
+                if (is_array($json) && !empty($json['message'])) {
+                    $detail = (string)$json['message'];
+                } else {
+                    $snippet = trim(preg_replace('/\s+/', ' ', strip_tags((string)$body)));
+                    if ($snippet !== '') {
+                        $detail = 'Respons bukan JSON sukses: ' . substr($snippet, 0, 160);
+                    } else {
+                        $detail = 'Respons SIMS tidak dikenali';
+                    }
+                }
+                $detail = 'HTTP ' . (int)$code . ' - ' . $detail . ' [' . $endpoint_url . ']';
+                if ($err !== '') $detail .= ' (' . $err . ')';
+            }
+
+            $failures[] = [
+                'code' => (int)$code,
+                'error' => $detail,
+                'endpoint' => $endpoint_url,
+                'final_url' => (string)$final_url,
+                'path' => '/' . ltrim($endpoint_filename, '/'),
+            ];
+
+            // Gagal koneksi/DNS berarti host sama tidak bisa dihubungi; tidak perlu coba path lain.
+            if ($body === false) break;
+        }
+
+        $chosen = $failures[0] ?? [
+            'code' => 0,
+            'error' => 'Tidak ada endpoint surat SIMS yang dapat dicoba.',
+            'endpoint' => '',
+            'final_url' => '',
+            'path' => '',
+        ];
+        foreach ($failures as $failure) {
+            if ($failure['code'] !== 404) {
+                $chosen = $failure;
+                break;
+            }
+        }
+        $error = (string)$chosen['error'];
+        if (count($failures) > 1) {
+            $tried = array_map(static function ($f) { return (string)$f['path']; }, $failures);
+            $error .= ' (path dicoba: ' . implode(', ', $tried) . ')';
         }
 
         return [
             'ok' => false,
             'response' => null,
-            'code' => (int)$code,
-            'error' => $detail,
-            'endpoint' => $endpoint_url,
-            'final_url' => (string)$final_url,
+            'code' => (int)$chosen['code'],
+            'error' => $error,
+            'endpoint' => (string)$chosen['endpoint'],
+            'final_url' => (string)$chosen['final_url'],
         ];
     }
 }
@@ -170,7 +219,7 @@ if (!function_exists('sims_test_connection')) {
                 : count((array)($live['response']['data'] ?? []));
             return [true, (int)$live['code'], 'API surat SIMS OK (HTTP ' . (int)$live['code'] . ', total ' . $total . ').'];
         }
-        return [false, (int)$live['code'], 'API surat SIMS gagal: ' . (string)$live['error']];
+        return [false, (int)$live['code'], (string)$live['error']];
     }
 }
 
