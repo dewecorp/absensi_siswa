@@ -117,6 +117,10 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
 
 // Handle form submission
     $message = '';
+    if (!empty($_SESSION['profile_madrasah_flash']) && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $message = $_SESSION['profile_madrasah_flash'];
+        unset($_SESSION['profile_madrasah_flash']);
+    }
     if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         
         // Handle Delete Grades
@@ -530,6 +534,9 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
                 error_log('Sinkron pengaturan pembayaran: ' . $e->getMessage());
             }
         }
+        $_SESSION['profile_madrasah_flash'] = $message;
+        header('Location: profil_madrasah.php');
+        exit;
     }
     }
 }
