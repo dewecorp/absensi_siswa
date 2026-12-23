@@ -63,9 +63,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             // Installation ID boleh disamakan dengan Superadmin HANYA jika belum aktif/terdaftar.
-            $canChangeInstallId = !in_array(strtolower((string) ($row['status'] ?? '')), ['active', 'trial', 'grace_period'], true)
+            $licenseDataMissing = empty($row['license_key_masked'])
+                && empty($row['license_key_hash'])
+                && empty($row['activated_at'])
+                && empty($row['registered_at']);
+            $canChangeInstallId = $licenseDataMissing || (
+                !in_array(strtolower((string) ($row['status'] ?? '')), ['active', 'trial', 'grace_period'], true)
                 && empty($row['registered_at'])
-                && empty($row['activated_at']);
+                && empty($row['activated_at'])
+            );
             $postedInstallId = strtoupper(trim((string) ($_POST['installation_id'] ?? '')));
             if ($postedInstallId !== '' && $canChangeInstallId) {
                 if (!preg_match('/^[A-Z0-9\-]{6,100}$/', $postedInstallId)) {
@@ -1202,7 +1208,7 @@ include __DIR__ . '/../templates/sidebar.php';
                                     <?php if ($canEditInstallId): ?>
                                         <small class="form-text text-muted">Bisa disamakan dengan Installation ID dari Superadmin sebelum aktivasi. Setelah aktif, ID dikunci.</small>
                                     <?php else: ?>
-                                        <small class="form-text text-muted">Installation ID terkunci karena lisensi sudah aktif/terdaftar.</small>
+                                        <small class="form-text text-muted">Installation ID terkunci karena lisensi masih aktif/terdaftar. Jika database dipulihkan tanpa data lisensi, ID dapat disamakan kembali dengan Superadmin.</small>
                                     <?php endif; ?>
                                 </div>
                                 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save mr-1"></i>Simpan Konfigurasi</button>
