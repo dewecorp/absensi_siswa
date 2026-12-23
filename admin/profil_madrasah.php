@@ -384,7 +384,13 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
              if ($tanggal_mulai_tahun_ajaran === '' && preg_match('/^(\d{4})\s*\/\s*(\d{4})$/', $tahun_ajaran, $m_ta_aktif)) {
                  $tanggal_mulai_tahun_ajaran = $m_ta_aktif[1] . '-07-01';
              }
-            $tanggal_jadwal = sanitizeInput($_POST['tanggal_jadwal']);
+             if ($tanggal_mulai_tahun_ajaran === '') {
+                 $tanggal_mulai_tahun_ajaran = null;
+             }
+            $tanggal_jadwal = trim((string) sanitizeInput($_POST['tanggal_jadwal'] ?? ''));
+             if ($tanggal_jadwal === '') {
+                 $tanggal_jadwal = null;
+             }
             $tempat_jadwal = sanitizeInput($_POST['tempat_jadwal']);
             $hari_libur_mingguan = strtolower(trim((string)($_POST['hari_libur_mingguan'] ?? 'jumat')));
             if (!in_array($hari_libur_mingguan, ['jumat', 'minggu'], true)) {
