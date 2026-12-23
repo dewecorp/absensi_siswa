@@ -25,6 +25,8 @@ if (!function_exists('simad_features_boot')) {
         // Dipakai gate untuk menghitung masa uji sebelum aktivasi.
         $GLOBALS['SIMAD_FEATURE_PDO'] = $pdo;
         try {
+            // Pembersihan data contoh TIDAK dijalankan otomatis saat bootstrap/update/restore.
+            // Fungsi aman (hanya guru/siswa/alumni) tersedia untuk instalasi baru yang eksplisit.
             simad_license_reset_stale_copy_on_hosting($pdo);
         } catch (Throwable $e) {
             error_log('License hosting reset failed: ' . $e->getMessage());
