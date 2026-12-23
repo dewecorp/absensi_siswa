@@ -495,7 +495,7 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
         } else {
             $message = ['type' => 'danger', 'text' => 'Gagal memperbarui profil madrasah!'];
         }
-        }
+    }
     }
 }
 
