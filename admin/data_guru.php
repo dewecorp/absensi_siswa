@@ -331,6 +331,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 
     $jenis_kelamin = $_POST['jenis_kelamin'] ?? [];
     $wali_kelas = $_POST['wali_kelas'] ?? [];
     $passwords = $_POST['password'] ?? [];
+    $bulkPassword = trim((string) ($_POST['bulk_password'] ?? ''));
     
     if (is_array($ids) && count($ids) > 0) {
         $updated_count = 0;
@@ -382,6 +383,42 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 
             $message = ['type' => 'danger', 'text' => 'Gagal memperbarui data guru!'];
         }
     }
+}
+
+// Handle collective teacher password update
+if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') === 'POST' && isset($_POST['bulk_set_password'])) {
+    header('Content-Type: application/json; charset=utf-8');
+    $ids = json_decode((string) ($_POST['ids'] ?? '[]'), true);
+    $newPassword = trim((string) ($_POST['password'] ?? ''));
+    if (!is_array($ids) || count($ids) === 0 || $newPassword === '') {
+        echo json_encode(['success' => false, 'message' => 'Pilih guru dan isi password baru.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (strlen($newPassword) < 6) {
+        echo json_encode(['success' => false, 'message' => 'Password minimal 6 karakter.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    try {
+        $stmt = $pdo->prepare('UPDATE tb_guru SET password = ?, password_plain = ? WHERE id_guru = ?');
+        $hash = hashPassword($newPassword);
+        $updated = 0;
+        foreach ($ids as $id) {
+            $id = (int) $id;
+            if ($id > 0) {
+                $stmt->execute([$hash, $newPassword, $id]);
+                $updated += $stmt->rowCount();
+            }
+        }
+        if ($updated > 0) {
+            $username = $_SESSION['username'] ?? 'system';
+            logActivity($pdo, $username, 'Password Guru Kolektif', "Mengubah password $updated guru");
+        }
+        echo json_encode(['success' => $updated > 0, 'message' => $updated > 0 ? "Password $updated guru berhasil diubah." : 'Tidak ada guru yang diperbarui.'], JSON_UNESCAPED_UNICODE);
+    } catch (Throwable $e) {
+        error_log('Password guru kolektif gagal: ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Gagal mengubah password guru.'], JSON_UNESCAPED_UNICODE);
+    }
+    exit;
 }
 
 // Handle delete teacher
@@ -995,10 +1032,10 @@ $(document).ready(function() {
         var allVisibleChecked = visibleCheckboxes.length > 0 && visibleChecked === visibleCheckboxes.length;
         
         if (checkedCount > 0) {
-            $('#bulk-edit-btn, #bulk-delete-btn').prop('disabled', false).removeClass('disabled');
+            $('#bulk-edit-btn, #bulk-password-btn, #bulk-delete-btn').prop('disabled', false).removeClass('disabled');
             $('#bulk-edit-btn-mobile, #bulk-delete-btn-mobile').removeClass('disabled').attr('aria-disabled', 'false');
         } else {
-            $('#bulk-edit-btn, #bulk-delete-btn').prop('disabled', true).addClass('disabled');
+            $('#bulk-edit-btn, #bulk-password-btn, #bulk-delete-btn').prop('disabled', true).addClass('disabled');
             $('#bulk-edit-btn-mobile, #bulk-delete-btn-mobile').addClass('disabled').attr('aria-disabled', 'true');
         }
         
@@ -1039,6 +1076,28 @@ $(document).ready(function() {
         }
     });
     
+    $('#bulk-password-btn').on('click', function(e) {
+        e.preventDefault();
+        var ids = $('input[type="checkbox"][data-checkboxes="guru"]:checked').not('[data-checkbox-role="dad"]').map(function() { return $(this).val(); }).get();
+        if (!ids.length) return;
+        Swal.fire({
+            title: 'Password Kolektif',
+            text: 'Password baru akan diterapkan ke semua guru terpilih.',
+            input: 'password',
+            inputPlaceholder: 'Minimal 6 karakter',
+            inputAttributes: { minlength: 6, autocapitalize: 'off', autocorrect: 'off' },
+            showCancelButton: true,
+            confirmButtonText: 'Simpan Password',
+            cancelButtonText: 'Batal',
+            inputValidator: function(value) { return !value || value.length < 6 ? 'Password minimal 6 karakter.' : undefined; }
+        }).then(function(result) {
+            if (!result.isConfirmed) return;
+            $.post('data_guru.php', { bulk_set_password: '1', ids: JSON.stringify(ids), password: result.value }, function(response) {
+                Swal.fire(response.success ? 'Berhasil!' : 'Gagal!', response.message, response.success ? 'success' : 'error').then(function() { if (response.success) location.reload(); });
+            }, 'json').fail(function() { Swal.fire('Gagal!', 'Gagal mengubah password guru.', 'error'); });
+        });
+    });
+
     $('#bulk-delete-btn').on('click', function(e) {
         e.preventDefault();
         if (typeof window.bulkDelete === 'function') {
@@ -1258,6 +1317,7 @@ echo "<!-- DEBUG: After template inclusion -->\n";
                                             <button type="button" class="btn btn-danger" onclick="exportGuruToPDF()"><i class="fas fa-file-pdf"></i> Ekspor PDF</button>
                                             <a href="cetak_qr_guru.php?all=1" target="_blank" class="btn btn-dark"><i class="fas fa-qrcode"></i> Cetak Semua QR</a>
                                             <button type="button" class="btn btn-warning" id="bulk-edit-btn" disabled><i class="fas fa-edit"></i> Edit Terpilih</button>
+                                             <button type="button" class="btn btn-info" id="bulk-password-btn" disabled><i class="fas fa-key"></i> Password Kolektif</button>
                                             <button type="button" class="btn btn-danger" id="bulk-delete-btn" disabled><i class="fas fa-trash"></i> Hapus Terpilih</button>
                                         </div>
                                         <!-- Mobile View -->

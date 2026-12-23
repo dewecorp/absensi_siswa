@@ -1212,8 +1212,8 @@ include __DIR__ . '/../templates/sidebar.php';
                             <form method="POST" class="mt-3 pt-3 border-top" id="formResetLicenseLocal">
                                 <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                                 <input type="hidden" name="action" value="reset_license_local">
-                                <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fas fa-eraser mr-1"></i>Kosongkan Lisensi Lokal</button>
-                                <small class="form-text text-muted mt-2">Menghapus lisensi, secret, token, dan cache fitur lama. URL Superadmin tetap disimpan.</small>
+                                <button type="submit" class="btn btn-outline-danger btn-sm"><i class="fas fa-sync-alt mr-1"></i>Reset Lisensi</button>
+                                <small class="form-text text-muted mt-2">Mereset lisensi, secret, token, dan cache fitur lama. URL Superadmin tetap disimpan.</small>
                             </form>
                             <?php endif; ?>
                         <?php else: ?>
@@ -1439,7 +1439,7 @@ include __DIR__ . '/../templates/sidebar.php';
             e.preventDefault();
             Swal.fire({
                 icon: 'warning',
-                title: 'Kosongkan lisensi lokal?',
+                title: 'Reset lisensi?',
                 text: 'Lisensi, secret, token, dan cache fitur lama akan dihapus. Installation ID baru akan dibuat dan siap diaktivasi ulang.',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, kosongkan',
