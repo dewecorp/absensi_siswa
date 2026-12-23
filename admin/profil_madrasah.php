@@ -441,15 +441,8 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
     }
     
             if (empty($message)) {
-        $profileId = (int) ($school_profile['id'] ?? 0);
-        if ($profileId <= 0) {
-            $profileId = (int) ($pdo->query('SELECT id FROM tb_profil_madrasah ORDER BY id ASC LIMIT 1')->fetchColumn() ?: 0);
-        }
-        if ($profileId <= 0) {
-            $message = ['type' => 'danger', 'text' => 'Data profil madrasah belum tersedia.'];
-        } else {
-        $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET nama_yayasan=?, nama_madrasah=?, id_kepala=?, alamat=?, email_madrasah=?, website_madrasah=?, kepala_madrasah=?, nip_kepala=?, id_bendahara=?, nsm=?, npsn=?, tahun_ajaran=?, semester=?, tanggal_mulai_tahun_ajaran=?, tanggal_jadwal=?, tempat_jadwal=?, hari_libur_mingguan=?, logo=?, ttd_kepala=? WHERE id=?");
-        if ($stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala, $profileId])) {
+        $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET nama_yayasan=?, nama_madrasah=?, id_kepala=?, alamat=?, email_madrasah=?, website_madrasah=?, kepala_madrasah=?, nip_kepala=?, id_bendahara=?, nsm=?, npsn=?, tahun_ajaran=?, semester=?, tanggal_mulai_tahun_ajaran=?, tanggal_jadwal=?, tempat_jadwal=?, hari_libur_mingguan=?, logo=?, ttd_kepala=? WHERE id=1");
+        if ($stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala])) {
             $message = ['type' => 'success', 'text' => 'Profil madrasah berhasil diperbarui!'];
             // Refresh school profile
             $school_profile = getSchoolProfile($pdo);
