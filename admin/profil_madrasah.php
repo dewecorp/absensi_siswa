@@ -498,7 +498,6 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
         }
     }
 }
-}
 
 $tahun_ajaran_profil_options = buildTahunAjaranProfilOptions($school_profile['tahun_ajaran'] ?? null, $tahun_untuk_opsi_profil);
 
