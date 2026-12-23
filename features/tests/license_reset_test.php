@@ -104,9 +104,9 @@ $assert('license token cache removed', !is_file($tempDir . DIRECTORY_SEPARATOR .
 $assert('config check marker removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'feature_config_check'));
 $assert('old hosted trial marker removed', !is_file($tempDir . DIRECTORY_SEPARATOR . 'hosting_trial_started_at'));
 $profileAfter = $pdo->query('SELECT * FROM tb_profil_madrasah WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
-$assert('copied main madrasah name cleared', trim((string) ($profileAfter['nama_madrasah'] ?? '')) === '');
-$assert('copied main nsm/npsn/address cleared', trim((string) $profileAfter['nsm']) === '' && trim((string) $profileAfter['npsn']) === '' && trim((string) $profileAfter['alamat']) === '');
-$assert('copied main logo cleared', trim((string) $profileAfter['logo']) === '');
+$assert('profile madrasah preserved on license reset', trim((string) ($profileAfter['nama_madrasah'] ?? '')) === 'MI Proyek Utama');
+$assert('profile identity columns preserved', trim((string) $profileAfter['nsm']) === '111' && trim((string) $profileAfter['npsn']) === '222' && trim((string) $profileAfter['alamat']) === 'Jl Lama');
+$assert('profile logo preserved', trim((string) $profileAfter['logo']) === 'logo.png');
 $assert('second hosted call is no-op', simad_license_reset_stale_copy_on_hosting($pdo) === false);
 
 echo "License reset: existing hosted license without bound_host stays\n";

@@ -93,50 +93,12 @@ if (!function_exists('simad_license_reset_has_local_origin')) {
 
 if (!function_exists('simad_license_clear_profile_identity')) {
     /**
-     * Identitas madrasah pada salinan proyek utama tidak boleh terbawa ke
-     * instalasi hosting baru. Kosongkan identitas profil saja, bukan data
-     * operasional (siswa, guru, jadwal, presensi).
+     * Jangan pernah menghapus identitas profil madrasah secara otomatis.
+     * Reset lisensi hanya membersihkan data lisensi, bukan data madrasah.
      */
     function simad_license_clear_profile_identity(PDO $pdo): void
     {
-        $columns = [];
-        try {
-            $stmt = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah');
-            while ($col = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $name = (string) ($col['Field'] ?? '');
-                if ($name !== '') {
-                    $columns[$name] = true;
-                }
-            }
-        } catch (Throwable $e) {
-            try {
-                $stmt = $pdo->query('PRAGMA table_info(tb_profil_madrasah)');
-                while ($col = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                    $name = (string) ($col['name'] ?? '');
-                    if ($name !== '') {
-                        $columns[$name] = true;
-                    }
-                }
-            } catch (Throwable $e) {
-            }
-        }
-        $clearFields = [
-            'nama_yayasan', 'nama_madrasah', 'nsm', 'npsn', 'alamat',
-            'email_madrasah', 'website_madrasah', 'kepala_madrasah',
-            'nip_kepala', 'ttd_kepala', 'logo', 'dashboard_hero_image',
-        ];
-        $set = [];
-        foreach ($clearFields as $field) {
-            if (isset($columns[$field])) {
-                $set[] = $field . " = ''";
-            }
-        }
-        if ($set) {
-            try {
-                $pdo->exec('UPDATE tb_profil_madrasah SET ' . implode(', ', $set));
-            } catch (Throwable $e) {
-            }
-        }
+        // Sengaja no-op demi keamanan data client.
     }
 }
 
