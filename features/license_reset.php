@@ -216,6 +216,40 @@ if (!function_exists('simad_license_clear_local_state')) {
     }
 }
 
+if (!function_exists('simad_license_clear_main_project_data_on_first_hosting')) {
+    /** Hapus data bawaan proyek utama hanya saat salinan lokal pertama live di hosting. */
+    function simad_license_clear_main_project_data_on_first_hosting(PDO $pdo): bool
+    {
+        $local = simad_license_local_read();
+        $origin = simad_license_reset_has_local_origin([
+            (string) ($local['domain'] ?? ''),
+            (string) ($local['bound_host'] ?? '')
+        ]);
+        if (!$origin || simad_license_host_is_local(simad_license_current_host())) return false;
+        try {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS tb_simad_hosting_init (id TINYINT PRIMARY KEY, initialized_at DATETIME NOT NULL)");
+            $exists = (bool) $pdo->query('SELECT 1 FROM tb_simad_hosting_init WHERE id = 1 LIMIT 1')->fetchColumn();
+            if ($exists) return false;
+            $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+            $preserve = ['tb_pengguna', 'tb_app_license', 'tb_license_audit_log', 'tb_simad_hosting_init', 'tb_fitur', 'tb_feature_registry'];
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+            foreach ($tables as $table) {
+                $table = (string) $table;
+                if ($table === '' || in_array($table, $preserve, true) || !preg_match('/^[A-Za-z0-9_]+$/', $table)) continue;
+                $pdo->exec('TRUNCATE TABLE `' . $table . '`');
+            }
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+            $pdo->prepare('INSERT INTO tb_simad_hosting_init (id, initialized_at) VALUES (1, NOW())')->execute();
+            error_log('[SIMAD HOSTING INIT] Data proyek utama dikosongkan; data pengguna dipertahankan.');
+            return true;
+        } catch (Throwable $e) {
+            try { $pdo->exec('SET FOREIGN_KEY_CHECKS = 1'); } catch (Throwable $ignored) {}
+            error_log('[SIMAD HOSTING INIT] Gagal membersihkan data proyek utama: ' . $e->getMessage());
+            return false;
+        }
+    }
+}
+
 if (!function_exists('simad_license_reset_stale_copy_on_hosting')) {
     /**
      * Kosongkan lisensi salinan proyek lokal/localhost saat berjalan di hosting.
