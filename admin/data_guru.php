@@ -1078,7 +1078,7 @@ $(document).ready(function() {
     
     $('#bulk-password-btn').on('click', function(e) {
         e.preventDefault();
-        var ids = $("input[type='checkbox'][data-checkboxes='guru']:checked").not("[data-checkbox-role='dad']").map(function() { return $(this).val(); }).get();
+        var ids = $('input[type=checkbox][data-checkboxes=guru]:checked').not('[data-checkbox-role=dad]').map(function() { return $(this).val(); }).get();
         if (!ids.length) return;
         Swal.fire({
             title: 'Password Kolektif',
