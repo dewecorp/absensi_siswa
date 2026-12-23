@@ -216,7 +216,7 @@ if (!function_exists('simad_license_clear_local_state')) {
     }
 }
 
-if (!function_exists('simad_license_clear_main_project_data_on_first_hosting')) {
+if (false && !function_exists('simad_license_clear_main_project_data_on_first_hosting')) {
     /** Hapus data bawaan proyek utama hanya saat salinan lokal pertama live di hosting. */
     function simad_license_clear_main_project_data_on_first_hosting(PDO $pdo): bool
     {
