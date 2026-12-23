@@ -307,9 +307,8 @@ if (!function_exists('simad_license_reset_stale_copy_on_hosting')) {
         simad_license_clear_local_state($pdo);
         // Identitas madrasah hanya dibersihkan untuk salinan proyek lokal.
         // Salinan antar-host hosting cukup direset lisensinya saja.
-        if ($localOrigin) {
-            simad_license_clear_profile_identity($pdo);
-        }
+        // Jangan hapus identitas madrasah saat reset lisensi hosting.
+        // Penghapusan profil pernah menyebabkan data client tampak hilang setelah simpan.
         error_log('[SIMAD LICENSE] Lisensi salinan host lokal/lain dikosongkan otomatis di hosting.');
         return true;
     }
