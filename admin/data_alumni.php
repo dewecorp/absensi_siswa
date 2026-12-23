@@ -26,6 +26,7 @@ $js_libs = [
 
 // Set page title
 $page_title = 'Data Alumni';
+$csrf = appCsrfToken();
 
 // Define page-specific JS
 $js_page = ["
@@ -84,6 +85,42 @@ try {
     }
 } catch (PDOException $e) {
     error_log("Error updating tb_alumni: " . $e->getMessage());
+}
+
+// Handle reset/hapus alumni berdasarkan tahun lulus
+$flash_message = $_SESSION['alumni_flash'] ?? null;
+unset($_SESSION['alumni_flash']);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_alumni_year') {
+    $tahun_hapus = trim((string) ($_POST['tahun_lulus'] ?? ''));
+    if (!appVerifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $_SESSION['alumni_flash'] = ['type' => 'error', 'title' => 'Gagal', 'text' => 'Token keamanan tidak valid. Muat ulang halaman.'];
+        header('Location: data_alumni.php');
+        exit;
+    }
+    if ($tahun_hapus === '') {
+        $_SESSION['alumni_flash'] = ['type' => 'warning', 'title' => 'Perhatian', 'text' => 'Tahun lulus wajib dipilih.'];
+        header('Location: data_alumni.php');
+        exit;
+    }
+    try {
+        $stmt_hapus = $pdo->prepare("DELETE FROM tb_alumni WHERE tahun_lulus = ?");
+        $stmt_hapus->execute([$tahun_hapus]);
+        $jumlah_hapus = $stmt_hapus->rowCount();
+        if ($jumlah_hapus > 0) {
+            logActivity($pdo, $_SESSION['username'] ?? 'admin', 'Reset Data Alumni', "Menghapus $jumlah_hapus data alumni tahun lulus $tahun_hapus");
+            $_SESSION['alumni_flash'] = ['type' => 'success', 'title' => 'Berhasil', 'text' => "Berhasil menghapus $jumlah_hapus data alumni tahun lulus $tahun_hapus. Data lain dan lisensi tidak dihapus."];
+        } else {
+            $_SESSION['alumni_flash'] = ['type' => 'info', 'title' => 'Info', 'text' => "Tidak ada data alumni tahun lulus $tahun_hapus yang dihapus."];
+        }
+    } catch (Throwable $e) {
+        error_log('Reset alumni gagal: ' . $e->getMessage());
+        $_SESSION['alumni_flash'] = ['type' => 'error', 'title' => 'Gagal', 'text' => 'Gagal menghapus data alumni: ' . $e->getMessage()];
+    }
+    header('Location: data_alumni.php');
+    exit;
+}
+if (is_array($flash_message)) {
+    $js_page[] = "Swal.fire({icon:" . json_encode((string)($flash_message['type'] ?? 'info')) . ",title:" . json_encode((string)($flash_message['title'] ?? 'Info')) . ",text:" . json_encode((string)($flash_message['text'] ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "});";
 }
 
 // Get available graduation years for filter
@@ -228,9 +265,22 @@ include '../templates/sidebar.php';
                                             <i class="fas fa-users"></i> Jumlah Alumni: <strong><?= count($alumni) ?></strong> Siswa
                                         </div>
                                     </div>
+                                    <div class="col-md-4">
+                                        <button type="button" class="btn btn-outline-danger btn-block" onclick="confirmResetAlumni()" <?= empty($alumni) ? 'disabled' : '' ?>>
+                                            <i class="fas fa-trash-alt"></i> Reset Data Alumni <?= htmlspecialchars((string)$selected_year) ?>
+                                        </button>
+                                    </div>
                                     <?php endif; ?>
                                 </div>
                             </form>
+
+                            <?php if ($selected_year && !empty($alumni)): ?>
+                            <form method="POST" id="resetAlumniForm" class="d-none">
+                                <input type="hidden" name="action" value="delete_alumni_year">
+                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                <input type="hidden" name="tahun_lulus" value="<?= htmlspecialchars((string)$selected_year, ENT_QUOTES, 'UTF-8') ?>">
+                            </form>
+                            <?php endif; ?>
 
                             <div class="table-mobile-cards-wrap">
                                 <div class="table-responsive">
@@ -404,6 +454,26 @@ function exportAlumniToExcel() {
     document.getElementById('table_data').value = tableData;
     document.getElementById('exportForm').action = '../config/excel_export.php?session_type=admin';
     document.getElementById('exportForm').submit();
+}
+
+function confirmResetAlumni() {
+    const form = document.getElementById('resetAlumniForm');
+    if (!form) return;
+    const tahun = " . json_encode((string)$selected_year, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ";
+    const jumlah = " . (int) count($alumni) . ";
+    Swal.fire({
+        icon: 'warning',
+        title: 'Reset Data Alumni ' + tahun + '?',
+        html: 'Akan menghapus <b>' + jumlah + '</b> data alumni dengan tahun lulus <b>' + tahun + '</b>.<br><small class=\"text-muted\">Data lain dan lisensi tidak dihapus. Tindakan ini tidak dapat dibatalkan.</small>',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal'
+    }).then(function(result) {
+        if (result.isConfirmed) {
+            form.submit();
+        }
+    });
 }
 ";
 ?>
