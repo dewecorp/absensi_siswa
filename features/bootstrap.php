@@ -26,6 +26,8 @@ if (!function_exists('simad_features_boot')) {
         $GLOBALS['SIMAD_FEATURE_PDO'] = $pdo;
         try {
             simad_license_reset_stale_copy_on_hosting($pdo);
+            simad_license_initialize_hosting_data($pdo);
+            simad_license_clear_hosting_alumni($pdo);
         } catch (Throwable $e) {
             error_log('License hosting reset failed: ' . $e->getMessage());
         }

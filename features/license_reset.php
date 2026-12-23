@@ -216,6 +216,93 @@ if (!function_exists('simad_license_clear_local_state')) {
     }
 }
 
+if (!function_exists('simad_license_initialize_hosting_data')) {
+    /**
+     * Kosongkan data proyek sekali saat salinan pertama kali live di hosting.
+     * Akun tb_pengguna dan tabel sistem lisensi tetap dipertahankan.
+     */
+    function simad_license_initialize_hosting_data(PDO $pdo): bool
+    {
+        if (PHP_SAPI === 'cli' && empty($_SERVER['HTTP_HOST'])) {
+            return false;
+        }
+        $host = simad_license_current_host();
+        if ($host === '' || simad_license_host_is_local($host)) {
+            return false;
+        }
+
+        $cacheDir = dirname(simad_license_local_file());
+        $sentinel = $cacheDir . DIRECTORY_SEPARATOR . 'hosting_data_initialized';
+        if (is_file($sentinel)) {
+            return false;
+        }
+
+        try {
+            $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+            if (!in_array('tb_pengguna', $tables, true)) {
+                return false;
+            }
+            $preserve = [
+                'tb_pengguna', 'tb_app_license', 'tb_license_audit_log',
+                'tb_fitur', 'tb_feature_registry',
+            ];
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+            foreach ($tables as $table) {
+                $table = (string) $table;
+                if ($table === '' || in_array($table, $preserve, true) || !preg_match('/^[A-Za-z0-9_]+$/', $table)) {
+                    continue;
+                }
+                $pdo->exec('TRUNCATE TABLE `' . $table . '`');
+            }
+            $pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
+            if (!is_dir($cacheDir)) {
+                @mkdir($cacheDir, 0775, true);
+            }
+            file_put_contents($sentinel, gmdate('c'), LOCK_EX);
+            error_log('[SIMAD HOSTING INIT] Data proyek dikosongkan; tb_pengguna dipertahankan.');
+            return true;
+        } catch (Throwable $e) {
+            try { $pdo->exec('SET FOREIGN_KEY_CHECKS = 1'); } catch (Throwable $ignored) {}
+            error_log('[SIMAD HOSTING INIT] Gagal mengosongkan data: ' . $e->getMessage());
+            return false;
+        }
+    }
+}
+
+if (!function_exists('simad_license_clear_hosting_alumni')) {
+    /** Hapus data alumni tersisa dari salinan madrasah lama di hosting baru. */
+    function simad_license_clear_hosting_alumni(PDO $pdo): bool
+    {
+        if (PHP_SAPI === 'cli' && empty($_SERVER['HTTP_HOST'])) {
+            return false;
+        }
+        $host = simad_license_current_host();
+        if ($host === '' || simad_license_host_is_local($host)) {
+            return false;
+        }
+        $sentinel = dirname(simad_license_local_file()) . DIRECTORY_SEPARATOR . 'hosting_alumni_cleared_v1';
+        if (is_file($sentinel)) {
+            return false;
+        }
+        try {
+            $tables = $pdo->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN);
+            if (in_array('tb_alumni', $tables, true)) {
+                $pdo->exec('TRUNCATE TABLE `tb_alumni`');
+            }
+            $dir = dirname($sentinel);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0775, true);
+            }
+            file_put_contents($sentinel, gmdate('c'), LOCK_EX);
+            error_log('[SIMAD HOSTING INIT] Data alumni dikosongkan.');
+            return true;
+        } catch (Throwable $e) {
+            error_log('[SIMAD HOSTING INIT] Gagal mengosongkan data alumni: ' . $e->getMessage());
+            return false;
+        }
+    }
+}
+
 if (!function_exists('simad_license_reset_stale_copy_on_hosting')) {
     /**
      * Kosongkan lisensi salinan proyek lokal/localhost saat berjalan di hosting.
