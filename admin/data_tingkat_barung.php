@@ -272,7 +272,7 @@ $(document).ready(function() {
         var info = table.page.info();
         var start = info.page * info.length;
         table.column(0, { search: 'applied', order: 'applied' }).nodes().each(function(cell, i) {
-            $(cell).html('<span class="badge-card-no">#' + (start + i + 1) + '</span>');
+            $(cell).html('<span class=\"badge-card-no\">#' + (start + i + 1) + '</span>');
         });
     }).draw();
 
