@@ -35,9 +35,16 @@ if ($force_refresh) {
     get_sims_surat_counts(true);
 }
 
-$response = fetch_sims_surat('surat-masuk', $params);
+$response = fetch_sims_surat('surat-masuk', $params, $force_refresh);
 $all_surat_rows = $response['data'] ?? [];
-$fetch_error = ($response['status'] ?? '') === 'error' ? ($response['message'] ?? 'Gagal mengambil data dari SIMS') : null;
+$fetch_error = null;
+if (($response['status'] ?? '') === 'error') {
+    $fetch_error = $response['message'] ?? 'Gagal mengambil data dari SIMS';
+} elseif (!empty($response['from_cache'])) {
+    $cache_at = (string)($response['cache_time'] ?? '');
+    $sync_err = (string)($response['sync_error'] ?? '');
+    $fetch_error = 'Data ditampilkan dari cache' . ($cache_at !== '' ? ' (' . $cache_at . ')' : '') . '. Gagal sinkron live ke SIMS' . ($sync_err !== '' ? ': ' . $sync_err : '.');
+}
 
 $selected_tahun = trim((string)($_GET['tahun'] ?? ''));
 $selected_pengirim = trim((string)($_GET['pengirim'] ?? ''));

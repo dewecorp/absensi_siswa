@@ -118,11 +118,83 @@ if (!function_exists('endpoint_full_url')) {
     }
 }
 
+if (!function_exists('endpoint_fetch_url_resolve_location')) {
+    function endpoint_fetch_url_resolve_location(string $currentUrl, string $loc): string {
+        $loc = trim($loc);
+        if ($loc === '') return $currentUrl;
+        if (preg_match('#^https?://#i', $loc)) return $loc;
+        $parts = parse_url($currentUrl);
+        $scheme = $parts['scheme'] ?? 'http';
+        $host = $parts['host'] ?? '';
+        $port = isset($parts['port']) ? ':' . $parts['port'] : '';
+        if (substr($loc, 0, 2) === '//') return $scheme . ':' . $loc;
+        if ($loc[0] === '/') return $scheme . '://' . $host . $port . $loc;
+        $path = str_replace('\\', '/', (string)($parts['path'] ?? '/'));
+        $dir = rtrim(dirname($path), '/');
+        if ($dir === '.' || $dir === '/') $dir = '';
+        return $scheme . '://' . $host . $port . $dir . '/' . ltrim($loc, '/');
+    }
+}
+
+if (!function_exists('endpoint_fetch_url_stream')) {
+    // Fallback bila ekstensi cURL tidak tersedia/aktif di hosting.
+    function endpoint_fetch_url_stream(string $url, array $headers = []) {
+        $tries = 0;
+        $code = 0;
+        while ($tries < 4) {
+            $tries++;
+            $headerLines = ['Connection: close'];
+            foreach ($headers as $h) {
+                $h = trim((string)$h);
+                if ($h !== '') $headerLines[] = $h;
+            }
+            $ctx = stream_context_create([
+                'http' => [
+                    'method' => 'GET',
+                    'header' => implode("\r\n", $headerLines),
+                    'ignore_errors' => true,
+                    'timeout' => 8,
+                    'follow_location' => 0,
+                    'max_redirects' => 1,
+                ],
+                'ssl' => [
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                ],
+            ]);
+            $resp = @file_get_contents($url, false, $ctx);
+            $hdrs = $http_response_header ?? [];
+            $code = 0;
+            $loc = '';
+            foreach ((array)$hdrs as $h) {
+                if (preg_match('#^HTTP/\S+\s+(\d+)#i', (string)$h, $m)) {
+                    $code = (int)$m[1];
+                } elseif (stripos((string)$h, 'location:') === 0) {
+                    $loc = trim(substr((string)$h, 9));
+                }
+            }
+            if ($resp === false) {
+                $last = error_get_last();
+                $msg = is_array($last) && !empty($last['message']) ? (string)$last['message'] : 'connect failed';
+                return [false, $code, $msg, $url];
+            }
+            if (!in_array($code, [301, 302, 303, 307, 308], true) || $loc === '') {
+                return [$resp, $code, '', $url];
+            }
+            $url = endpoint_fetch_url_resolve_location($url, $loc);
+        }
+        return [false, $code, 'terlalu banyak redirect', $url];
+    }
+}
+
 if (!function_exists('endpoint_fetch_url')) {
     // Fetch dengan redirect manual agar header (X-API-KEY) tetap terkirim,
     // sekaligus memperbaiki redirect rusak berisi path Windows (D:/...) dari .htaccess aplikasi lain.
     // Kembalikan [body|false, http_code(int), err(string), final_url(string)]
     function endpoint_fetch_url(string $url, array $headers = []) {
+        if (!function_exists('curl_init')) {
+            return endpoint_fetch_url_stream($url, $headers);
+        }
         $tries = 0;
         $code = 0;
         $err = '';
@@ -162,8 +234,7 @@ if (!function_exists('endpoint_fetch_url')) {
                     }
                 }
             } elseif (!preg_match('#^https?://#i', $loc)) {
-                $parts = parse_url($url);
-                $loc = ($parts['scheme'] ?? 'http') . '://' . ($parts['host'] ?? '') . '/' . ltrim($loc, '/');
+                $loc = endpoint_fetch_url_resolve_location($url, $loc);
             }
             $url = $loc;
         }

@@ -4,6 +4,7 @@ error_reporting(E_ALL & ~E_DEPRECATED);
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/endpoint_registry.php';
+require_once '../config/sims_surat_helper.php';
 
 if (session_status() == PHP_SESSION_NONE) {
     session_start();
@@ -83,11 +84,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_masuk'])) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['test_masuk'])) {
     $id = (int)($_POST['id'] ?? 0);
     try {
-        $row = $pdo->prepare("SELECT base_url, api_key FROM tb_endpoint_masuk WHERE id = ?");
+        $row = $pdo->prepare("SELECT nama_aplikasi, base_url, api_key FROM tb_endpoint_masuk WHERE id = ?");
         $row->execute([$id]);
         $ep = $row->fetch(PDO::FETCH_ASSOC) ?: [];
         $base = (string)($ep['base_url'] ?? '');
         $key = (string)($ep['api_key'] ?? '');
+        $nama_app = strtolower(trim((string)($ep['nama_aplikasi'] ?? '')));
         // Ganti placeholder {nis} dengan NISN sample agar endpoint berparameter bisa dites.
         if (stripos($base, '{nis}') !== false) {
             $sample = '';
@@ -97,7 +99,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['test_masuk'])) {
             if ($sample === '') $sample = '12345';
             $base = str_ireplace('{nis}', $sample, $base);
         }
-        [$ok, $code, $note] = endpoint_test_url($base, $key);
+        if ($nama_app === 'sims') {
+            [$ok, $code, $note] = sims_test_connection($base, $key);
+        } else {
+            [$ok, $code, $note] = endpoint_test_url($base, $key);
+        }
+        $note = substr($note, 0, 240);
         $pdo->prepare("UPDATE tb_endpoint_masuk SET last_test_at = NOW(), last_test_status = ?, last_test_note = ?, updated_at = NOW() WHERE id = ?")->execute([$ok ? 'OK' : 'GAGAL', $note, $id]);
         if (!$ok && $code === 401 && $key === '') {
             $note .= ' Isi API key lalu Simpan Semua sebelum Tes.';
@@ -105,6 +112,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['test_masuk'])) {
             $note .= ' Cek API key tersimpan sudah sama dengan key di aplikasi tujuan.';
         }
         $message = ['type' => $ok ? 'success' : 'danger', 'text' => $ok ? ("Koneksi OK (HTTP $code).") : ("Koneksi gagal: $note")];
+        if ($nama_app === 'sims') {
+            $message['text'] = $ok ? ("Endpoint surat SIMS OK (HTTP $code).") : ("Endpoint surat SIMS gagal: $note");
+        }
     } catch (Exception $e) {
         $message = ['type' => 'danger', 'text' => 'Tes gagal: ' . $e->getMessage()];
     }
