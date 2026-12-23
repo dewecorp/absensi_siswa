@@ -291,6 +291,115 @@ if (!function_exists('ai_mapel_is_pai_madrasah')) {
     }
 }
 
+if (!function_exists('ai_kelas_level_number')) {
+    // Ambil nomor tingkat/kelas dari teks kelas (angka atau Romawi), mis. "VII A" -> 7, "1A" -> 1.
+    function ai_kelas_level_number(string $kelas): int
+    {
+        $k = strtoupper(trim($kelas));
+        if ($k === '') {
+            return 0;
+        }
+        $k = preg_replace('/^\s*KELAS\s+/u', '', $k);
+        if (preg_match('/(?<!\d)(1[0-3]|[1-9])(?!\d)/', $k, $m)) {
+            return (int)$m[1];
+        }
+        $roman = [
+            'I' => 1, 'II' => 2, 'III' => 3, 'IV' => 4, 'V' => 5, 'VI' => 6,
+            'VII' => 7, 'VIII' => 8, 'IX' => 9, 'X' => 10, 'XI' => 11, 'XII' => 12, 'XIII' => 13,
+        ];
+        if (preg_match('/(?<![A-Z])(XIII|XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)(?![A-Z])/', $k, $m) && isset($roman[$m[1]])) {
+            return (int)$roman[$m[1]];
+        }
+        return 0;
+    }
+}
+
+if (!function_exists('ai_jenjang_from_madrasah')) {
+    // Deteksi jenjang madrasah/sekolah dari nama resmi pada profil (RA, MI, MTs, MA, SD, SMP, SMA, SMK, PAUD).
+    // Nama sekolah adalah sumber utama; kelas hanya fallback bila nama hanya menyebut "Madrasah"/"Sekolah" generik.
+    function ai_jenjang_from_madrasah(string $nama, string $kelas = ''): array
+    {
+        $hasil = [
+            'kode' => '',
+            'label' => '',
+            'kelompok' => '',
+            'rentang' => '',
+            'fase' => '',
+        ];
+        $nama = trim($nama);
+        if ($nama === '') {
+            return $hasil;
+        }
+        $dotless = strtoupper(str_replace('.', '', $nama));
+        $dotless = str_replace(['’', '`'], "'", $dotless);
+        $teks = trim((string)preg_replace('/\s+/', ' ', (string)preg_replace('/[^A-Z0-9]+/u', ' ', $dotless)));
+        $peta = [
+            'RA' => ['kode' => 'RA', 'label' => 'RA (Raudhatul Athfal)', 'kelompok' => 'madrasah', 'rentang' => 'usia dini (RA/PAUD/TK)', 'fase' => 'Fase Fondasi (PAUD/RA)'],
+            'MI' => ['kode' => 'MI', 'label' => 'MI (Madrasah Ibtidaiyah)', 'kelompok' => 'madrasah', 'rentang' => 'kelas 1-6', 'fase' => 'Fase A, B, dan C'],
+            'MTs' => ['kode' => 'MTs', 'label' => 'MTs (Madrasah Tsanawiyah)', 'kelompok' => 'madrasah', 'rentang' => 'kelas 7-9', 'fase' => 'Fase D'],
+            'MA' => ['kode' => 'MA', 'label' => 'MA (Madrasah Aliyah)', 'kelompok' => 'madrasah', 'rentang' => 'kelas 10-12', 'fase' => 'Fase E dan F'],
+            'SD' => ['kode' => 'SD', 'label' => 'SD (Sekolah Dasar)', 'kelompok' => 'sekolah', 'rentang' => 'kelas 1-6', 'fase' => 'Fase A, B, dan C'],
+            'SMP' => ['kode' => 'SMP', 'label' => 'SMP (Sekolah Menengah Pertama)', 'kelompok' => 'sekolah', 'rentang' => 'kelas 7-9', 'fase' => 'Fase D'],
+            'SMA' => ['kode' => 'SMA', 'label' => 'SMA (Sekolah Menengah Atas)', 'kelompok' => 'sekolah', 'rentang' => 'kelas 10-12', 'fase' => 'Fase E dan F'],
+            'SMK' => ['kode' => 'SMK', 'label' => 'SMK (Sekolah Menengah Kejuruan)', 'kelompok' => 'sekolah', 'rentang' => 'kelas 10-12', 'fase' => 'Fase E dan F'],
+            'PAUD' => ['kode' => 'PAUD', 'label' => 'PAUD/TK (Pendidikan Anak Usia Dini)', 'kelompok' => 'sekolah', 'rentang' => 'usia dini', 'fase' => 'Fase Fondasi (PAUD/RA)'],
+        ];
+        $kode = '';
+        $frasa = [
+            '/\bRAUDHATUL\s+ATHFAL\b|\bRAUDHATULATHFAL\b/i' => 'RA',
+            '/\bMADRASAH\s+IBTIDAIYAH\b|\bIBTIDAIYAH\b|\bIBTIDAIYYAH\b/i' => 'MI',
+            '/\bMADRASAH\s+TSANAWIYAH\b|\bTSANAWIYAH\b|\bTSANAWIYYAH\b/i' => 'MTs',
+            '/\bMADRASAH\s+ALIYAH\b|\bALIYAH\b|\bALIYYAH\b/i' => 'MA',
+            '/\bSEKOLAH\s+DASAR\b/i' => 'SD',
+            '/\bSEKOLAH\s+MENENGAH\s+PERTAMA\b/i' => 'SMP',
+            '/\bSEKOLAH\s+MENENGAH\s+ATAS\b/i' => 'SMA',
+            '/\bSEKOLAH\s+MENENGAH\s+KEJURUAN\b/i' => 'SMK',
+            '/\bTAMAN\s+KANAK\b|\bKELOMPOK\s+BERMAIN\b/i' => 'PAUD',
+        ];
+        foreach ($frasa as $pola => $kode_frasa) {
+            if (preg_match($pola, $teks)) {
+                $kode = $kode_frasa;
+                break;
+            }
+        }
+        if ($kode === '') {
+            $token_map = [
+                'RA' => 'RA',
+                'MI' => 'MI', 'MIN' => 'MI',
+                'MTS' => 'MTs', 'MTSN' => 'MTs',
+                'MA' => 'MA', 'MAN' => 'MA', 'MAK' => 'MA',
+                'SD' => 'SD', 'SDN' => 'SD',
+                'SMP' => 'SMP', 'SMPN' => 'SMP',
+                'SMA' => 'SMA', 'SMAN' => 'SMA',
+                'SMK' => 'SMK', 'SMKN' => 'SMK',
+                'PAUD' => 'PAUD', 'TK' => 'PAUD',
+            ];
+            if (preg_match_all("/[A-Z]+(?:'[A-Z]+)*/", $dotless, $matches)) {
+                foreach ($matches[0] as $token) {
+                    if (isset($token_map[$token])) {
+                        $kode = $token_map[$token];
+                        break;
+                    }
+                }
+            }
+        }
+        if ($kode === '') {
+            $level = ai_kelas_level_number($kelas);
+            if ($level > 0) {
+                if (strpos($dotless, 'MADRASAH') !== false) {
+                    $kode = $level <= 6 ? 'MI' : ($level <= 9 ? 'MTs' : 'MA');
+                } elseif (strpos($dotless, 'SEKOLAH') !== false) {
+                    $kode = $level <= 6 ? 'SD' : ($level <= 9 ? 'SMP' : 'SMA');
+                }
+            }
+        }
+        if ($kode !== '' && isset($peta[$kode])) {
+            $hasil = array_merge($hasil, $peta[$kode]);
+        }
+        return $hasil;
+    }
+}
+
 if (!function_exists('ai_curriculum_knowledge')) {
     // Pengetahuan resmi terpusat Capaian Pembelajaran (CP) BSKAP No. 046/H/KR/2025
     // dan KMA No. 1503 Tahun 2025 (KBC Madrasah).
@@ -301,22 +410,35 @@ if (!function_exists('ai_curriculum_knowledge')) {
         $kelas = trim((string)($in['kelas'] ?? ''));
         $is_pai_madrasah = ai_mapel_is_pai_madrasah($mapel);
 
-        // Deteksi Fase otomatis dari kelas
-        $fase = 'Fase C (Kelas 5 - 6 SD/MI)';
-        if (preg_match('/\b(paud|ra|tk|kelompok\s*bermain|taman\s*kanak)\b/i', $kelas)) {
+        // Deteksi jenjang dari nama sekolah + fase otomatis dari kelas.
+        $jenjang_info = ai_jenjang_from_madrasah((string)($in['madrasah'] ?? ''), $kelas);
+        $jenjang_kode = (string)($jenjang_info['kode'] ?? '');
+        $jenjang_label = (string)($jenjang_info['label'] ?? '');
+        $level = ai_kelas_level_number($kelas);
+        $satuan_a = ($jenjang_kode === 'MI') ? 'MI/SD' : 'SD/MI';
+        $satuan_d = ($jenjang_kode === 'MTs') ? 'MTs/SMP' : 'SMP/MTs';
+        $satuan_e = ($jenjang_kode === 'MA') ? 'MA/SMA/SMK' : (($jenjang_kode === 'SMA') ? 'SMA/MA/SMK' : (($jenjang_kode === 'SMK') ? 'SMK/MA/SMA' : 'SMA/MA/SMK'));
+        $fase = 'Fase C (Kelas 5 - 6 ' . $satuan_a . ')';
+        if ($jenjang_kode === 'RA' || $jenjang_kode === 'PAUD' || preg_match('/\b(paud|ra|tk|kelompok\s*(?:bermain|[ab])|taman\s*kanak)\b/i', $kelas)) {
             $fase = 'Fase Fondasi (PAUD/RA)';
-        } elseif (preg_match('/\b(1|2|i|ii)\b/i', $kelas) && !preg_match('/\b(10|11|12|vii|viii|ix|x|xi|xii)\b/i', $kelas)) {
-            $fase = 'Fase A (Kelas 1 - 2 SD/MI)';
-        } elseif (preg_match('/\b(3|4|iii|iv)\b/i', $kelas)) {
-            $fase = 'Fase B (Kelas 3 - 4 SD/MI)';
-        } elseif (preg_match('/\b(5|6|v|vi)\b/i', $kelas)) {
-            $fase = 'Fase C (Kelas 5 - 6 SD/MI)';
-        } elseif (preg_match('/\b(7|8|9|vii|viii|ix)\b/i', $kelas)) {
-            $fase = 'Fase D (Kelas 7 - 9 SMP/MTs)';
-        } elseif (preg_match('/\b(10|x)\b/i', $kelas)) {
-            $fase = 'Fase E (Kelas 10 SMA/MA/SMK)';
-        } elseif (preg_match('/\b(11|12|13|xi|xii|xiii)\b/i', $kelas)) {
-            $fase = 'Fase F (Kelas 11 - 12 SMA/MA/SMK)';
+        } elseif ($level >= 1 && $level <= 2) {
+            $fase = 'Fase A (Kelas 1 - 2 ' . $satuan_a . ')';
+        } elseif ($level >= 3 && $level <= 4) {
+            $fase = 'Fase B (Kelas 3 - 4 ' . $satuan_a . ')';
+        } elseif ($level >= 5 && $level <= 6) {
+            $fase = 'Fase C (Kelas 5 - 6 ' . $satuan_a . ')';
+        } elseif ($level >= 7 && $level <= 9) {
+            $fase = 'Fase D (Kelas 7 - 9 ' . $satuan_d . ')';
+        } elseif ($level === 10) {
+            $fase = 'Fase E (Kelas 10 ' . $satuan_e . ')';
+        } elseif ($level >= 11 && $level <= 13) {
+            $fase = 'Fase F (Kelas 11 - 12 ' . $satuan_e . ')';
+        } elseif ($jenjang_kode === 'MI' || $jenjang_kode === 'SD') {
+            $fase = 'Fase A - C (Kelas 1 - 6 ' . $satuan_a . ')';
+        } elseif ($jenjang_kode === 'MTs' || $jenjang_kode === 'SMP') {
+            $fase = 'Fase D (Kelas 7 - 9 ' . $satuan_d . ')';
+        } elseif ($jenjang_kode === 'MA' || $jenjang_kode === 'SMA' || $jenjang_kode === 'SMK') {
+            $fase = 'Fase E - F (Kelas 10 - 12 ' . $satuan_e . ')';
         }
 
         $lines = [];
@@ -325,6 +447,25 @@ if (!function_exists('ai_curriculum_knowledge')) {
             $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — SK DIRJEN PENDIS 9941/2025 (PAI & BAHASA ARAB MADRASAH):';
         } else {
             $lines[] = 'UPDATE PENGETAHUAN CAPAIAN PEMBELAJARAN (CP) TERBARU — BSKAP 046/2025:';
+        }
+        if ($jenjang_kode !== '') {
+            $lines[] = 'JENJANG SEKOLAH (TERDETEKSI DARI NAMA SEKOLAH): ' . $jenjang_label . '.';
+            $lines[] = '   - Rentang: ' . (string)($jenjang_info['rentang'] ?? '-') . '. Fase: ' . (string)($jenjang_info['fase'] ?? '-') . '.';
+            $lines[] = '   - WAJIB menyesuaikan seluruh CP, TP, indikator, bahasa, contoh, tingkat kesulitan, kegiatan pembelajaran, dan asesmen dengan jenjang ' . $jenjang_kode . '. DILARANG memakai konteks jenjang lain.';
+            if (($jenjang_info['kelompok'] ?? '') === 'madrasah') {
+                $lines[] = '   - Konteks madrasah: gunakan istilah madrasah/murid dan karakteristik pembelajaran madrasah yang sesuai jenjang ' . $jenjang_kode . '.';
+            }
+            if ($jenjang_kode === 'RA') {
+                $lines[] = '   - Khusus RA/PAUD: pembelajaran berpusat pada bermain, pengalaman konkret, motorik, bahasa, sosial-emosional, dan pembiasaan nilai; DILARANG menyusun materi setingkat SD/MI (baca-tulis-hitung formal berat).';
+            } elseif ($jenjang_kode === 'MI') {
+                $lines[] = '   - Khusus MI: kelas 1-6 (Fase A/B/C), gunakan bahasa dan contoh konkret sesuai usia SD/MI.';
+            } elseif ($jenjang_kode === 'MTs') {
+                $lines[] = '   - Khusus MTs: kelas 7-9 (Fase D), tingkat abstraksi dan penalaran sesuai usia SMP/MTs.';
+            } elseif ($jenjang_kode === 'MA') {
+                $lines[] = '   - Khusus MA: kelas 10-12 (Fase E/F), tingkat abstraksi, analisis, dan penalaran sesuai usia SMA/MA/SMK.';
+            }
+        } else {
+            $lines[] = 'JENJANG SEKOLAH: tidak terdeteksi dari nama sekolah. Gunakan fase/kelas yang diberikan; jangan berasumsi jenjang di luar kelas.';
         }
 
         // Referensi kurikulum yang diupload admin (prioritas tertinggi).
@@ -633,6 +774,10 @@ if (!function_exists('ai_build_soal_prompt')) {
         } else {
             $lines[] = 'ATURAN NAMA SEKOLAH: Jika stimulus atau butir soal menyebut nama sekolah/madrasah, gunakan nama resmi dari profil madrasah. DILARANG mengarang nama sekolah fiktif.';
         }
+        $jenjang_info_soal = ai_jenjang_from_madrasah($madrasah_nama, (string)($in['kelas'] ?? ''));
+        if (($jenjang_info_soal['kode'] ?? '') !== '') {
+            $lines[] = '- Jenjang sekolah (dari nama sekolah): ' . $jenjang_info_soal['label'] . ' (' . $jenjang_info_soal['rentang'] . ', ' . $jenjang_info_soal['fase'] . '). Sesuaikan seluruh soal dengan jenjang ini.';
+        }
         if (trim((string)($in['jenis_asesmen'] ?? '')) !== '') $lines[] = '- Jenis asesmen: ' . trim((string)$in['jenis_asesmen']) . ' (sesuaikan cakupan dan kedalaman: formatif harian fokus 1 topik; sumatif tengah/akhir semester mencakup materi semester berjalan; sumatif akhir tahun mencakup 2 semester; AKM/ANBK fokus literasi-numerasi dengan stimulus).';
         if (trim((string)($in['semester'] ?? '')) !== '') $lines[] = '- Semester: ' . trim((string)$in['semester']) . ' (FOKUS hanya pada materi semester ini, JANGAN mengambil materi semester lain).';
         $lines[] = '- Topik / Pokok bahasan (WAJIB, fokus utama): ' . trim((string)($in['topik'] ?? ''));
@@ -846,6 +991,10 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = '- Kelas: ' . trim((string)($in['kelas'] ?? '-'));
         if (trim((string)($in['semester'] ?? '')) !== '') $lines[] = '- Semester: ' . trim((string)$in['semester']);
         if (trim((string)($in['tahun_ajaran'] ?? '')) !== '') $lines[] = '- Tahun ajaran: ' . trim((string)$in['tahun_ajaran']);
+        $jenjang_info_p = ai_jenjang_from_madrasah($ident_madrasah, (string)($in['kelas'] ?? ''));
+        if (($jenjang_info_p['kode'] ?? '') !== '') {
+            $lines[] = '- Jenjang sekolah (dari nama sekolah): ' . $jenjang_info_p['label'] . ' (' . $jenjang_info_p['rentang'] . ', ' . $jenjang_info_p['fase'] . '). WAJIB sesuaikan seluruh perangkat dengan jenjang ini.';
+        }
         $lines[] = 'IDENTITAS RESMI (WAJIB DIPAKAI PERSIS, DILARANG MENGGANTI ATAU MEMBUAT DATA DUMMY):';
         $lines[] = '- Nama madrasah/sekolah: ' . $ident_madrasah;
         $lines[] = '- Nama penyusun (guru): ' . $ident_guru;
@@ -1066,7 +1215,7 @@ if (!function_exists('ai_build_perangkat_prompt')) {
         $lines[] = 'PEDOMAN MUTLAK & DISIPLIN TINGGI VISUALISASI GAMBAR [GAMBAR: ...]:';
         $lines[] = '1. RELEVANSI TOTAL DENGAN TEMA & SUBJEK: Setiap blok [GAMBAR: ...] WAJIB 100% fokus pada konsep materi pokok yang sedang dipelajari. DILARANG KERAS membuat deskripsi gambar yang tidak sesuai tema atau menyimpang ke hal-hal umum.';
         $lines[] = '2. KESESUAIAN JENJANG & SUBJEK DIDIK (SANGAT PENTING):';
-        $lines[] = '   - Bila konteks materi/kegiatan adalah madrasah/sekolah (MI/SD, MTs, MA): Subjek yang digambarkan WAJIB adalah PESERTA DIDIK / MURID MADRASAH (anak-anak usia sekolah berseragam sekolah rapi di lingkungan madrasah/kelas).';
+        $lines[] = '   - Bila konteks materi/kegiatan adalah madrasah/sekolah (RA, MI/SD, MTs, MA): Subjek yang digambarkan WAJIB adalah PESERTA DIDIK / MURID MADRASAH (anak-anak usia sekolah berseragam sekolah rapi di lingkungan madrasah/kelas).';
         $lines[] = '   - DILARANG KERAS mendeskripsikan warga masyarakat dewasa, orang kampung, atau petani jika konteksnya adalah kegiatan murid madrasah.';
         $lines[] = '   - WAJIB buat ilustrasi visual KONKRET yang sangat spesifik dan relevan dengan materi bab/topik yang sedang dibahas. DILARANG KERAS membuat ilustrasi generik/kosong/asal.';
         $lines[] = '   - Format wajib: [GAMBAR: Uraian deskripsi visual yang detail dan akurat sesuai materi, misal objek sejarah, diagram sains, peta, atau aktivitas belajar siswa madrasah terkait topik bab ini]';
@@ -1179,6 +1328,10 @@ if (!function_exists('ai_build_chapter_list_prompt')) {
         $lines[] = '- Kelas: ' . trim((string)($in['kelas'] ?? '-'));
         $lines[] = '- Cakupan: ' . $scope;
         $lines[] = '- Kurikulum: ' . $acuan_cp_l;
+        $jenjang_info_l = ai_jenjang_from_madrasah((string)($in['madrasah'] ?? ''), (string)($in['kelas'] ?? ''));
+        if (($jenjang_info_l['kode'] ?? '') !== '') {
+            $lines[] = '- Jenjang sekolah (dari nama sekolah): ' . $jenjang_info_l['label'] . ' (' . $jenjang_info_l['rentang'] . ', ' . $jenjang_info_l['fase'] . '). WAJIB sesuaikan daftar bab dengan jenjang ini.';
+        }
         $materi_acuan = trim((string)($in['materi'] ?? ''));
         if ($materi_acuan !== '') {
             $lines[] = '';
@@ -1242,6 +1395,10 @@ if (!function_exists('ai_build_single_chapter_prompt')) {
         $lines[] = 'KONTEKS:';
         $lines[] = '- Mata pelajaran: ' . $mapel;
         $lines[] = '- Kelas / Fase: ' . $kelas;
+        $jenjang_info_c = ai_jenjang_from_madrasah($id_madrasah, $kelas);
+        if (($jenjang_info_c['kode'] ?? '') !== '') {
+            $lines[] = '- Jenjang sekolah (dari nama sekolah): ' . $jenjang_info_c['label'] . ' (' . $jenjang_info_c['rentang'] . ', ' . $jenjang_info_c['fase'] . '). WAJIB sesuaikan seluruh isi bab dengan jenjang ini.';
+        }
         $lines[] = '- Semester: ' . $scope_label;
         $lines[] = '- Tahun Pelajaran: ' . $ta;
         $lines[] = '- Bab: Bab ' . $no . ' â€” ' . $judul_bab;
@@ -2189,37 +2346,25 @@ if (!function_exists('ai_apply_identity_placeholders')) {
 }
 
 if (!function_exists('ai_fase_from_kelas')) {
-    // Fase Kurikulum Merdeka dari nama/nomor kelas.
+    // Fase Kurikulum Merdeka dari nama/nomor kelas (A-F/Fondasi).
     function ai_fase_from_kelas(string $kelas): string {
         $k = strtoupper(trim($kelas));
         if ($k === '') {
             return '';
         }
-        $k = preg_replace('/^KELAS\s+/u', '', $k);
-        $peta = [
-            'I' => 'A', '1' => 'A',
-            'II' => 'A', '2' => 'A',
-            'III' => 'B', '3' => 'B',
-            'IV' => 'B', '4' => 'B',
-            'V' => 'C', '5' => 'C',
-            'VI' => 'C', '6' => 'C',
-            'VII' => 'D', '7' => 'D',
-            'VIII' => 'D', '8' => 'D',
-            'IX' => 'D', '9' => 'D',
-            'X' => 'E', '10' => 'E',
-            'XI' => 'F', '11' => 'F',
-            'XII' => 'F', '12' => 'F',
-        ];
-        if (isset($peta[$k])) {
-            return 'Fase ' . $peta[$k];
+        if (preg_match('/\b(PAUD|RA|TK|KELOMPOK\s*(?:BERMAIN|[AB])|TAMAN\s*KANAK)\b/i', $k)) {
+            return 'Fase Fondasi';
         }
-        if (preg_match('/\b(XII|XI|X|IX|VIII|VII|VI|V|IV|III|II|I)\b/u', $k, $m) && isset($peta[$m[1]])) {
-            return 'Fase ' . $peta[$m[1]];
+        $level = ai_kelas_level_number($k);
+        if ($level <= 0) {
+            return '';
         }
-        if (preg_match('/\b(1[0-2]|[1-9])\b/u', $k, $m) && isset($peta[$m[1]])) {
-            return 'Fase ' . $peta[$m[1]];
-        }
-        return '';
+        if ($level <= 2) return 'Fase A';
+        if ($level <= 4) return 'Fase B';
+        if ($level <= 6) return 'Fase C';
+        if ($level <= 9) return 'Fase D';
+        if ($level === 10) return 'Fase E';
+        return 'Fase F';
     }
 }
 
