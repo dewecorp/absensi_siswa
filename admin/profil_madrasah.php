@@ -442,7 +442,18 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
     
             if (empty($message)) {
         $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET nama_yayasan=?, nama_madrasah=?, id_kepala=?, alamat=?, email_madrasah=?, website_madrasah=?, kepala_madrasah=?, nip_kepala=?, id_bendahara=?, nsm=?, npsn=?, tahun_ajaran=?, semester=?, tanggal_mulai_tahun_ajaran=?, tanggal_jadwal=?, tempat_jadwal=?, hari_libur_mingguan=?, logo=?, ttd_kepala=? WHERE id=1");
-        if ($stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala])) {
+        $saved = $stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala]);
+        if ($saved && $stmt->rowCount() === 0) {
+            $existing = $pdo->query("SELECT id FROM tb_profil_madrasah ORDER BY id ASC LIMIT 1")->fetchColumn();
+            if ($existing !== false && $existing !== null) {
+                $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET nama_yayasan=?, nama_madrasah=?, id_kepala=?, alamat=?, email_madrasah=?, website_madrasah=?, kepala_madrasah=?, nip_kepala=?, id_bendahara=?, nsm=?, npsn=?, tahun_ajaran=?, semester=?, tanggal_mulai_tahun_ajaran=?, tanggal_jadwal=?, tempat_jadwal=?, hari_libur_mingguan=?, logo=?, ttd_kepala=? WHERE id=?");
+                $saved = $stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala, $existing]);
+            } else {
+                $stmt = $pdo->prepare("INSERT INTO tb_profil_madrasah (nama_yayasan, nama_madrasah, id_kepala, alamat, email_madrasah, website_madrasah, kepala_madrasah, nip_kepala, id_bendahara, nsm, npsn, tahun_ajaran, semester, tanggal_mulai_tahun_ajaran, tanggal_jadwal, tempat_jadwal, hari_libur_mingguan, logo, ttd_kepala) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                $saved = $stmt->execute([$nama_yayasan, $nama_madrasah, $id_kepala, $alamat, $email_madrasah, $website_madrasah, $kepala_madrasah, $nip_kepala, $id_bendahara, $nsm, $npsn, $tahun_ajaran, $semester, $tanggal_mulai_tahun_ajaran, $tanggal_jadwal, $tempat_jadwal, $hari_libur_mingguan, $logo, $ttd_kepala]);
+            }
+        }
+        if ($saved) {
             $message = ['type' => 'success', 'text' => 'Profil madrasah berhasil diperbarui!'];
             // Refresh school profile
             $school_profile = getSchoolProfile($pdo);
