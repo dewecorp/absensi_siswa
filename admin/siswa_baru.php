@@ -33,6 +33,52 @@ if ($current_tahun_ajaran === '') {
     $current_tahun_ajaran = $tahun_berjalan . '/' . ($tahun_berjalan + 1);
 }
 
+$csrf = appCsrfToken();
+$flash_reset = null;
+
+// Handle hapus/reset snapshot siswa baru per tahun ajaran (sebelum auto-snapshot berjalan).
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete_siswa_baru_year') {
+    $tahun_hapus = trim((string)($_POST['tahun_ajaran'] ?? ''));
+    if (!appVerifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $_SESSION['siswa_baru_flash'] = ['icon' => 'error', 'title' => 'Gagal', 'text' => 'Token keamanan tidak valid. Muat ulang halaman.'];
+        header('Location: siswa_baru.php');
+        exit;
+    }
+    if (getUserLevel() !== 'admin') {
+        $_SESSION['siswa_baru_flash'] = ['icon' => 'error', 'title' => 'Akses Ditolak', 'text' => 'Hanya admin yang dapat menghapus data siswa baru.'];
+        header('Location: siswa_baru.php');
+        exit;
+    }
+    if (!isTahunAjaranFormatValid($tahun_hapus)) {
+        $_SESSION['siswa_baru_flash'] = ['icon' => 'warning', 'title' => 'Perhatian', 'text' => 'Tahun ajaran tidak valid.'];
+        header('Location: siswa_baru.php');
+        exit;
+    }
+    if ($tahun_hapus === $current_tahun_ajaran) {
+        $_SESSION['siswa_baru_flash'] = ['icon' => 'warning', 'title' => 'Perhatian', 'text' => 'Tahun ajaran aktif tidak dapat dihapus. Gunakan tombol Refresh Data untuk memperbarui snapshot.'];
+        header('Location: siswa_baru.php');
+        exit;
+    }
+    try {
+        $stmt_hapus = $pdo->prepare("DELETE FROM tb_siswa_baru WHERE tahun_ajaran = ?");
+        $stmt_hapus->execute([$tahun_hapus]);
+        $jumlah_hapus = $stmt_hapus->rowCount();
+        if ($jumlah_hapus > 0) {
+            logActivity($pdo, $_SESSION['username'] ?? 'admin', 'Hapus Data Siswa Baru', "Menghapus $jumlah_hapus snapshot siswa baru tahun ajaran $tahun_hapus");
+            $_SESSION['siswa_baru_flash'] = ['icon' => 'success', 'title' => 'Berhasil', 'text' => "Berhasil menghapus data siswa baru tahun ajaran $tahun_hapus. Data siswa, guru, profil, dan lisensi tidak dihapus."];
+        } else {
+            $_SESSION['siswa_baru_flash'] = ['icon' => 'info', 'title' => 'Info', 'text' => "Tidak ada data siswa baru tahun ajaran $tahun_hapus yang dihapus."];
+        }
+    } catch (Throwable $e) {
+        error_log('Hapus siswa baru gagal: ' . $e->getMessage());
+        $_SESSION['siswa_baru_flash'] = ['icon' => 'error', 'title' => 'Gagal', 'text' => 'Gagal menghapus data siswa baru: ' . $e->getMessage()];
+    }
+    header('Location: siswa_baru.php');
+    exit;
+}
+$flash_reset = $_SESSION['siswa_baru_flash'] ?? null;
+unset($_SESSION['siswa_baru_flash']);
+
 $tahunAjaranStartYear = static function (?string $tahun_ajaran): ?int {
     $tahun_ajaran = trim((string)$tahun_ajaran);
     if (preg_match('/^(\d{4})\s*\/\s*\d{4}$/', $tahun_ajaran, $m)) {
@@ -71,6 +117,10 @@ $tahun_ajaran_options = array_values(array_unique(array_filter($tahun_ajaran_opt
 usort($tahun_ajaran_options, static function ($a, $b) use ($tahunAjaranStartYear): int {
     return ($tahunAjaranStartYear((string)$a) ?? 0) <=> ($tahunAjaranStartYear((string)$b) ?? 0);
 });
+
+$hapus_tahun_ajaran_options = array_values(array_filter($tahun_ajaran_options, static function ($ta) use ($current_tahun_ajaran): bool {
+    return (string)$ta !== $current_tahun_ajaran;
+}));
 
 $selected_tahun_akhir = trim((string)($_GET['sampai_tahun_ajaran'] ?? $current_tahun_ajaran));
 if ($tahunAjaranStartYear($selected_tahun_akhir) === null) {
@@ -162,6 +212,21 @@ include '../templates/sidebar.php';
                                 <span>Tahun ajaran aktif: <strong><?php echo htmlspecialchars($current_tahun_ajaran_from_settings ? $current_tahun_ajaran : 'Belum diatur'); ?></strong></span>
                                 <button class="btn btn-sm btn-warning" id="btn-refresh-snapshot"><i class="fas fa-sync-alt"></i> Refresh Data</button>
                             </div>
+                            <?php if (getUserLevel() === 'admin' && !empty($hapus_tahun_ajaran_options)): ?>
+                            <form method="POST" class="form-inline mb-3" id="formHapusSiswaBaru">
+                                <input type="hidden" name="action" value="delete_siswa_baru_year">
+                                <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'); ?>">
+                                <label for="hapus_tahun_ajaran" class="mr-2 mb-2 mb-sm-0">Hapus data siswa baru tahun ajaran</label>
+                                <select name="tahun_ajaran" id="hapus_tahun_ajaran" class="form-control form-control-sm mr-2 mb-2 mb-sm-0">
+                                    <?php foreach ($hapus_tahun_ajaran_options as $tahun_ajaran_hapus): ?>
+                                        <option value="<?php echo htmlspecialchars($tahun_ajaran_hapus); ?>"><?php echo htmlspecialchars($tahun_ajaran_hapus); ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmHapusSiswaBaru()">
+                                    <i class="fas fa-trash-alt"></i> Hapus Data
+                                </button>
+                            </form>
+                            <?php endif; ?>
                             <form method="GET" class="form-inline mb-3">
                                 <label for="sampai_tahun_ajaran" class="mr-2 mb-2 mb-sm-0">Tampilkan sampai tahun ajaran</label>
                                 <select name="sampai_tahun_ajaran" id="sampai_tahun_ajaran" class="form-control form-control-sm" onchange="this.form.submit()">
@@ -386,6 +451,32 @@ function exportChartToPDF() {
 var pesanSukses = " . json_encode($pesan_sukses) . ";
 if (pesanSukses) {
     Swal.fire({ icon: 'success', title: 'Berhasil', text: pesanSukses, timer: 3000, showConfirmButton: false });
+}
+var flashReset = " . json_encode($flash_reset, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . ";
+if (flashReset && flashReset.text) {
+    Swal.fire({
+        icon: flashReset.icon || 'info',
+        title: flashReset.title || 'Info',
+        text: flashReset.text
+    });
+}
+function confirmHapusSiswaBaru() {
+    var select = document.getElementById('hapus_tahun_ajaran');
+    if (!select || !select.value) return;
+    var tahun = select.value;
+    Swal.fire({
+        icon: 'warning',
+        title: 'Hapus Data Siswa Baru ' + tahun + '?',
+        html: 'Snapshot siswa baru tahun ajaran <b>' + tahun + '</b> akan dihapus dari tabel data siswa baru.<br><small class=\"text-muted\">Data siswa, guru, profil, dan lisensi tidak dihapus. Tindakan ini tidak dapat dibatalkan.</small>',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal'
+    }).then(function(result) {
+        if (result.isConfirmed) {
+            document.getElementById('formHapusSiswaBaru').submit();
+        }
+    });
 }
 document.getElementById('btn-refresh-snapshot').addEventListener('click', function() {
     Swal.fire({
