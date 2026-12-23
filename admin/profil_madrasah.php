@@ -467,28 +467,84 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
                 'logo' => $logo,
                 'ttd_kepala' => $ttd_kepala,
             ];
+
+            $columnMeta = [];
+            $stmtCols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah');
+            while ($col = $stmtCols->fetch(PDO::FETCH_ASSOC)) {
+                $name = (string) ($col['Field'] ?? '');
+                if ($name !== '') {
+                    $columnMeta[$name] = $col;
+                }
+            }
+            if (empty($columnMeta)) {
+                throw new RuntimeException('Struktur tabel profil madrasah tidak ditemukan.');
+            }
+
             $profileId = $pdo->query("SELECT id FROM tb_profil_madrasah ORDER BY id ASC LIMIT 1")->fetchColumn();
-            if ($profileId !== false && $profileId !== null) {
+            $existingRow = ($profileId !== false && $profileId !== null);
+            if ($existingRow) {
                 $set = [];
                 $params = [];
                 foreach ($profileColumns as $column => $value) {
-                    $set[] = "`$column` = ?";
-                    $params[] = $value;
+                    if (isset($columnMeta[$column])) {
+                        $set[] = "`$column` = ?";
+                        $params[] = $value;
+                    }
+                }
+                if (empty($set)) {
+                    throw new RuntimeException('Tidak ada kolom profil yang dapat diperbarui.');
                 }
                 $params[] = $profileId;
                 $stmt = $pdo->prepare("UPDATE tb_profil_madrasah SET " . implode(', ', $set) . " WHERE id = ?");
                 $stmt->execute($params);
             } else {
-                $columns = array_keys($profileColumns);
+                $insertData = [];
+                foreach ($profileColumns as $column => $value) {
+                    if (isset($columnMeta[$column])) {
+                        $insertData[$column] = $value;
+                    }
+                }
+                foreach ($columnMeta as $column => $meta) {
+                    if (isset($insertData[$column])) {
+                        continue;
+                    }
+                    $extra = strtolower((string) ($meta['Extra'] ?? ''));
+                    if (strpos($extra, 'auto_increment') !== false || strpos($extra, 'generated') !== false) {
+                        continue;
+                    }
+                    $nullable = strtoupper((string) ($meta['Null'] ?? 'YES')) === 'YES';
+                    $hasDefault = array_key_exists('Default', $meta) && $meta['Default'] !== null;
+                    if ($nullable || $hasDefault) {
+                        continue;
+                    }
+                    $type = strtolower((string) ($meta['Type'] ?? ''));
+                    if ($column === 'id') {
+                        $insertData[$column] = 1;
+                    } elseif (preg_match('/^(tinyint|smallint|mediumint|int|bigint|decimal|float|double|bit)/', $type)) {
+                        $insertData[$column] = 0;
+                    } elseif (strpos($type, 'datetime') !== false || strpos($type, 'timestamp') !== false) {
+                        $insertData[$column] = date('Y-m-d H:i:s');
+                    } elseif (strpos($type, 'date') !== false) {
+                        $insertData[$column] = date('Y-m-d');
+                    } elseif (strpos($type, 'time') !== false) {
+                        $insertData[$column] = '00:00:00';
+                    } else {
+                        $insertData[$column] = '';
+                    }
+                }
+                if (empty($insertData)) {
+                    throw new RuntimeException('Tidak ada kolom profil yang dapat disimpan.');
+                }
+                $columns = array_keys($insertData);
                 $placeholders = implode(',', array_fill(0, count($columns), '?'));
                 $stmt = $pdo->prepare("INSERT INTO tb_profil_madrasah (`" . implode('`, `', $columns) . "`) VALUES ($placeholders)");
-                $stmt->execute(array_values($profileColumns));
+                $stmt->execute(array_values($insertData));
             }
             $saved = true;
         } catch (Throwable $e) {
             $saved = false;
             error_log('Simpan profil madrasah gagal: ' . $e->getMessage());
-            $message = ['type' => 'danger', 'text' => 'Gagal menyimpan profil madrasah. Silakan coba lagi.'];
+            $message = ['type' => 'danger', 'text' => 'Gagal menyimpan profil madrasah: ' . $e->getMessage()];
         }
         if ($saved) {
             $message = ['type' => 'success', 'text' => 'Profil madrasah berhasil diperbarui!'];
