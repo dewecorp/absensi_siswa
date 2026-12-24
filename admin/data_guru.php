@@ -561,15 +561,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_guru'])) {
             }
 
             if (!$kode_exists) {
-                // Hash password if provided, otherwise use default
-                $default_password = DEFAULT_GURU_PASSWORD;
-                $password_to_use = !empty($password) ? $password : $default_password;
+                // Password acak per guru bila admin tidak mengisi password.
+                $password_generated = empty($password);
+                $password_to_use = $password_generated ? generateGuruPassword() : $password;
                 $hashed_password = hashPassword($password_to_use);
                 $password_plain = $password_to_use; // Store plain text password
                 
                 $stmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, kode_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, mengajar, jabatan, password, password_plain, foto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
                 if ($stmt->execute([$nama_guru, $kode_guru, $nuptk, $tempat_lahir, $tanggal_lahir, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $jabatan, $hashed_password, $password_plain, $foto])) {
-                    $message = ['type' => 'success', 'text' => 'Data guru berhasil ditambahkan!'];
+                    $message = ['type' => 'success', 'text' => 'Data guru berhasil ditambahkan!' . ($password_generated ? ' Password: ' . $password_plain : '')];
                     
                     // Daftarkan langsung ke modul gaji (tabel `guru`)
                     gaji_sync_guru_modul($pdo);

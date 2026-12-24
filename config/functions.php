@@ -84,11 +84,11 @@ if (session_status() !== PHP_SESSION_ACTIVE) {
 if (!defined('ALLOW_LEGACY_DEFAULT_LOGIN')) {
     define('ALLOW_LEGACY_DEFAULT_LOGIN', false);
 }
-if (!defined('DEFAULT_GURU_PASSWORD')) {
-    define('DEFAULT_GURU_PASSWORD', 'sultanfattah26');
-}
 if (!defined('STUDENT_RANDOM_PASSWORD_LENGTH')) {
     define('STUDENT_RANDOM_PASSWORD_LENGTH', 6);
+}
+if (!defined('GURU_RANDOM_PASSWORD_LENGTH')) {
+    define('GURU_RANDOM_PASSWORD_LENGTH', 10);
 }
 
 function appRuntimeSettingsPath(): string {
@@ -2536,6 +2536,18 @@ function ensureStudentPasswords(PDO $pdo): int {
     }
 }
 
+function generateGuruPassword(int $length = GURU_RANDOM_PASSWORD_LENGTH): string {
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    $max = strlen($alphabet) - 1;
+    $password = '';
+
+    for ($i = 0; $i < $length; $i++) {
+        $password .= $alphabet[random_int(0, $max)];
+    }
+
+    return $password;
+}
+
 function ensureGuruDefaultPasswords(PDO $pdo): int {
     try {
         if (!dbColumnExists($pdo, 'tb_guru', 'password')) {
@@ -2545,14 +2557,16 @@ function ensureGuruDefaultPasswords(PDO $pdo): int {
             $pdo->exec("ALTER TABLE tb_guru ADD COLUMN password_plain VARCHAR(100) NULL AFTER password");
         }
 
-        $stmt = $pdo->query("SELECT id_guru FROM tb_guru WHERE password IS NULL OR password = '' OR password_plain IS NULL OR password_plain = '' OR password_plain = '123456'");
+        // Password guru selalu acak per akun. Rotasi juga password lama yang
+        // masih memakai nilai default umum (123456 / sultanfattah26).
+        $stmt = $pdo->query("SELECT id_guru FROM tb_guru WHERE password IS NULL OR password = '' OR password_plain IS NULL OR password_plain = '' OR password_plain IN ('123456', 'sultanfattah26')");
         $rows = $stmt ? $stmt->fetchAll(PDO::FETCH_COLUMN) : [];
         $update = $pdo->prepare('UPDATE tb_guru SET password = ?, password_plain = ? WHERE id_guru = ?');
-        $hash = hashPassword(DEFAULT_GURU_PASSWORD);
         $count = 0;
 
         foreach ($rows as $idGuru) {
-            if ($update->execute([$hash, DEFAULT_GURU_PASSWORD, (int)$idGuru])) {
+            $plain = generateGuruPassword();
+            if ($update->execute([hashPassword($plain), $plain, (int)$idGuru])) {
                 $count++;
             }
         }

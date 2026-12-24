@@ -510,12 +510,23 @@ try {
 
 $tingkat_counts = [];
 try {
-    $stCount = $pdo->query('
-        SELECT id_tingkat_barung, COUNT(*) as jml
-        FROM tb_peserta_didik_barung
-        WHERE IFNULL(status, "aktif") = "aktif"
-        GROUP BY id_tingkat_barung
+    $stCount = $pdo->prepare('
+        SELECT p.id_tingkat_barung, COUNT(DISTINCT p.id_peserta_didik_barung) AS jml
+        FROM tb_peserta_didik_barung p
+        LEFT JOIN tb_siswa s ON (
+            s.id_siswa = p.id_siswa
+            OR (
+                p.id_siswa IS NULL
+                AND TRIM(IFNULL(p.nta, \'\')) <> \'\'
+                AND CONVERT(TRIM(IFNULL(s.nisn, \'\')) USING utf8mb4) COLLATE utf8mb4_unicode_ci
+                    = CONVERT(TRIM(IFNULL(p.nta, \'\')) USING utf8mb4) COLLATE utf8mb4_unicode_ci
+            )
+        )
+        WHERE IFNULL(p.status, \'aktif\') = \'aktif\'
+          AND (s.id_kelas IS NOT NULL OR p.id_siswa IS NULL)
+        GROUP BY p.id_tingkat_barung
     ');
+    $stCount->execute();
     while ($rc = $stCount->fetch(PDO::FETCH_ASSOC)) {
         $tingkat_counts[(int)$rc['id_tingkat_barung']] = (int)$rc['jml'];
     }

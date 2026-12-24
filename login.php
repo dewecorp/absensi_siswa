@@ -81,10 +81,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             if (!empty($guru['password']) && password_verify($password, $guru['password'])) {
                 $auth_guru = true;
             }
-            // B. Password default guru hanya untuk akun yang belum pernah diganti password.
-            if (!$auth_guru && empty($guru['password']) && $password === DEFAULT_GURU_PASSWORD) {
-                $auth_guru = true;
-            }
             
             if ($auth_guru) {
                 $authenticated = true;

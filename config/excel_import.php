@@ -245,9 +245,9 @@ function importTeachersFromExcelFile($filePath) {
                 $tanggal_lahir_val = !empty($tanggal_lahir) ? $tanggal_lahir : NULL;
                 $tempat_lahir_val = !empty($tempat_lahir) ? $tempat_lahir : NULL;
                 
-                // Hash password if provided
-                $default_password = DEFAULT_GURU_PASSWORD;
-                $password_to_use = !empty($password) ? $password : $default_password;
+                // Password acak per guru bila kolom password kosong.
+                $has_explicit_password = ($password !== '');
+                $password_to_use = $has_explicit_password ? $password : generateGuruPassword();
                 $hashed_password = hashPassword($password_to_use);
                 $password_plain = $password_to_use; // Store plain text password
                 
@@ -257,10 +257,15 @@ function importTeachersFromExcelFile($filePath) {
                 $existingTeacher = $checkStmt->fetch();
                 
                 if ($existingTeacher) {
-                    // Update existing teacher (overwrite duplicate)
+                    // Update existing teacher (overwrite duplicate); password lama dipertahankan jika kosong
                     try {
-                        $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
-                        $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                        if ($has_explicit_password) {
+                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
+                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                        } else {
+                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=? WHERE nuptk=?");
+                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $nuptk]);
+                        }
                         $rowCount++; // Count as updated/saved
                         $duplicateCount++; // Track duplicate records that were overwritten
                     } catch (PDOException $e) {
@@ -446,9 +451,9 @@ function importTeachersFromCSV($filePath) {
             $tanggal_lahir_val = !empty($tanggal_lahir) ? $tanggal_lahir : NULL;
             $tempat_lahir_val = !empty($tempat_lahir) ? $tempat_lahir : NULL;
             
-            // Hash password if provided
-            $default_password = DEFAULT_GURU_PASSWORD;
-            $password_to_use = !empty($password) ? $password : $default_password;
+            // Password acak per guru bila kolom password kosong.
+            $has_explicit_password = ($password !== '');
+            $password_to_use = $has_explicit_password ? $password : generateGuruPassword();
             $hashed_password = hashPassword($password_to_use);
             $password_plain = $password_to_use; // Store plain text password
             
@@ -458,10 +463,15 @@ function importTeachersFromCSV($filePath) {
             $existingTeacher = $checkStmt->fetch();
             
             if ($existingTeacher) {
-                // Update existing teacher (overwrite duplicate)
+                // Update existing teacher (overwrite duplicate); password lama dipertahankan jika kosong
                 try {
-                    $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
-                    $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                    if ($has_explicit_password) {
+                        $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
+                        $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                    } else {
+                        $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=? WHERE nuptk=?");
+                        $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $nuptk]);
+                    }
                     $rowCount++; // Count as updated/saved
                     $duplicateCount++; // Track duplicate records that were overwritten
                 } catch (PDOException $e) {
