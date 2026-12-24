@@ -88,7 +88,7 @@ if (!defined('STUDENT_RANDOM_PASSWORD_LENGTH')) {
     define('STUDENT_RANDOM_PASSWORD_LENGTH', 6);
 }
 if (!defined('GURU_RANDOM_PASSWORD_LENGTH')) {
-    define('GURU_RANDOM_PASSWORD_LENGTH', 10);
+    define('GURU_RANDOM_PASSWORD_LENGTH', 6);
 }
 
 function appRuntimeSettingsPath(): string {
@@ -2537,7 +2537,7 @@ function ensureStudentPasswords(PDO $pdo): int {
 }
 
 function generateGuruPassword(int $length = GURU_RANDOM_PASSWORD_LENGTH): string {
-    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     $max = strlen($alphabet) - 1;
     $password = '';
 
