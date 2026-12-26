@@ -14,6 +14,7 @@ require_once __DIR__ . '/client.php';
 require_once __DIR__ . '/gate.php';
 require_once __DIR__ . '/license_reset.php';
 require_once __DIR__ . '/security_diagnostics.php';
+require_once __DIR__ . '/database_backup.php';
 
 if (!function_exists('simad_features_boot')) {
     function simad_features_boot(PDO $pdo): void

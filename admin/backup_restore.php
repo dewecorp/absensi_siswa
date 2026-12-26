@@ -1,488 +1,381 @@
 <?php
 require_once '../config/database.php';
 require_once '../config/functions.php';
+require_once dirname(__DIR__) . '/features/database_backup.php';
 
-// Check if user is logged in and has admin level
+// Check if user is logged in and has admin/TU level
 if (!isAuthorized(['admin', 'tata_usaha'])) {
     redirect('../login.php');
 }
 
-// Get school profile
 $school_profile = getSchoolProfile($pdo);
+$csrf = appCsrfToken();
+$flash = null;
+$actorName = (string) ($_SESSION['username'] ?? $_SESSION['nama'] ?? $_SESSION['name'] ?? 'admin');
 
-// Handle form submissions
-$message = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $redirectSelf = static function (): void {
+        header('Location: backup_restore.php');
+        exit;
+    };
+    if (!appVerifyCsrfToken($_POST['csrf_token'] ?? null)) {
+        $_SESSION['db_backup_flash'] = ['type' => 'danger', 'title' => 'Gagal', 'text' => 'Token keamanan tidak valid. Muat ulang halaman lalu coba lagi.'];
+        $redirectSelf();
+    }
+    $action = (string) ($_POST['action'] ?? '');
 
-// Backup database
-if (isset($_POST['backup_db'])) {
-    $host = DB_HOST;
-    $username = DB_USER;
-    $password = DB_PASS;
-    $database = DB_NAME;
-    
-    // Create backup directory if not exists
-    $backup_dir = '../backups/';
-    if (!is_dir($backup_dir)) {
-        mkdir($backup_dir, 0755, true);
-    }
-    
-    // Generate backup filename
-    $filename = $backup_dir . 'backup_' . date('Y-m-d_H-i-s') . '.sql';
-    
-    // Determine mysqldump path
-    $mysqldump_path = 'mysqldump'; // Default fallback
-    $detected_path = 'D:/laragon/bin/mysql/mysql-8.4.3-winx64/bin/mysqldump.exe';
-    
-    if (file_exists($detected_path)) {
-        $mysqldump_path = '"' . $detected_path . '"';
-    }
-    
-    // Command to backup database
-    // Add --column-statistics=0 for compatibility with newer mysql versions if needed, but safe to omit if not sure
-    $command = "{$mysqldump_path} --host={$host} --user={$username} --password={$password} {$database} > {$filename} 2>&1";
-    
-    // Execute backup command
-    exec($command, $output, $result);
-    
-    // Check if file exists and has content
-    if (file_exists($filename) && filesize($filename) > 0) {
-        // Get file size
-        $filesize = filesize($filename);
-        $filesize_formatted = formatBytes($filesize);
-        
-        // Insert backup record to database
-        $stmt = $pdo->prepare("INSERT INTO tb_backup_restore (nama_file, tanggal_backup, ukuran_file, keterangan) VALUES (?, NOW(), ?, 'Backup manual')");
-        $stmt->execute([basename($filename), $filesize_formatted]);
-        
-        $message = ['type' => 'success', 'text' => 'Database berhasil dibackup!'];
-    } else {
-        // If file exists but empty (failed dump), delete it
-        if (file_exists($filename)) {
-            unlink($filename);
+    if ($action === 'backup_now') {
+        $res = simad_db_backup_run($pdo, ['label' => 'manual']);
+        if (!empty($res['ok'])) {
+            @logActivity($pdo, $actorName, 'Backup Database', 'Backup database manual dibuat: ' . (string) ($res['file'] ?? '') . ' (' . (string) ($res['size_label'] ?? '') . ').');
+            $_SESSION['db_backup_flash'] = [
+                'type' => 'success',
+                'title' => 'Backup Berhasil',
+                'text' => (string) ($res['message'] ?? 'Backup database berhasil dibuat.') . ' Metode: ' . (string) ($res['method'] ?? '-') . '.',
+            ];
+        } else {
+            @logActivity($pdo, $actorName, 'Backup Database Gagal', mb_substr((string) ($res['message'] ?? 'Backup database gagal.'), 0, 400));
+            $_SESSION['db_backup_flash'] = [
+                'type' => 'danger',
+                'title' => 'Backup Gagal',
+                'text' => (string) ($res['message'] ?? 'Backup database gagal dibuat.'),
+            ];
         }
-        $error_msg = !empty($output) ? implode("\n", $output) : 'Unknown error';
-        error_log("Backup failed: " . $error_msg);
-        $message = ['type' => 'danger', 'text' => 'Gagal membuat backup database! Error: ' . ($result !== 0 ? "Exit code $result" : "File empty")];
+        $redirectSelf();
     }
 
-    // Respons JSON untuk proses backup via AJAX (menampilkan progres di halaman)
-    if (!empty($_POST['ajax'])) {
-        header('Content-Type: application/json');
-        echo json_encode([
-            'status' => $message['type'] === 'success' ? 'success' : 'error',
-            'message' => $message['text']
+    if ($action === 'save_settings') {
+        $settings = simad_db_backup_save_settings([
+            'enabled' => isset($_POST['enabled']) && (string) $_POST['enabled'] === '1',
+            'interval_hours' => (int) ($_POST['interval_hours'] ?? SIMAD_DB_BACKUP_DEFAULT_INTERVAL_HOURS),
+            'retention_count' => (int) ($_POST['retention_count'] ?? SIMAD_DB_BACKUP_DEFAULT_RETENTION),
         ]);
+        @logActivity($pdo, $actorName, 'Pengaturan Backup Database', 'Otomatis: ' . (!empty($settings['enabled']) ? 'aktif' : 'nonaktif') . ', interval ' . (int) $settings['interval_hours'] . ' jam, retensi ' . (int) $settings['retention_count'] . ' file.');
+        $_SESSION['db_backup_flash'] = [
+            'type' => 'success',
+            'title' => 'Pengaturan Disimpan',
+            'text' => 'Jadwal backup otomatis: ' . (!empty($settings['enabled']) ? 'aktif setiap ' . (int) $settings['interval_hours'] . ' jam' : 'nonaktif') . ', menyimpan maksimal ' . (int) $settings['retention_count'] . ' file backup.',
+        ];
+        $redirectSelf();
+    }
+
+    if ($action === 'delete_backup') {
+        $file = (string) ($_POST['file'] ?? '');
+        $res = simad_db_backup_delete($pdo, $file);
+        if (!empty($res['ok'])) {
+            @logActivity($pdo, $actorName, 'Hapus Backup Database', 'File backup database dihapus: ' . (string) ($res['file'] ?? $file));
+            $_SESSION['db_backup_flash'] = ['type' => 'success', 'title' => 'Backup Dihapus', 'text' => (string) ($res['message'] ?? 'Backup berhasil dihapus.')];
+        } else {
+            $_SESSION['db_backup_flash'] = ['type' => 'danger', 'title' => 'Gagal Menghapus', 'text' => (string) ($res['message'] ?? 'Gagal menghapus backup.')];
+        }
+        $redirectSelf();
+    }
+
+    if ($action === 'restore_backup') {
+        $file = (string) ($_POST['file'] ?? '');
+        $res = simad_db_backup_restore($pdo, $file, true);
+        if (!empty($res['ok'])) {
+            @logActivity($pdo, $actorName, 'Restore Database', 'Restore database dari file backup: ' . (string) ($res['file'] ?? $file));
+            $_SESSION['db_backup_flash'] = ['type' => 'success', 'title' => 'Restore Berhasil', 'text' => (string) ($res['message'] ?? 'Database berhasil dipulihkan.')];
+        } else {
+            @logActivity($pdo, $actorName, 'Restore Database Gagal', mb_substr((string) ($res['message'] ?? 'Restore database gagal.'), 0, 400));
+            $_SESSION['db_backup_flash'] = ['type' => 'danger', 'title' => 'Restore Gagal', 'text' => (string) ($res['message'] ?? 'Database gagal dipulihkan.')];
+        }
+        $redirectSelf();
+    }
+
+    if ($action === 'download_backup') {
+        $file = (string) ($_POST['file'] ?? '');
+        $path = simad_db_backup_safe_path($file);
+        if ($path === null) {
+            $_SESSION['db_backup_flash'] = ['type' => 'danger', 'title' => 'File Tidak Ditemukan', 'text' => 'File backup tidak ditemukan atau nama file tidak valid.'];
+            $redirectSelf();
+        }
+        $safeName = basename($path);
+        @logActivity($pdo, $actorName, 'Unduh Backup Database', 'File backup database diunduh: ' . $safeName);
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/sql; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $safeName . '"');
+        header('Content-Length: ' . (string) filesize($path));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        readfile($path);
         exit;
     }
+
+    $_SESSION['db_backup_flash'] = ['type' => 'warning', 'title' => 'Aksi Tidak Dikenal', 'text' => 'Permintaan tidak dikenali.'];
+    $redirectSelf();
 }
 
-// Restore database
-if (isset($_POST['restore_db'])) {
-    if (isset($_POST['backup_file']) && !empty($_POST['backup_file'])) {
-        $backup_file = basename($_POST['backup_file']);
-        $backup_path = '../backups/' . $backup_file;
-        
-        if (file_exists($backup_path)) {
-            $host = DB_HOST;
-            $username = DB_USER;
-            $password = DB_PASS;
-            $database = DB_NAME;
-            
-            // Determine mysql path
-            $mysql_path = 'mysql'; // Default fallback
-            $detected_mysql_path = 'D:/laragon/bin/mysql/mysql-8.4.3-winx64/bin/mysql.exe';
-            
-            if (file_exists($detected_mysql_path)) {
-                $mysql_path = '"' . $detected_mysql_path . '"';
-            }
-            
-            // Command to restore database
-            $command = "{$mysql_path} --host={$host} --user={$username} --password={$password} {$database} < {$backup_path} 2>&1";
-            
-            // Execute restore command
-            exec($command, $output, $result);
-            
-            if ($result === 0) {
-                $message = ['type' => 'success', 'text' => 'Database berhasil direstore dari file: ' . $backup_file];
-                $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
-                $log_result = logActivity($pdo, $username, 'Restore Database', "Admin " . $username . " melakukan restore database dari file: " . $backup_file);
-                if (!$log_result) error_log("Failed to log activity for Restore Database: $backup_file");
-            } else {
-                $message = ['type' => 'danger', 'text' => 'Gagal merestore database dari file: ' . $backup_file];
-            }
-        } else {
-            $message = ['type' => 'danger', 'text' => 'File backup tidak ditemukan!'];
-        }
-    } else {
-        $message = ['type' => 'danger', 'text' => 'Silakan pilih file backup untuk direstore!'];
-    }
+if (!empty($_SESSION['db_backup_flash'])) {
+    $flash = $_SESSION['db_backup_flash'];
+    unset($_SESSION['db_backup_flash']);
 }
 
-// Delete backup
-if (isset($_POST['delete_backup'])) {
-    if (isset($_POST['backup_id']) && !empty($_POST['backup_id'])) {
-        $backup_id = (int)$_POST['backup_id'];
-        
-        // Get backup record
-        $stmt = $pdo->prepare("SELECT * FROM tb_backup_restore WHERE id_backup = ?");
-        $stmt->execute([$backup_id]);
-        $backup = $stmt->fetch(PDO::FETCH_ASSOC);
-        
-        if ($backup) {
-            $backup_file = $backup['nama_file'];
-            $backup_path = '../backups/' . $backup_file;
-            
-            // Delete file if exists
-            $file_deleted = true;
-            if (file_exists($backup_path)) {
-                $file_deleted = @unlink($backup_path);
-            }
-            
-            // Delete record from database
-            $stmt = $pdo->prepare("DELETE FROM tb_backup_restore WHERE id_backup = ?");
-            $stmt->execute([$backup_id]);
-            
-            if ($stmt->rowCount() > 0) {
-                $message = ['type' => 'success', 'text' => 'Backup berhasil dihapus!'];
-                $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
-                $log_result = logActivity($pdo, $username, 'Hapus Backup', "Admin " . $username . " menghapus backup file: " . $backup_file);
-                if (!$log_result) error_log("Failed to log activity for Hapus Backup: $backup_file");
-            } else {
-                $message = ['type' => 'danger', 'text' => 'Gagal menghapus record backup dari database!'];
-            }
-        } else {
-            $message = ['type' => 'danger', 'text' => 'Record backup tidak ditemukan!'];
-        }
-    } else {
-        $message = ['type' => 'danger', 'text' => 'ID backup tidak valid!'];
-    }
-}
+$settings = simad_db_backup_settings();
+$status = simad_db_backup_read_status();
+$health = simad_db_backup_health();
+$stats = simad_db_backup_list_stats();
+$backups = $stats['list'];
+$statusLabels = ['ok' => 'OK', 'failed' => 'Gagal', 'unknown' => 'Belum diketahui'];
+$statusBadge = $health === 'ok' ? 'success' : ($health === 'failed' ? 'danger' : 'secondary');
+$lastSuccessAt = is_array($status) ? (string) ($status['last_success_at'] ?? '') : '';
+$lastAttemptAt = is_array($status) ? (string) ($status['last_attempt_at'] ?? '') : '';
+$lastError = is_array($status) ? (string) ($status['last_error'] ?? '') : '';
+$lastFile = is_array($status) ? (string) ($status['last_file'] ?? '') : '';
+$lastMethod = is_array($status) ? (string) ($status['last_method'] ?? '') : '';
+$lastRestoreAt = is_array($status) ? (string) ($status['last_restore_at'] ?? '') : '';
+$lastRestoreFile = is_array($status) ? (string) ($status['last_restore_file'] ?? '') : '';
 
-// Get all backup files from database
-$stmt = $pdo->query("SELECT * FROM tb_backup_restore ORDER BY tanggal_backup DESC");
-$backup_records = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-// Helper function to format bytes
-function formatBytes($size, $precision = 2) {
-    $units = array('B', 'KB', 'MB', 'GB', 'TB');
-    
-    for ($i = 0; $size > 1024 && $i < count($units) - 1; $i++) {
-        $size /= 1024;
-    }
-    
-    return round($size, $precision) . ' ' . $units[$i];
-}
-
-// Set page title
-$page_title = 'Backup & Restore';
-
-// Define CSS libraries for this page
-$css_libs = [
-    'https://cdn.datatables.net/1.10.25/css/dataTables.bootstrap4.min.css'
-];
-
+$page_title = 'Backup & Restore Database';
 include '../templates/header.php';
+include '../templates/sidebar.php';
 ?>
 
-            <!-- Main Content -->
-            <div class="main-content">
-                <section class="section">
-                    <div class="section-header">
-                        <h1>Backup & Restore</h1>
-                        <div class="section-header-breadcrumb">
-                            <div class="breadcrumb-item active"><a href="dashboard.php">Dashboard</a></div>
-                            <div class="breadcrumb-item">Backup & Restore</div>
-                        </div>
-                    </div>
-
-                    <?php if ($message): ?>
-                    <script>
-                        document.addEventListener('DOMContentLoaded', function() {
-                            Swal.fire({
-                                title: '<?php echo $message['type'] === 'success' ? 'Sukses!' : 'Info!'; ?>',
-                                text: '<?php echo addslashes($message['text']); ?>',
-                                icon: '<?php echo $message['type']; ?>',
-                                timer: <?php echo $message['type'] === 'success' ? '3000' : '5000'; ?>,
-                                timerProgressBar: true,
-                                showConfirmButton: false
-                            });
-                        });
-                    </script>
-                    <?php endif; ?>
-
-                    <div class="row align-items-stretch">
-                        <div class="col-md-6 d-flex">
-                            <div class="card w-100">
-                                <div class="card-header">
-                                    <h4>Backup Database</h4>
-                                </div>
-                                <div class="card-body d-flex flex-column">
-                                    <p>Lakukan backup database untuk menyimpan salinan data saat ini.</p>
-                                    <form method="POST" action="" id="backupForm" class="mt-auto mb-0 text-center">
-                                        <button type="submit" name="backup_db" class="btn btn-primary">
-                                            <i class="fas fa-download"></i> Buat Backup
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="col-md-6 d-flex">
-                            <div class="card w-100">
-                                <div class="card-header">
-                                    <h4>Restore Database</h4>
-                                </div>
-                                <div class="card-body d-flex flex-column">
-                                    <p>Restore database dari file backup sebelumnya.</p>
-                                    <form method="POST" action="" class="d-flex flex-column flex-grow-1 mb-0">
-                                        <div class="form-group">
-                                            <label>Pilih File Backup</label>
-                                            <select class="form-control" name="backup_file" required>
-                                                <option value="">Pilih File Backup</option>
-                                                <?php foreach ($backup_records as $record): ?>
-                                                <option value="<?php echo htmlspecialchars($record['nama_file']); ?>">
-                                                    <?php echo htmlspecialchars($record['nama_file']); ?> (<?php echo $record['ukuran_file']; ?>)
-                                                </option>
-                                                <?php endforeach; ?>
-                                            </select>
-                                        </div>
-                                        <button type="submit" name="restore_db" class="btn btn-warning mt-auto align-self-center">
-                                            <i class="fas fa-upload"></i> Restore Database
-                                        </button>
-                                    </form>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-12">
-                            <div class="card">
-                                <div class="card-header">
-                                    <h4>Riwayat Backup</h4>
-                                </div>
-                                <div class="card-body">
-                                    <div class="table-responsive">
-                                        <table class="table table-striped" id="table-1">
-                                            <thead>
-                                                <tr>
-                                                    <th>#</th>
-                                                    <th>Nama File</th>
-                                                    <th>Tanggal Backup</th>
-                                                    <th>Ukuran File</th>
-                                                    <th>Keterangan</th>
-                                                    <th>Aksi</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody>
-                                                <?php $no = 1; foreach ($backup_records as $record): ?>
-                                                <tr>
-                                                    <td><?php echo $no++; ?></td>
-                                                    <td><?php echo htmlspecialchars($record['nama_file']); ?></td>
-                                                    <td><?php echo $record['tanggal_backup'] ? date('d M Y H:i:s', strtotime($record['tanggal_backup'])) : '-'; ?></td>
-                                                    <td><?php echo $record['ukuran_file']; ?></td>
-                                                    <td><?php echo htmlspecialchars($record['keterangan'] ?? '-'); ?></td>
-                                                    <td>
-                                                        <a href="../backups/<?php echo $record['nama_file']; ?>" class="btn btn-success btn-sm" target="_blank" title="Download">
-                                                            <i class="fas fa-download"></i>
-                                                        </a>
-                                                        <button type="button" class="btn btn-danger btn-sm delete-backup-btn ml-1" data-id="<?php echo $record['id_backup']; ?>" data-file="<?php echo htmlspecialchars($record['nama_file']); ?>" title="Hapus">
-                                                            <i class="fas fa-trash"></i>
-                                                        </button>
-                                                    </td>
-                                                </tr>
-                                                <?php endforeach; ?>
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+<div class="main-content">
+    <section class="section">
+        <div class="section-header">
+            <h1>Backup &amp; Restore Database</h1>
+            <div class="section-header-breadcrumb">
+                <div class="breadcrumb-item active"><a href="dashboard.php">Dashboard</a></div>
+                <div class="breadcrumb-item">Backup &amp; Restore</div>
             </div>
-            
-            <?php
-            // Add DataTables JS libraries
-            $js_libs = [];
-            $js_libs[] = 'https://cdn.datatables.net/1.10.25/js/jquery.dataTables.min.js';
-            $js_libs[] = 'https://cdn.datatables.net/1.10.25/js/dataTables.bootstrap4.min.js';
-            
-            // Add page-specific JavaScript
-            $js_page = [];
-            $js_page[] = "
-            $(document).ready(function() {
-                if (typeof $.fn.DataTable !== 'undefined') {
-                    $('#table-1').DataTable({
-                        'columnDefs': [
-                            { 'sortable': false, 'targets': [5] }
-                        ],
-                        'paging': true,
-                        'lengthChange': true,
-                        'pageLength': 10,
-                        'lengthMenu': [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Semua']],
-                        'dom': 'lfrtip',
-                        'info': true,
-                        'language': {
-                            'lengthMenu': 'Tampilkan _MENU_ entri',
-                            'zeroRecords': 'Tidak ada data yang ditemukan',
-                            'info': 'Menampilkan _START_ sampai _END_ dari _TOTAL_ entri',
-                            'infoEmpty': 'Menampilkan 0 sampai 0 dari 0 entri',
-                            'infoFiltered': '(disaring dari _MAX_ total entri)',
-                            'search': 'Cari:',
-                            'paginate': {
-                                'first': 'Pertama',
-                                'last': 'Terakhir',
-                                'next': 'Selanjutnya',
-                                'previous': 'Sebelumnya'
-                            }
-                        }
-                    });
-                }
-                
-                // Handle delete backup button click
-                $(document).on('click', '.delete-backup-btn', function() {
-                    var backupId = $(this).data('id');
-                    var backupFile = $(this).data('file');
-                    
-                    Swal.fire({
-                        title: 'Hapus Backup?',
-                        html: 'Apakah Anda yakin ingin menghapus backup file:<br><strong>' + backupFile + '</strong>?<br><br>File yang dihapus tidak dapat dikembalikan!',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonColor: '#d33',
-                        cancelButtonColor: '#3085d6',
-                        confirmButtonText: 'Ya, Hapus!',
-                        cancelButtonText: 'Batal'
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            // Create form and submit
-                            var form = $('<form>', {
-                                'method': 'POST',
-                                'action': ''
-                            });
-                            
-                            form.append($('<input>', {
-                                'type': 'hidden',
-                                'name': 'delete_backup',
-                                'value': '1'
-                            }));
-                            
-                            form.append($('<input>', {
-                                'type': 'hidden',
-                                'name': 'backup_id',
-                                'value': backupId
-                            }));
-                            
-                            $('body').append(form);
-                            form.submit();
-                        }
-                    });
+        </div>
+
+        <div class="section-body">
+<div class="container-fluid px-0">
+
+<?php if ($flash): ?>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var type = <?= json_encode((string) ($flash['type'] ?? 'info'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    var icon = type === 'danger' ? 'error' : (type === 'warning' ? 'warning' : (type === 'success' ? 'success' : 'info'));
+    if (typeof Swal !== 'undefined') {
+        Swal.fire({
+            icon: icon,
+            title: <?= json_encode((string) ($flash['title'] ?? 'Informasi'), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+            text: <?= json_encode((string) ($flash['text'] ?? ''), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>,
+            confirmButtonText: 'OK'
+        });
+    }
+});
+</script>
+<?php endif; ?>
+
+<div class="row">
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-<?= $health === 'ok' ? 'success' : ($health === 'failed' ? 'danger' : 'secondary') ?> shadow h-100 py-2">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-<?= $health === 'ok' ? 'success' : ($health === 'failed' ? 'danger' : 'secondary') ?> text-uppercase mb-1">Status Backup</div>
+                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                    <span class="badge badge-<?= htmlspecialchars($statusBadge, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($statusLabels[$health] ?? strtoupper($health), ENT_QUOTES, 'UTF-8') ?></span>
+                </div>
+                <div class="small text-muted mt-1">Terakhir dicoba: <?= htmlspecialchars($lastAttemptAt !== '' ? $lastAttemptAt : '-', ENT_QUOTES, 'UTF-8') ?></div>
+                <?php if ($lastError !== ''): ?>
+                    <div class="small text-danger mt-1" style="word-break: break-word;"><?= htmlspecialchars($lastError, ENT_QUOTES, 'UTF-8') ?></div>
+                <?php endif; ?>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-primary shadow h-100 py-2">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Backup Sukses Terakhir</div>
+                <div class="h6 mb-0 font-weight-bold text-gray-800"><?= htmlspecialchars($lastSuccessAt !== '' ? $lastSuccessAt : 'Belum pernah', ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="small text-muted mt-1"><?= htmlspecialchars($lastFile !== '' ? $lastFile : 'Belum ada file backup.', ENT_QUOTES, 'UTF-8') ?><?= $lastMethod !== '' ? ' &middot; ' . htmlspecialchars($lastMethod, ENT_QUOTES, 'UTF-8') : '' ?></div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-info shadow h-100 py-2">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Jumlah Backup Tersimpan</div>
+                <div class="h5 mb-0 font-weight-bold text-gray-800"><?= (int) $stats['count'] ?> file</div>
+                <div class="small text-muted mt-1">Retensi otomatis: <?= (int) $settings['retention_count'] ?> file terbaru</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-warning shadow h-100 py-2">
+            <div class="card-body">
+                <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Total Ukuran Backup</div>
+                <div class="h5 mb-0 font-weight-bold text-gray-800"><?= htmlspecialchars((string) $stats['total_size_label'], ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="small text-muted mt-1">Jadwal otomatis: <?= !empty($settings['enabled']) ? 'setiap ' . (int) $settings['interval_hours'] . ' jam' : 'nonaktif' ?></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-lg-7 mb-4">
+        <div class="card shadow h-100">
+            <div class="card-header">
+                <h4>Backup Database</h4>
+            </div>
+            <div class="card-body d-flex flex-column">
+                <p class="text-muted small mb-3">
+                    Membuat salinan lengkap database SIMAD saat ini. File disimpan di folder <code>backups/database</code> yang diblokir dari akses web langsung.
+                    Backup berisi data sensitif madrasah (termasuk hash kata sandi); unduh hanya di perangkat aman.
+                </p>
+                <form method="POST" action="" class="backup-now-form mb-3" data-message="Buat backup database sekarang? Proses dapat berjalan beberapa saat pada data besar.">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="backup_now">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-database mr-1"></i> Buat Backup Sekarang
+                    </button>
+                </form>
+                <div class="alert alert-light border small mb-0">
+                    <i class="fas fa-clock mr-1 text-primary"></i>
+                    Backup otomatis berjalan saat heartbeat/sinkronisasi lisensi atau via cron:
+                    <code>php scripts/backup_database.php</code>.
+                    <?php if ($lastRestoreAt !== ''): ?>
+                        <br><i class="fas fa-history mr-1 text-secondary"></i>
+                        Restore terakhir: <strong><?= htmlspecialchars($lastRestoreAt, ENT_QUOTES, 'UTF-8') ?></strong> dari <code><?= htmlspecialchars($lastRestoreFile !== '' ? $lastRestoreFile : '-', ENT_QUOTES, 'UTF-8') ?></code>.
+                    <?php endif; ?>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5 mb-4">
+        <div class="card shadow h-100">
+            <div class="card-header">
+                <h4>Pengaturan Backup Otomatis</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                    <input type="hidden" name="action" value="save_settings">
+                    <div class="form-group">
+                        <label>Status</label>
+                        <select name="enabled" class="form-control">
+                            <option value="1" <?= !empty($settings['enabled']) ? 'selected' : '' ?>>Aktif — buat backup otomatis</option>
+                            <option value="0" <?= empty($settings['enabled']) ? 'selected' : '' ?>>Nonaktif — hanya backup manual</option>
+                        </select>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-6">
+                            <label>Interval (jam)</label>
+                            <input type="number" name="interval_hours" class="form-control" min="1" max="168" step="1" value="<?= (int) $settings['interval_hours'] ?>" required>
+                            <small class="form-text text-muted">1–168 jam (default 24).</small>
+                        </div>
+                        <div class="form-group col-6">
+                            <label>Retensi (file)</label>
+                            <input type="number" name="retention_count" class="form-control" min="1" max="60" step="1" value="<?= (int) $settings['retention_count'] ?>" required>
+                            <small class="form-text text-muted">1–60 file terbaru (default 7).</small>
+                        </div>
+                    </div>
+                    <div class="alert alert-warning border small">
+                        <i class="fas fa-exclamation-triangle mr-1"></i>
+                        Backup hanya mencakup database. Folder <code>uploads</code> sudah termasuk dalam backup file saat update aplikasi.
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fas fa-save mr-1"></i> Simpan Pengaturan
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h4>Riwayat File Backup</h4>
+            </div>
+            <div class="card-body">
+                <div class="alert alert-warning border small">
+                    <i class="fas fa-exclamation-triangle mr-1"></i>
+                    <strong>Perhatian:</strong> Restore akan mengganti seluruh data database saat ini. Sistem otomatis membuat backup pengaman sebelum restore. Pastikan Anda memilih file yang benar.
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-striped" id="backupTable">
+                        <thead>
+                            <tr>
+                                <th style="width:50px;">#</th>
+                                <th>Nama File</th>
+                                <th>Waktu Backup</th>
+                                <th>Ukuran</th>
+                                <th style="width:260px;">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php if (empty($backups)): ?>
+                                <tr>
+                                    <td colspan="5" class="text-center text-muted py-4">Belum ada file backup database.</td>
+                                </tr>
+                            <?php else: ?>
+                                <?php $no = 1; foreach ($backups as $item): ?>
+                                <?php $fname = (string) ($item['file'] ?? ''); ?>
+                                <tr>
+                                    <td><?= $no++ ?></td>
+                                    <td><code><?= htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') ?></code></td>
+                                    <td><?= htmlspecialchars((string) ($item['created_at'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td><?= htmlspecialchars((string) ($item['size_label'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td>
+                                        <form method="POST" action="" class="d-inline">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="action" value="download_backup">
+                                            <input type="hidden" name="file" value="<?= htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') ?>">
+                                            <button type="submit" class="btn btn-success btn-sm" title="Unduh"><i class="fas fa-download"></i></button>
+                                        </form>
+                                        <form method="POST" action="" class="d-inline js-confirm-backup" data-message="<?= htmlspecialchars('Restore database dari ' . $fname . '? Seluruh data saat ini akan diganti. Backup pengaman akan dibuat terlebih dahulu.', ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="action" value="restore_backup">
+                                            <input type="hidden" name="file" value="<?= htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') ?>">
+                                            <button type="submit" class="btn btn-warning btn-sm" title="Restore"><i class="fas fa-upload"></i> Restore</button>
+                                        </form>
+                                        <form method="POST" action="" class="d-inline js-confirm-backup" data-message="<?= htmlspecialchars('Hapus file backup ' . $fname . '? File yang dihapus tidak dapat dikembalikan.', ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                                            <input type="hidden" name="action" value="delete_backup">
+                                            <input type="hidden" name="file" value="<?= htmlspecialchars($fname, ENT_QUOTES, 'UTF-8') ?>">
+                                            <button type="submit" class="btn btn-danger btn-sm" title="Hapus"><i class="fas fa-trash"></i></button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('form.js-confirm-backup, form.backup-now-form').forEach(function(form) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var message = form.getAttribute('data-message') || 'Lanjutkan proses backup/restore database?';
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    title: 'Konfirmasi',
+                    text: message,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: 'Ya, Lanjutkan',
+                    cancelButtonText: 'Batal'
+                }).then(function(result) {
+                    if (result.isConfirmed) {
+                        form.submit();
+                    }
                 });
-                // Proses backup: konfirmasi -> progres -> hasil
-                \$('#backupForm').on('submit', function(e) {
-                    e.preventDefault();
+            } else if (window.confirm(message)) {
+                form.submit();
+            }
+        });
+    });
+});
+</script>
 
-                    var formAction = \$(this).attr('action') || window.location.href;
+</div>
+        </div>
+    </section>
+</div>
 
-                    Swal.fire({
-                        title: 'Konfirmasi Backup',
-                        html: 'Proses backup database akan dijalankan sekarang.<br>Pastikan tidak ada proses lain yang sedang menulis data.',
-                        icon: 'question',
-                        showCancelButton: true,
-                        confirmButtonColor: '#6777ef',
-                        cancelButtonColor: '#d33',
-                        confirmButtonText: 'Ya, Backup Sekarang',
-                        cancelButtonText: 'Batal'
-                    }).then(function(result) {
-                        if (!result.isConfirmed) {
-                            return;
-                        }
-
-                        var progressValue = 0;
-                        var progressTimer = null;
-
-                        function updateBackupProgress(value) {
-                            var bar = document.getElementById('backupProgressBar');
-                            if (bar) {
-                                bar.style.width = value + '%';
-                                bar.textContent = value + '%';
-                                bar.setAttribute('aria-valuenow', value);
-                            }
-                            var txt = document.getElementById('backupProgressText');
-                            if (txt) {
-                                if (value < 30) {
-                                    txt.textContent = 'Menyiapkan proses backup...';
-                                } else if (value < 70) {
-                                    txt.textContent = 'Mengekspor tabel dan data...';
-                                } else if (value < 100) {
-                                    txt.textContent = 'Menyimpan file backup...';
-                                } else {
-                                    txt.textContent = 'Selesai.';
-                                }
-                            }
-                        }
-
-                        Swal.fire({
-                            title: 'Memproses Backup...',
-                            html: '<div style=\"margin-top:12px;\">' +
-                                  '<div class=\"progress\" style=\"height:18px;border-radius:9px;overflow:hidden;background:#e9ecef;\">' +
-                                  '<div id=\"backupProgressBar\" class=\"progress-bar progress-bar-striped progress-bar-animated bg-primary\" role=\"progressbar\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"0\" style=\"width:0%;transition:width .3s ease;\">0%</div>' +
-                                  '</div>' +
-                                  '<div id=\"backupProgressText\" style=\"margin-top:10px;font-size:13px;color:#6c757d;\">Menyiapkan proses backup...</div>' +
-                                  '</div>',
-                            allowOutsideClick: false,
-                            allowEscapeKey: false,
-                            showConfirmButton: false,
-                            didOpen: function() {
-                                progressTimer = setInterval(function() {
-                                    if (progressValue < 90) {
-                                        progressValue += Math.floor(Math.random() * 8) + 2;
-                                        if (progressValue > 90) {
-                                            progressValue = 90;
-                                        }
-                                        updateBackupProgress(progressValue);
-                                    }
-                                }, 400);
-                            }
-                        });
-
-                        \$.ajax({
-                            url: formAction,
-                            type: 'POST',
-                            dataType: 'json',
-                            data: { backup_db: 1, ajax: 1 },
-                            success: function(res) {
-                                clearInterval(progressTimer);
-                                updateBackupProgress(100);
-
-                                setTimeout(function() {
-                                    var ok = res && res.status === 'success';
-                                    Swal.fire({
-                                        icon: ok ? 'success' : 'error',
-                                        title: ok ? 'Backup Berhasil' : 'Backup Gagal',
-                                        text: (res && res.message) ? res.message : (ok ? 'Database berhasil dibackup.' : 'Terjadi kesalahan saat backup.'),
-                                        confirmButtonColor: '#6777ef'
-                                    }).then(function() {
-                                        if (ok) {
-                                            window.location.reload();
-                                        }
-                                    });
-                                }, 600);
-                            },
-                            error: function() {
-                                clearInterval(progressTimer);
-                                Swal.fire({
-                                    icon: 'error',
-                                    title: 'Backup Gagal',
-                                    text: 'Tidak dapat menghubungi server. Silakan coba lagi.',
-                                    confirmButtonColor: '#6777ef'
-                                });
-                            }
-                        });
-                    });
-                });
-            });
-            ";
-            
-            include '../templates/footer.php';
-            ?>
+<?php include '../templates/footer.php'; ?>

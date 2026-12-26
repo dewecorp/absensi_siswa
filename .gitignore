@@ -75,3 +75,4 @@ config/runtime_settings.php
 /backups/**/*.sql
 /backups/**/*.zip
 /backups/updates/
+/backups/database/

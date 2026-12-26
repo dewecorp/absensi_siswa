@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__ . '/license.php';
+require_once __DIR__ . '/database_backup.php';
 
 if (!function_exists('simad_license_save_token')) {
     function simad_license_save_token(array $tokenData): bool
@@ -331,6 +332,75 @@ if (!function_exists('simad_license_update_status')) {
     }
 }
 
+if (!function_exists('simad_license_handle_backup_request')) {
+    /**
+     * Jalankan permintaan backup dari Superadmin pada heartbeat bertanda tangan,
+     * lalu laporkan hanya status/metadata. File backup tetap lokal.
+     *
+     * @param array<string,mixed> $request
+     * @return array<string,mixed>
+     */
+    function simad_license_handle_backup_request(PDO $pdo, array $request): array
+    {
+        $requestId = (int) ($request['id'] ?? 0);
+        if ($requestId <= 0) {
+            return ['ok' => false, 'error' => 'invalid_request', 'message' => 'Permintaan backup tidak valid.'];
+        }
+        $backupOk = false;
+        try {
+            if (function_exists('simad_db_backup_run')) {
+                $result = simad_db_backup_run($pdo, ['label' => 'superadmin']);
+                $backupOk = !empty($result['ok']);
+            } else {
+                $result = ['ok' => false, 'error' => 'backup_unavailable', 'message' => 'Modul backup database tidak tersedia.'];
+            }
+        } catch (Throwable $e) {
+            $result = ['ok' => false, 'error' => 'backup_exception', 'message' => simad_db_backup_sanitize_error($e->getMessage())];
+        }
+
+        $meta = function_exists('simad_db_backup_heartbeat_payload')
+            ? simad_db_backup_heartbeat_payload()
+            : ['last_at' => null, 'count' => 0, 'auto_enabled' => false];
+        $payload = [
+            'request_id' => $requestId,
+            'status' => $backupOk ? 'completed' : 'failed',
+            'file' => $backupOk ? (string) ($result['file'] ?? '') : '',
+            'size_mb' => $backupOk ? (float) ($result['size_mb'] ?? 0) : null,
+            'duration_ms' => $backupOk ? (int) ($result['duration_ms'] ?? 0) : null,
+            'method' => $backupOk ? (string) ($result['method'] ?? '') : null,
+            'backup_count' => (int) ($meta['count'] ?? 0),
+            'auto_enabled' => !empty($meta['auto_enabled']),
+            'backup_at' => $meta['last_at'] ?? null,
+            'message' => $backupOk ? 'Backup diminta Superadmin berhasil dibuat.' : (string) ($result['message'] ?? 'Backup database gagal dibuat.'),
+        ];
+        $report = simad_license_http_post($pdo, '/api/v1/installation/backup-report', $payload, false);
+        if (empty($report['ok']) && (int) ($report['http_status'] ?? 0) === 404) {
+            $report = simad_license_http_post($pdo, '/api/v1/installations/backup-report', $payload, false);
+        }
+        $reported = !empty($report['ok']);
+        $note = $backupOk
+            ? 'Backup permintaan Superadmin #' . $requestId . ' dibuat: ' . (string) ($result['file'] ?? '') . '.'
+            : 'Backup permintaan Superadmin #' . $requestId . ' gagal: ' . (string) ($result['message'] ?? $result['error'] ?? 'unknown');
+        if (!$reported) {
+            $note .= ' Laporan ke Superadmin gagal: ' . (string) ($report['message'] ?? $report['error'] ?? 'unknown');
+        }
+        simad_license_audit(
+            $pdo,
+            $backupOk ? 'backup_request' : 'backup_request_failed',
+            $backupOk && $reported ? 'success' : 'failed',
+            $note
+        );
+        return [
+            'ok' => $backupOk && $reported,
+            'backup_ok' => $backupOk,
+            'reported' => $reported,
+            'request_id' => $requestId,
+            'file' => $backupOk ? (string) ($result['file'] ?? '') : null,
+            'error' => $backupOk ? ($reported ? null : (string) ($report['error'] ?? 'report_failed')) : (string) ($result['error'] ?? $result['message'] ?? 'backup_failed'),
+        ];
+    }
+}
+
 if (!function_exists('simad_license_heartbeat')) {
     /**
      * Kirim heartbeat metadata operasional ke Superadmin.
@@ -344,6 +414,18 @@ if (!function_exists('simad_license_heartbeat')) {
         if (!simad_feature_credentials_configured()) {
             return ['ok' => false, 'error' => 'credentials_missing', 'message' => 'Instalasi belum teraktivasi / kredensial belum tersedia.'];
         }
+
+        // Backup database lokal berkala (default 24 jam) — tidak dikirim ke Superadmin.
+        try {
+            if (function_exists('simad_db_backup_auto_run')) {
+                simad_db_backup_auto_run($pdo);
+            }
+        } catch (Throwable $e) {
+            error_log('Database backup auto-run failed: ' . $e->getMessage());
+        }
+        $backupPayload = function_exists('simad_db_backup_heartbeat_payload')
+            ? simad_db_backup_heartbeat_payload()
+            : ['status' => 'unknown', 'last_at' => null, 'last_size_mb' => null, 'count' => 0, 'auto_enabled' => false];
 
         $local = simad_license_local_read();
         $domain = trim((string) ($local['domain'] ?? ''));
@@ -398,7 +480,11 @@ if (!function_exists('simad_license_heartbeat')) {
             'php_version' => PHP_VERSION,
             'storage_used_mb' => $storageUsed,
             'storage_limit_mb' => $storageLimit,
-            'backup_status' => 'unknown',
+            'backup_status' => (string) ($backupPayload['status'] ?? 'unknown'),
+            'backup_last_at' => $backupPayload['last_at'] ?? null,
+            'backup_last_size_mb' => $backupPayload['last_size_mb'] ?? null,
+            'backup_count' => (int) ($backupPayload['count'] ?? 0),
+            'backup_auto_enabled' => !empty($backupPayload['auto_enabled']) ? 1 : 0,
             'update_status' => simad_license_update_status(),
             'monitoring_consent' => $consent ? 1 : 0,
             'manual' => $manual,
@@ -428,11 +514,22 @@ if (!function_exists('simad_license_heartbeat')) {
         } catch (Throwable $e) {
             error_log('Security diagnostics auto-run failed: ' . $e->getMessage());
         }
+        $remoteBackup = null;
+        $backupRequest = $data['backup_request'] ?? null;
+        if (is_array($backupRequest) && (int) ($backupRequest['id'] ?? 0) > 0) {
+            try {
+                $remoteBackup = simad_license_handle_backup_request($pdo, $backupRequest);
+            } catch (Throwable $e) {
+                error_log('Remote backup request failed: ' . $e->getMessage());
+                $remoteBackup = ['ok' => false, 'error' => 'backup_request_exception', 'message' => 'Permintaan backup gagal diproses.'];
+            }
+        }
         return [
             'ok' => true,
             'message' => (string) ($res['message'] ?? 'Heartbeat terkirim.'),
             'consent' => !empty($data['monitoring_consent']),
             'recorded' => !empty($data['recorded']),
+            'backup_request' => $remoteBackup,
         ];
     }
 }
