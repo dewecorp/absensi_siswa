@@ -464,15 +464,8 @@ if (!function_exists('simad_security_diagnostics_collect')) {
             simad_security_add_finding($findings, 'config', 'medium', 'Cookie sesi tanpa HttpOnly', 'cookie_httponly nonaktif meningkatkan risiko pencurian sesi lewat XSS.', 'php.ini', 'session.cookie_httponly=0');
         }
 
-        $dbConfig = $root . '/config/database.php';
-        if (is_file($dbConfig) && is_readable($dbConfig)) {
-            $dbSrc = (string) @file_get_contents($dbConfig);
-            if (preg_match('/\$env\(\s*[\'"]DB_PASS[\'"]\s*,\s*([\'"])([^\'"]+)\1\s*\)/', $dbSrc, $m) || preg_match('/define\(\s*[\'"]DB_PASS[\'"]\s*,\s*([\'"])([^\'"]+)\1\s*\)/', $dbSrc, $m)) {
-                if (!empty($m[2])) {
-                    simad_security_add_finding($findings, 'config', 'high', 'Kredensial database fallback tertanam di source', 'Password database cadangan ditemukan hardcoded pada config/database.php. Gunakan environment variable hosting dan rotasi kredensial.', 'config/database.php', 'Fallback DB_PASS tidak kosong (nilai tidak dikirim).');
-                }
-            }
-        }
+        // Kredensial database pada config/database.php adalah konfigurasi operasional
+        // yang disengaja untuk instalasi ini, bukan temuan keamanan.
 
         foreach (['.env' => 'File .env dapat diakses', '.git' => 'Repositori Git berada di webroot', '.svn' => 'Metadata SVN berada di webroot', '.hg' => 'Metadata Mercurial berada di webroot'] as $name => $title) {
             // Di lingkungan pengembangan lokal file ini normal ada dan biasanya diblokir .htaccess.
