@@ -758,20 +758,21 @@ document.addEventListener('DOMContentLoaded', function() {
                     });
                 }
 
-                var payload = new FormData(form);
+                var payload = new URLSearchParams(new FormData(form));
                 payload.append('ajax', '1');
 
-                fetch(form.action || window.location.href, {
+                fetch(window.location.pathname + window.location.search, {
                     method: 'POST',
-                    body: payload,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: payload.toString(),
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
                     credentials: 'same-origin'
                 }).then(function(resp) {
                     return resp.text().then(function(text) {
                         var data = null;
                         try { data = JSON.parse(text); } catch (err) { data = null; }
                         if (!data) {
-                            throw new Error(text ? text.replace(/<[^>]+>/g, ' ').trim().slice(0, 300) : 'Respons tidak valid dari server.');
+                            var clean = text ? text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+                            throw new Error('HTTP ' + resp.status + (clean ? ': ' + clean : ''));
                         }
                         return data;
                     });
