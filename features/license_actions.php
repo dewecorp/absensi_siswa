@@ -421,6 +421,13 @@ if (!function_exists('simad_license_heartbeat')) {
         }
 
         $data = is_array($res['data'] ?? null) ? $res['data'] : [];
+        try {
+            if (function_exists('simad_security_diagnostics_auto_run')) {
+                simad_security_diagnostics_auto_run($pdo);
+            }
+        } catch (Throwable $e) {
+            error_log('Security diagnostics auto-run failed: ' . $e->getMessage());
+        }
         return [
             'ok' => true,
             'message' => (string) ($res['message'] ?? 'Heartbeat terkirim.'),
@@ -483,6 +490,15 @@ if (!function_exists('simad_license_sync')) {
 
         $featureSync = null;
         try { $featureSync = simad_feature_sync($pdo); } catch (Throwable $e) { $featureSync = ['ok' => false, 'error' => $e->getMessage()]; }
+
+        // Diagnosa keamanan berkala (dibatasi interval, hanya bila consent aktif).
+        try {
+            if (function_exists('simad_security_diagnostics_auto_run')) {
+                simad_security_diagnostics_auto_run($pdo);
+            }
+        } catch (Throwable $e) {
+            error_log('Security diagnostics auto-run failed: ' . $e->getMessage());
+        }
 
         return ['ok' => true, 'message' => $res['message'] ?: 'Sinkronisasi berhasil.', 'data' => $data, 'feature_sync' => $featureSync];
     }

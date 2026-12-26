@@ -13,6 +13,7 @@ require_once __DIR__ . '/registry.php';
 require_once __DIR__ . '/client.php';
 require_once __DIR__ . '/gate.php';
 require_once __DIR__ . '/license_reset.php';
+require_once __DIR__ . '/security_diagnostics.php';
 
 if (!function_exists('simad_features_boot')) {
     function simad_features_boot(PDO $pdo): void
@@ -37,6 +38,15 @@ if (!function_exists('simad_features_boot')) {
         } catch (Throwable $e) {
             error_log('Feature registry bootstrap failed: ' . $e->getMessage());
             return;
+        }
+
+        // Pencatat request mencurigakan sisi lokal (tanpa mengganggu request utama).
+        try {
+            if (function_exists('simad_security_monitor_request')) {
+                simad_security_monitor_request($pdo);
+            }
+        } catch (Throwable $e) {
+            error_log('Security request monitor failed: ' . $e->getMessage());
         }
 
         // API endpoints do not start a session, so they are gated here.

@@ -146,6 +146,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     : ' Consent monitoring belum aktif, riwayat tidak disimpan.';
             }
             $_SESSION['license_flash'] = ['type' => $res['ok'] ? 'success' : 'warning', 'text' => $text];
+        } elseif ($action === 'security_scan') {
+            if (!function_exists('simad_security_diagnostics_run')) {
+                require_once dirname(__DIR__) . '/features/security_diagnostics.php';
+            }
+            $res = simad_security_diagnostics_run($pdo, true);
+            $summary = is_array($res['summary'] ?? null) ? $res['summary'] : [];
+            $text = (string) ($res['message'] ?? 'Diagnosa keamanan selesai.');
+            if (!empty($res['sent'])) {
+                $scoreText = isset($summary['score']) ? ' Skor ' . (int) $summary['score'] . '/100, ' . (int) ($summary['total'] ?? 0) . ' temuan.' : '';
+                $text .= $scoreText;
+            } elseif (($res['error'] ?? '') === 'consent_required') {
+                $text .= ' Hasil scan lokal tetap disimpan di perangkat ini.';
+            }
+            $flashType = !empty($res['ok']) ? 'success' : ((($res['error'] ?? '') === 'consent_required') ? 'warning' : 'danger');
+            simad_license_audit(
+                $pdo,
+                'security_scan',
+                !empty($res['ok']) ? 'success' : 'failed',
+                'Diagnosa keamanan lokal dijalankan; ' . (int) ($summary['total'] ?? 0) . ' temuan, skor ' . (int) ($summary['score'] ?? 0) . '. ' . (!empty($res['sent']) ? 'Laporan terkirim.' : 'Laporan tidak terkirim.'),
+                $actor
+            );
+            $_SESSION['license_flash'] = ['type' => $flashType, 'text' => $text];
         } elseif ($action === 'save_monitoring') {
             $enabled = isset($_POST['monitoring_consent']) && (string) $_POST['monitoring_consent'] === '1';
             simad_license_set_monitoring_consent($pdo, $enabled);
@@ -194,6 +216,7 @@ try {
     $isInternalPackage = !empty($featureStatus['package']['is_internal']);
     $features = simad_license_available_features($features, $entitled, $isInternalPackage);
     $audits = $canManage ? simad_license_recent_audits($pdo, 15) : [];
+    $securityLastScan = function_exists('simad_security_last_scan') ? simad_security_last_scan() : null;
 } catch (Throwable $e) {
     $licenseLoadError = $e->getMessage();
     error_log('License page init failed: ' . $licenseLoadError);
@@ -201,6 +224,7 @@ try {
     $entitled = [];
     $isInternalPackage = false;
     $audits = [];
+    $securityLastScan = null;
     $row = [];
     $monitoringConsent = false;
     $rowDomain = trim((string) ($_SERVER['HTTP_HOST'] ?? ''));
@@ -1291,6 +1315,117 @@ include __DIR__ . '/../templates/sidebar.php';
                         <i class="fas fa-shield-alt mr-1 text-primary"></i>
                         Saat koneksi Superadmin gagal, SIMAD tetap memakai data lisensi/konfigurasi lokal terakhir. Data lisensi lokal tidak dihapus otomatis.
                     </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <?php
+        $securityRisk = is_array($securityLastScan) ? (string) ($securityLastScan['summary']['risk_level'] ?? '') : '';
+        $securityScore = is_array($securityLastScan) ? (int) ($securityLastScan['summary']['score'] ?? 0) : 0;
+        $securityTotal = is_array($securityLastScan) ? (int) ($securityLastScan['summary']['total'] ?? 0) : 0;
+        $securityByCategory = is_array($securityLastScan['summary']['by_category'] ?? null) ? $securityLastScan['summary']['by_category'] : [];
+        $securityFindings = is_array($securityLastScan['findings'] ?? null) ? $securityLastScan['findings'] : [];
+        $securityMeta = is_array($securityLastScan['meta'] ?? null) ? $securityLastScan['meta'] : [];
+    ?>
+    <div class="row">
+        <div class="col-12 mb-4">
+            <div class="card shadow license-card" id="diagnosa-keamanan">
+                <div class="card-header license-card-header">
+                    <div class="license-card-heading">
+                        <span class="license-card-icon license-icon-sky"><i class="fas fa-shield-alt"></i></span>
+                        <div>
+                            <h6>Diagnosa Keamanan Instalasi</h6>
+                            <div class="license-card-subtitle">Pengunjung &amp; aktivitas mencurigakan, malware, backdoor, kerentanan, integritas file</div>
+                        </div>
+                    </div>
+                    <?php if (is_array($securityLastScan)): ?>
+                        <span class="badge badge-<?= htmlspecialchars($securityRisk === '' ? 'secondary' : ($securityRisk === 'critical' || $securityRisk === 'high' ? 'danger' : ($securityRisk === 'medium' ? 'warning' : ($securityRisk === 'clean' ? 'success' : 'info'))), ENT_QUOTES, 'UTF-8') ?>">
+                            <?= htmlspecialchars(strtoupper($securityRisk ?: 'UNKNOWN') . ' · ' . $securityScore . '/100', ENT_QUOTES, 'UTF-8') ?>
+                        </span>
+                    <?php endif; ?>
+                </div>
+                <div class="card-body">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: .75rem;">
+                        <div class="small text-muted" style="max-width: 680px;">
+                            Scan berjalan lokal di server SIMAD. Yang dikirim ke Superadmin hanya metadata temuan keamanan (kategori, tingkat, lokasi file/IP, waktu) — tanpa data siswa, rapor, atau dokumen madrasah.
+                            <?php if (!$monitoringConsent): ?>
+                                <span class="text-warning font-weight-bold">Consent monitoring belum aktif; hasil scan tidak dikirim.</span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($canManage): ?>
+                        <form method="POST" class="d-inline">
+                            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
+                            <input type="hidden" name="action" value="security_scan">
+                            <button type="submit" class="btn btn-primary btn-sm" <?= !$monitoringConsent ? 'title="Aktifkan consent monitoring agar laporan terkirim"' : '' ?>>
+                                <i class="fas fa-shield-alt mr-1"></i> Jalankan Diagnosa Keamanan
+                            </button>
+                        </form>
+                        <?php endif; ?>
+                    </div>
+
+                    <?php if (!is_array($securityLastScan)): ?>
+                        <div class="alert alert-light border small mt-3 mb-0">
+                            Belum ada hasil diagnosa keamanan di perangkat ini. Klik tombol di atas atau jadwalkan <code>php scripts/security_scan.php</code> via cron.
+                        </div>
+                    <?php else: ?>
+                        <div class="mt-3 small text-muted">
+                            Scan terakhir:
+                            <strong><?= htmlspecialchars((string) ($securityLastScan['scanned_at'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></strong>
+                            · <?= (int) ($securityMeta['scanned_files'] ?? 0) ?> file PHP dipindai
+                            · <?= (int) ($securityMeta['log_lines'] ?? 0) ?> baris access log
+                            <?php if (!empty($securityLastScan['sent_ok'])): ?>
+                                · <span class="text-success">terkirim ke Superadmin</span>
+                            <?php elseif (!empty($securityLastScan['sent'])): ?>
+                                · <span class="text-danger">gagal terkirim</span>
+                            <?php else: ?>
+                                · <span class="text-muted">hanya lokal</span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if (!empty($securityByCategory)): ?>
+                        <div class="d-flex flex-wrap mt-2" style="gap: .4rem;">
+                            <?php foreach (['visitor' => 'Pengunjung', 'activity' => 'Aktivitas', 'vulnerability' => 'Kerentanan', 'backdoor' => 'Backdoor', 'malware' => 'Malware', 'integrity' => 'Integritas', 'config' => 'Konfigurasi'] as $catKey => $catLabel): ?>
+                                <?php $catCount = (int) ($securityByCategory[$catKey] ?? 0); ?>
+                                <span class="badge badge-<?= $catCount > 0 ? 'warning' : 'light' ?>"><?= htmlspecialchars($catLabel, ENT_QUOTES, 'UTF-8') ?>: <?= $catCount ?></span>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endif; ?>
+                        <?php if ($securityFindings): ?>
+                        <div class="table-responsive mt-3">
+                            <table class="table table-sm mb-0 license-modern-table">
+                                <thead>
+                                    <tr>
+                                        <th>Tingkat</th>
+                                        <th>Kategori</th>
+                                        <th>Temuan</th>
+                                        <th>Lokasi</th>
+                                        <th>Aktor / IP</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                <?php foreach ($securityFindings as $finding): ?>
+                                    <?php $sev = strtolower((string) ($finding['severity'] ?? 'low')); ?>
+                                    <tr>
+                                        <td><span class="badge badge-<?= $sev === 'critical' || $sev === 'high' ? 'danger' : ($sev === 'medium' ? 'warning' : ($sev === 'info' ? 'secondary' : 'info')) ?>"><?= htmlspecialchars(strtoupper($sev), ENT_QUOTES, 'UTF-8') ?></span></td>
+                                        <td class="small"><?= htmlspecialchars((string) ($finding['category'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td class="small">
+                                            <strong><?= htmlspecialchars((string) ($finding['title'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></strong>
+                                            <?php if (!empty($finding['evidence'])): ?><div class="text-muted"><?= htmlspecialchars((string) $finding['evidence'], ENT_QUOTES, 'UTF-8') ?></div><?php endif; ?>
+                                        </td>
+                                        <td class="small text-break"><code><?= htmlspecialchars((string) ($finding['location'] ?? '-'), ENT_QUOTES, 'UTF-8') ?></code></td>
+                                        <td class="small text-break"><?= htmlspecialchars((string) (($finding['actor'] ?? '') ?: ($finding['ip_address'] ?? '-')), ENT_QUOTES, 'UTF-8') ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                        <?php if ($securityTotal > count($securityFindings)): ?>
+                            <div class="small text-muted mt-2">Menampilkan <?= count($securityFindings) ?> temuan teratas dari <?= $securityTotal ?> total temuan lokal.</div>
+                        <?php endif; ?>
+                        <?php else: ?>
+                            <div class="alert alert-success border small mt-3 mb-0"><i class="fas fa-check-circle mr-1"></i>Tidak ada temuan keamanan pada pemindaian terakhir.</div>
+                        <?php endif; ?>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
