@@ -33,6 +33,13 @@ if not exist ".git" (
     git init
 )
 
+:: Detect current branch (fallback to main when detached/unborn)
+set "BRANCH="
+for /f "delims=" %%B in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANCH=%%B"
+if not defined BRANCH set "BRANCH=main"
+if /i "!BRANCH!"=="HEAD" set "BRANCH=main"
+echo [Config] Active branch: !BRANCH!
+
 :: 2. Configure Remote (As requested by user)
 echo [Config] Configuring remote 'origin'...
 git remote remove origin >nul 2>nul
@@ -60,8 +67,7 @@ if exist "%BACKUP_FILE%" (
     del /f /q "%BACKUP_FILE%"
 )
 
-echo [Backup] Creating ZIP: %BACKUP_FILE%
-echo This might take a while...
+echo [Backup] Creating ZIP (fast mode): %BACKUP_FILE%
 
 :: Create backup using PowerShell/.NET so it works even when tar is unavailable on hosting/local Windows
 powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\create_backup.ps1" -BackupFile "%BACKUP_FILE%"
@@ -148,16 +154,16 @@ if !errorlevel! neq 0 (
 
 :sync_updates
 :: 7. Pull (Rebase) and Push
-echo [Git] Pulling latest changes (rebase)...
-call git pull --rebase origin main
+echo [Git] Pulling latest changes (rebase) from !BRANCH!...
+call git pull --rebase origin !BRANCH!
 if errorlevel 1 (
     echo Warning: Pull failed. You might need to resolve conflicts manually.
     set /p "continue=Continue anyway? (Y/N): "
     if /i "!continue!" neq "y" goto :error
 )
 
-echo Pushing to GitHub (Branch: main)...
-call git push -u origin main
+echo Pushing to GitHub (Branch: !BRANCH!)...
+call git push -u origin !BRANCH!
 if errorlevel 1 (
     echo.
     echo ========================================================
