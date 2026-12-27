@@ -109,6 +109,10 @@ if (!function_exists('simad_license_local_write')) {
             'domain' => trim((string) ($data['domain'] ?? '')),
             'license_number' => trim((string) ($data['license_number'] ?? '')),
             'bound_host' => trim((string) ($data['bound_host'] ?? '')),
+            'license_type' => strtolower(trim((string) ($data['license_type'] ?? ''))),
+            'license_status' => strtolower(trim((string) ($data['license_status'] ?? ''))),
+            'license_ends_at' => trim((string) ($data['license_ends_at'] ?? '')),
+            'license_activated_at' => trim((string) ($data['license_activated_at'] ?? '')),
             'updated_at' => date('c'),
         ];
         $tmp = $file . '.tmp-' . bin2hex(random_bytes(4));

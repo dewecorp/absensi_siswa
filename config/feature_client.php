@@ -11,6 +11,8 @@
  *   SIMAD_FEATURE_API_SECRET
  *   SIMAD_FEATURE_ENFORCE      1 (default) | 0
  *   SIMAD_FEATURE_TRIAL_DAYS   30 (default) masa uji penuh sebelum aktivasi
+ *   SIMAD_FEATURE_RENEWAL_GRACE_DAYS 30 (default) masa tenggang setelah lisensi berakhir
+ *   SIMAD_FEATURE_EXPIRED_MODE read_only (default) | locked
  *   SIMAD_FEATURE_LEGACY_ALLOW 0 (default) | 1 (izinkan tanpa batas, perilaku lama)
  *   SIMAD_FEATURE_CACHE_FILE   path cache konfigurasi
  */

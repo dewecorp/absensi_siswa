@@ -161,6 +161,70 @@ try {
 }
 $assert('require() passes for entitled feature', $allowed);
 
+echo "Gate: subscription expiry\n";
+$now = time();
+simad_feature_license_override([
+    'activated_at' => date('c', $now - 86400),
+    'license_type' => 'subscription',
+    'status' => 'active',
+    'ends_at' => date('c', $now + 86400),
+]);
+$snapshot = simad_feature_license_snapshot();
+$assert('active subscription not expired', empty($snapshot['expired']) && empty($snapshot['locked']));
+$assert('active subscription not read-only', !simad_feature_is_read_only());
+
+simad_feature_license_override([
+    'activated_at' => date('c', $now - (40 * 86400)),
+    'license_type' => 'subscription',
+    'status' => 'active',
+    'ends_at' => date('c', $now - (5 * 86400)),
+]);
+$snapshot = simad_feature_license_snapshot();
+$assert('expired subscription enters grace', !empty($snapshot['expired']) && !empty($snapshot['in_grace']) && empty($snapshot['locked']));
+$assert('grace period still allows writes', !simad_feature_is_read_only());
+
+simad_feature_license_override([
+    'activated_at' => date('c', $now - (80 * 86400)),
+    'license_type' => 'subscription',
+    'status' => 'active',
+    'ends_at' => date('c', $now - (40 * 86400)),
+]);
+$snapshot = simad_feature_license_snapshot();
+$assert('expired beyond grace is locked', !empty($snapshot['locked']));
+$assert('locked license is read-only by default', simad_feature_is_read_only());
+$assert('read-only mode still entitled', simad_feature_entitled('core.students'));
+
+putenv('SIMAD_FEATURE_EXPIRED_MODE=locked');
+simad_feature_license_override([
+    'activated_at' => date('c', $now - (80 * 86400)),
+    'license_type' => 'subscription',
+    'status' => 'active',
+    'ends_at' => date('c', $now - (40 * 86400)),
+]);
+$assert('lockdown mode blocks entitlement', !simad_feature_entitled('core.students'));
+$assert('lockdown mode is not read-only', !simad_feature_is_read_only());
+putenv('SIMAD_FEATURE_EXPIRED_MODE');
+
+simad_feature_license_override([
+    'activated_at' => date('c', $now - (400 * 86400)),
+    'license_type' => 'perpetual',
+    'status' => 'active',
+    'ends_at' => date('c', $now - (300 * 86400)),
+]);
+$snapshot = simad_feature_license_snapshot();
+$assert('perpetual license never expires', empty($snapshot['expired']) && empty($snapshot['locked']));
+
+simad_feature_license_override([
+    'activated_at' => date('c', $now - (10 * 86400)),
+    'license_type' => 'subscription',
+    'status' => 'revoked',
+    'ends_at' => date('c', $now + 86400),
+]);
+$assert('revoked license locked immediately', !empty(simad_feature_license_snapshot()['locked']));
+
+simad_feature_license_override(null);
+putenv('SIMAD_FEATURE_RENEWAL_GRACE_DAYS');
+
 echo "Gate: config refresh throttle\n";
 $assert('refresh helper available', function_exists('simad_feature_maybe_refresh_config'));
 $assert('missing cache is due for refresh', simad_feature_refresh_due(null, 1000, 5));

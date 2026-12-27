@@ -212,6 +212,224 @@ if (!function_exists('simad_feature_is_local_environment')) {
     }
 }
 
+if (!function_exists('simad_feature_renewal_grace_days')) {
+    /**
+     * Masa tenggang setelah tanggal berakhir lisensi sebelum SIMAD dikunci.
+     * Default 30 hari, bisa diatur via SIMAD_FEATURE_RENEWAL_GRACE_DAYS.
+     */
+    function simad_feature_renewal_grace_days(): int
+    {
+        $value = getenv('SIMAD_FEATURE_RENEWAL_GRACE_DAYS');
+        if ($value === false || trim($value) === '' || !is_numeric($value)) {
+            return 30;
+        }
+        return max(0, (int) $value);
+    }
+}
+
+if (!function_exists('simad_feature_expired_mode')) {
+    /**
+     * read_only (default) = CRUD diblokir, data tetap bisa dibaca/dicetak/ekspor.
+     * locked = seluruh halaman fitur diblokir (hanya lisensi/upgrade yang bisa dibuka).
+     */
+    function simad_feature_expired_mode(): string
+    {
+        $value = strtolower(trim((string) getenv('SIMAD_FEATURE_EXPIRED_MODE')));
+        return $value === 'locked' ? 'locked' : 'read_only';
+    }
+}
+
+if (!function_exists('simad_feature_parse_timestamp')) {
+    function simad_feature_parse_timestamp($value): ?int
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (is_int($value) || is_float($value)) {
+            $ts = (int) $value;
+            return $ts > 0 ? $ts : null;
+        }
+        if (!is_string($value)) {
+            return null;
+        }
+        $ts = strtotime(trim($value));
+        return ($ts !== false && $ts > 0) ? $ts : null;
+    }
+}
+
+if (!function_exists('simad_feature_license_override')) {
+    /**
+     * Test/diagnostic hook. Pass null to clear.
+     * @param array|null $payload Keys: activated_at, license_type, status, ends_at, read_only
+     */
+    function simad_feature_license_override(?array $payload): void
+    {
+        unset($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE']);
+        if ($payload === null) {
+            unset($GLOBALS['SIMAD_FEATURE_LICENSE_OVERRIDE']);
+            return;
+        }
+        $GLOBALS['SIMAD_FEATURE_LICENSE_OVERRIDE'] = $payload;
+    }
+}
+
+if (!function_exists('simad_feature_license_snapshot')) {
+    /**
+     * Status masa aktif lisensi untuk penegakan lokal.
+     *
+     * Sumber berurutan: override (tes), DB lisensi, cache paket bertanda tangan,
+     * lalu salinan kredensial lokal. Lingkungan lokal (main project) selalu
+     * netral: tidak pernah kedaluwarsa dan tidak pernah dikunci.
+     *
+     * @return array{activated:bool,local:bool,type:string,status:string,ends_at:?int,grace_days:int,expires:bool,expired:bool,days_overdue:int,in_grace:bool,lock_at:?int,locked:bool,forced_read_only:bool,source:string}
+     */
+    function simad_feature_license_snapshot(): array
+    {
+        $now = time();
+        $grace = simad_feature_renewal_grace_days();
+        $neutral = static function (string $source, int $graceDays) : array {
+            return [
+                'activated' => true,
+                'local' => true,
+                'type' => '',
+                'status' => 'local',
+                'ends_at' => null,
+                'grace_days' => $graceDays,
+                'expires' => false,
+                'expired' => false,
+                'days_overdue' => 0,
+                'in_grace' => false,
+                'lock_at' => null,
+                'locked' => false,
+                'forced_read_only' => false,
+                'source' => $source,
+            ];
+        };
+
+        // Main project / localhost: jangan pernah menyentuh penegakan.
+        if (simad_feature_is_local_environment()) {
+            if (isset($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE']) && is_array($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'])) {
+                return $GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'];
+            }
+            $GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'] = $neutral('local', $grace);
+            return $GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'];
+        }
+
+        if (isset($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE']) && is_array($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'])) {
+            return $GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'];
+        }
+
+        $hasOverride = array_key_exists('SIMAD_FEATURE_LICENSE_OVERRIDE', $GLOBALS);
+        $override = $hasOverride && is_array($GLOBALS['SIMAD_FEATURE_LICENSE_OVERRIDE']) ? $GLOBALS['SIMAD_FEATURE_LICENSE_OVERRIDE'] : [];
+
+        $config = [];
+        $cfgLicense = [];
+        $cfgSub = [];
+        $cfgPackage = [];
+
+        if ($hasOverride) {
+            $row = $override;
+            $local = [];
+            $source = 'override';
+        } else {
+            $row = simad_feature_license_row();
+            $row = is_array($row) ? $row : [];
+            $state = simad_feature_cache_state();
+            $rawConfig = is_array($state['config'] ?? null) ? $state['config'] : [];
+            $config = $rawConfig;
+            $cfgLicense = is_array($rawConfig['license'] ?? null) ? $rawConfig['license'] : [];
+            $cfgSub = is_array($rawConfig['subscription'] ?? null) ? $rawConfig['subscription'] : [];
+            $cfgPackage = is_array($rawConfig['package'] ?? null) ? $rawConfig['package'] : [];
+            $local = [];
+            if (function_exists('simad_license_local_read')) {
+                try {
+                    $local = simad_license_local_read();
+                } catch (Throwable $e) {
+                    $local = [];
+                }
+            }
+
+            $configEnds = $cfgLicense['ends_at'] ?? $cfgLicense['end_date']
+                ?? $cfgSub['ends_at'] ?? $cfgSub['end_date']
+                ?? $cfgPackage['ends_at'] ?? null;
+            $source = !empty($row['ends_at']) ? 'db'
+                : (!empty($configEnds) ? 'config'
+                    : (!empty($local['license_ends_at']) ? 'local' : 'none'));
+        }
+
+        $type = strtolower(trim((string) (
+            $cfgLicense['type'] ?? $cfgLicense['license_type']
+            ?? $cfgSub['type'] ?? $cfgSub['license_type']
+            ?? $row['license_type'] ?? $row['type'] ?? $local['license_type'] ?? ''
+        )));
+        $status = strtolower(trim((string) (
+            $cfgLicense['status'] ?? $cfgSub['status']
+            ?? $row['status'] ?? $local['license_status'] ?? ''
+        )));
+
+        $endsRaw = $cfgLicense['ends_at'] ?? $cfgLicense['end_date']
+            ?? $cfgSub['ends_at'] ?? $cfgSub['end_date']
+            ?? $cfgPackage['ends_at']
+            ?? $row['ends_at'] ?? $local['license_ends_at'] ?? null;
+        $endsAt = simad_feature_parse_timestamp($endsRaw);
+
+        $activated = simad_feature_credentials_configured()
+            || !empty($row['activated_at'])
+            || !empty($local['license_activated_at'])
+            || in_array($status, ['active', 'expired', 'grace_period', 'suspended', 'revoked'], true);
+
+        $forced = !empty($cfgLicense['read_only']) || !empty($config['read_only']) || !empty($cfgSub['read_only']);
+        $terminal = in_array($status, ['suspended', 'revoked', 'cancelled', 'terminated'], true);
+        $noExpiry = in_array($type, ['perpetual', 'internal', 'lifetime'], true);
+
+        $expires = $activated && !$noExpiry && $endsAt !== null;
+        $expired = $expires && $now > $endsAt;
+        $daysOverdue = $expired ? max(0, (int) floor(($now - $endsAt) / 86400)) : 0;
+        $lockAt = $expires ? ($endsAt + ($grace * 86400)) : null;
+        $locked = $forced
+            || $terminal
+            || ($expires && $now > $lockAt)
+            || ($activated && $status === 'expired' && $endsAt === null);
+        $inGrace = $expired && !$locked;
+
+        $GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'] = [
+            'activated' => (bool) $activated,
+            'local' => false,
+            'type' => $type,
+            'status' => $status,
+            'ends_at' => $endsAt,
+            'grace_days' => $grace,
+            'expires' => (bool) $expires,
+            'expired' => (bool) $expired,
+            'days_overdue' => $daysOverdue,
+            'in_grace' => (bool) $inGrace,
+            'lock_at' => $lockAt,
+            'locked' => (bool) $locked,
+            'forced_read_only' => (bool) $forced,
+            'source' => $source,
+        ];
+        return $GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE'];
+    }
+}
+
+if (!function_exists('simad_feature_license_lockdown')) {
+    /**
+     * True bila lisensi lewat masa tenggang DAN mode = locked.
+     * Di mode read_only fungsi ini false; penegakan lewat is_read_only().
+     */
+    function simad_feature_license_lockdown(): bool
+    {
+        if (simad_feature_is_local_environment()) {
+            return false;
+        }
+        if (!simad_feature_credentials_configured()) {
+            return false;
+        }
+        $snapshot = simad_feature_license_snapshot();
+        return !empty($snapshot['locked']) && simad_feature_expired_mode() === 'locked';
+    }
+}
+
 if (!function_exists('simad_feature_license_phase')) {
     /**
      * evaluation | restricted | licensed | enforced
@@ -226,7 +444,8 @@ if (!function_exists('simad_feature_license_phase')) {
             return 'enforced';
         }
         if (simad_feature_credentials_configured()) {
-            return 'licensed';
+            $snapshot = simad_feature_license_snapshot();
+            return !empty($snapshot['locked']) ? 'restricted' : 'licensed';
         }
 
         $startedAt = simad_feature_trial_started_at();
@@ -245,6 +464,10 @@ if (!function_exists('simad_feature_is_read_only')) {
     function simad_feature_is_read_only(): bool
     {
         if (simad_feature_is_local_environment()) {
+            return false;
+        }
+        // Mode locked ditangani terpisah (blokir semua, bukan hanya tulis).
+        if (simad_feature_license_lockdown()) {
             return false;
         }
         return simad_feature_license_phase() === 'restricted';
@@ -273,6 +496,7 @@ if (!function_exists('simad_feature_trial_status')) {
             'days_left' => $daysLeft,
             'read_only' => $phase === 'restricted',
             'enforce' => simad_feature_client_config()['enforce'],
+            'license' => simad_feature_license_snapshot(),
         ];
     }
 }
@@ -312,6 +536,7 @@ if (!function_exists('simad_feature_config_override')) {
      */
     function simad_feature_config_override(?array $payload): void
     {
+        unset($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE']);
         if ($payload === null) {
             unset($GLOBALS['SIMAD_FEATURE_CONFIG_OVERRIDE']);
             return;
@@ -330,6 +555,7 @@ if (!function_exists('simad_feature_cache_state')) {
         static $state = null;
         if ($refresh) {
             $state = null;
+            unset($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE']);
         }
         if (is_array($state)) {
             return $state;
@@ -420,6 +646,10 @@ if (!function_exists('simad_feature_entitled')) {
         }
         if (simad_feature_is_local_environment()) {
             return true;
+        }
+        // Mode locked: semua fitur terpetakan ditutup sampai lisensi diperpanjang.
+        if (simad_feature_license_lockdown()) {
+            return false;
         }
         $client = simad_feature_client_config();
         if (!$client['enforce']) {
@@ -559,11 +789,12 @@ if (!function_exists('simad_feature_block')) {
         }
         $config = simad_feature_config();
         $package = is_array($config) ? (string) ($config['package']['name'] ?? '') : '';
-        $message = $reason === 'config_unavailable' || $reason === 'config_expired'
-            ? 'Konfigurasi paket belum tersedia atau sudah kedaluwarsa. Hubungkan ulang SIMAD ke Superadmin.'
-            : ($reason === 'read_only'
-                ? 'Masa uji sudah berakhir. SIMAD masuk mode baca saja sampai lisensi diaktivasi.'
-                : 'Fitur ini tidak termasuk dalam paket langganan Anda.');
+        $message = match ($reason) {
+            'config_unavailable', 'config_expired' => 'Konfigurasi paket belum tersedia atau sudah kedaluwarsa. Hubungkan ulang SIMAD ke Superadmin.',
+            'license_expired' => 'Masa aktif lisensi sudah berakhir. SIMAD dikunci sampai lisensi diperpanjang. Hubungi Superadmin.',
+            'read_only' => 'Masa aktif SIMAD sudah berakhir. Input, ubah, dan hapus data dinonaktifkan sampai lisensi diaktivasi/diperpanjang.',
+            default => 'Fitur ini tidak termasuk dalam paket langganan Anda.',
+        };
 
         if (simad_feature_is_api_request()) {
             http_response_code(403);
@@ -600,6 +831,54 @@ if (!function_exists('simad_feature_require')) {
     }
 }
 
+if (!function_exists('simad_feature_maybe_notify_renewal')) {
+    /**
+     * Kirim heartbeat otomatis (maks. sekali per 12 jam) saat lisensi sudah
+     * lewat tanggal berakhir, agar Superadmin tahu tanpa menunggu cron.
+     * Best-effort; tidak boleh menggagalkan request utama.
+     */
+    function simad_feature_maybe_notify_renewal(): void
+    {
+        if (PHP_SAPI === 'cli') {
+            return;
+        }
+        $snapshot = simad_feature_license_snapshot();
+        if (empty($snapshot['activated']) || empty($snapshot['expired'])) {
+            return;
+        }
+        $level = strtolower((string) ($_SESSION['level'] ?? ''));
+        if (!in_array($level, ['admin', 'super_admin', 'tata_usaha', 'kepala_madrasah'], true)) {
+            return;
+        }
+        $pdo = $GLOBALS['SIMAD_FEATURE_PDO'] ?? null;
+        if (!$pdo instanceof PDO) {
+            return;
+        }
+        $client = simad_feature_client_config();
+        $marker = dirname((string) $client['cache_file']) . DIRECTORY_SEPARATOR . 'license_renewal_notice';
+        clearstatcache(true, $marker);
+        $last = is_file($marker) ? (int) @filemtime($marker) : 0;
+        if ($last > 0 && (time() - $last) < 12 * 3600) {
+            return;
+        }
+        @touch($marker);
+
+        try {
+            if (!function_exists('simad_license_heartbeat')) {
+                $licenseModule = __DIR__ . '/license.php';
+                if (is_file($licenseModule)) {
+                    require_once $licenseModule;
+                }
+            }
+            if (function_exists('simad_license_heartbeat')) {
+                simad_license_heartbeat($pdo, false);
+            }
+        } catch (Throwable $e) {
+            error_log('Auto renewal heartbeat failed: ' . $e->getMessage());
+        }
+    }
+}
+
 if (!function_exists('simad_feature_guard_web_request')) {
     /**
      * Hooked once at the end of config/functions.php.
@@ -620,9 +899,15 @@ if (!function_exists('simad_feature_guard_web_request')) {
         if (!isset($_SESSION['user_id'])) {
             return;
         }
+        if (function_exists('simad_feature_maybe_notify_renewal')) {
+            simad_feature_maybe_notify_renewal();
+        }
         $code = simad_feature_code_for_path($path);
         if ($code === null) {
             return;
+        }
+        if (simad_feature_license_lockdown()) {
+            simad_feature_block($code, 'license_expired');
         }
         if (simad_feature_is_read_only()) {
             if (simad_feature_request_is_write()) {
@@ -651,6 +936,9 @@ if (!function_exists('simad_feature_guard_api_request')) {
         $code = simad_feature_code_for_path($path);
         if ($code === null) {
             return;
+        }
+        if (simad_feature_license_lockdown()) {
+            simad_feature_block($code, 'license_expired');
         }
         if (simad_feature_is_read_only()) {
             if (simad_feature_request_is_write()) {

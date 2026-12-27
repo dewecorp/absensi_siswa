@@ -159,6 +159,10 @@ if (!function_exists('simad_license_apply_remote_data')) {
         $params[] = 1;
         $pdo->prepare('UPDATE tb_app_license SET ' . implode(', ', $sets) . ', updated_at = NOW() WHERE id = ?')->execute($params);
 
+        // Status lisensi berubah: buang cache snapshot gate agar penegakan
+        // memakai data terbaru pada request yang sama.
+        unset($GLOBALS['SIMAD_FEATURE_LICENSE_SNAPSHOT_CACHE']);
+
         // Simpan token lisensi bertanda tangan (jika ada) untuk verifikasi offline.
         $token = $data['license_token'] ?? $data['certificate'] ?? $data['signed_token'] ?? null;
         if (is_array($token) || is_string($token)) {
@@ -387,6 +391,14 @@ if (!function_exists('simad_license_heartbeat')) {
         } catch (Throwable $e) {
             $profile = [];
         }
+
+        // Status masa aktif lisensi: dilaporkan agar Superadmin tahu pelanggan
+        // yang sudah melewati tanggal perpanjangan, termasuk saat masa tenggang.
+        $licenseSnapshot = function_exists('simad_feature_license_snapshot')
+            ? simad_feature_license_snapshot()
+            : [];
+        $readOnlyActive = function_exists('simad_feature_is_read_only') ? simad_feature_is_read_only() : false;
+        $lockdownActive = function_exists('simad_feature_license_lockdown') ? simad_feature_license_lockdown() : false;
         $profileValue = static function (array $row, array $keys): string {
             $normalized = [];
             foreach ($row as $key => $value) $normalized[strtolower((string) $key)] = $value;
@@ -419,6 +431,16 @@ if (!function_exists('simad_license_heartbeat')) {
             'update_status' => simad_license_update_status(),
             'monitoring_consent' => $consent ? 1 : 0,
             'manual' => $manual,
+            'license_status' => (string) ($licenseSnapshot['status'] ?? ($row['status'] ?? '')),
+            'license_type' => (string) ($licenseSnapshot['type'] ?? ($row['license_type'] ?? '')),
+            'license_ends_at' => !empty($licenseSnapshot['ends_at']) ? date('c', (int) $licenseSnapshot['ends_at']) : null,
+            'license_expired' => !empty($licenseSnapshot['expired']) ? 1 : 0,
+            'license_days_overdue' => (int) ($licenseSnapshot['days_overdue'] ?? 0),
+            'license_grace_days' => (int) ($licenseSnapshot['grace_days'] ?? 0),
+            'license_lock_at' => !empty($licenseSnapshot['lock_at']) ? date('c', (int) $licenseSnapshot['lock_at']) : null,
+            'license_locked' => !empty($licenseSnapshot['locked']) ? 1 : 0,
+            'read_only' => $readOnlyActive ? 1 : 0,
+            'lockdown' => $lockdownActive ? 1 : 0,
         ];
 
         $res = simad_license_http_post($pdo, '/api/v1/installation/heartbeat', $payload, false);
@@ -494,6 +516,7 @@ if (!function_exists('simad_license_sync')) {
         $domain = trim((string) ($local['domain'] ?? ''));
         if ($domain === '') $domain = trim((string) ($row['domain'] ?? ''));
         if ($domain === '') $domain = trim((string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+        $syncSnapshot = function_exists('simad_feature_license_snapshot') ? simad_feature_license_snapshot() : [];
         $payload = [
             'installation_id' => (string) ($row['installation_id'] ?? ''),
             'domain' => $domain,
@@ -501,6 +524,11 @@ if (!function_exists('simad_license_sync')) {
             'license_number' => (string) ($row['license_number'] ?? ($local['license_number'] ?? '')),
             'current_status' => (string) ($row['status'] ?? ''),
             'version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
+            'license_ends_at' => !empty($syncSnapshot['ends_at']) ? date('c', (int) $syncSnapshot['ends_at']) : null,
+            'license_expired' => !empty($syncSnapshot['expired']) ? 1 : 0,
+            'license_days_overdue' => (int) ($syncSnapshot['days_overdue'] ?? 0),
+            'read_only' => (function_exists('simad_feature_is_read_only') && simad_feature_is_read_only()) ? 1 : 0,
+            'lockdown' => (function_exists('simad_feature_license_lockdown') && simad_feature_license_lockdown()) ? 1 : 0,
         ];
 
         // Spec utama: POST /api/v1/license/validate

@@ -1016,6 +1016,35 @@ include __DIR__ . '/../templates/sidebar.php';
                     <span class="badge badge-<?= $statusBadge ?> px-3 py-2"><?= htmlspecialchars((string) $lic['status_label'], ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
                 <div class="card-body">
+                    <?php
+                        $licenseRenewal = function_exists('simad_feature_license_snapshot') ? simad_feature_license_snapshot() : null;
+                        $licenseRenewalExpired = is_array($licenseRenewal) && !empty($licenseRenewal['expired']);
+                        $licenseRenewalLocked = is_array($licenseRenewal) && !empty($licenseRenewal['locked']);
+                        $licenseRenewalDays = is_array($licenseRenewal) ? (int) ($licenseRenewal['days_overdue'] ?? 0) : 0;
+                        $licenseRenewalDaysLabel = $licenseRenewalDays > 0 ? ($licenseRenewalDays . ' hari') : 'hari ini';
+                        $licenseRenewalGraceLeft = (is_array($licenseRenewal) && !empty($licenseRenewal['in_grace']) && !empty($licenseRenewal['lock_at']))
+                            ? max(0, (int) ceil(((int) $licenseRenewal['lock_at'] - time()) / 86400))
+                            : 0;
+                    ?>
+                    <?php if ($licenseRenewalExpired): ?>
+                    <div class="alert <?= $licenseRenewalLocked ? 'alert-danger' : 'alert-warning' ?> border small mb-3">
+                        <div class="d-flex align-items-start">
+                            <i class="fas <?= $licenseRenewalLocked ? 'fa-lock' : 'fa-hourglass-half' ?> mr-2 mt-1"></i>
+                            <div>
+                                <strong><?= $licenseRenewalLocked ? 'Masa aktif lisensi berakhir dan sudah melewati masa tenggang.' : 'Masa aktif lisensi sudah berakhir.' ?></strong>
+                                <div class="mt-1">
+                                    Berakhir <strong><?= htmlspecialchars($licenseRenewalDaysLabel, ENT_QUOTES, 'UTF-8'); ?></strong> lalu.
+                                    <?php if ($licenseRenewalLocked): ?>
+                                        SIMAD dalam mode <?= function_exists('simad_feature_expired_mode') && simad_feature_expired_mode() === 'locked' ? '<strong>terkunci total</strong>' : '<strong>baca saja</strong>'; ?> sampai lisensi diperpanjang.
+                                    <?php else: ?>
+                                        Masa tenggang tersisa <strong><?= (int) $licenseRenewalGraceLeft; ?> hari</strong><?php if (!empty($licenseRenewal['lock_at'])): ?> (sampai <?= htmlspecialchars(date('d M Y', (int) $licenseRenewal['lock_at']), ENT_QUOTES, 'UTF-8'); ?>)<?php endif; ?>. Setelah itu input/ubah/hapus dinonaktifkan.
+                                    <?php endif; ?>
+                                </div>
+                                <div class="mt-1 small text-muted">Status keterlambatan perpanjangan ini juga dikirim otomatis ke Superadmin melalui heartbeat.</div>
+                            </div>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                     <div class="license-info-grid">
                             <div class="info-box">
                                 <div class="info-label">License Key / Token</div>

@@ -22,10 +22,13 @@ $licenseUrl = function_exists('app_url') ? app_url('admin/lisensi') : '/admin/li
 $reasonText = match ($reason) {
     'config_unavailable' => 'Konfigurasi paket belum tersedia atau tidak dapat diverifikasi.',
     'config_expired' => 'Cache konfigurasi paket sudah melewati batas toleransi offline.',
-    'read_only' => 'Masa uji SIMAD sudah berakhir. Input, ubah, dan hapus data dinonaktifkan sampai lisensi diaktivasi. Data lama tetap aman dan bisa dilihat, dicetak, serta diekspor.',
+    'read_only' => 'Masa aktif SIMAD sudah berakhir. Input, ubah, dan hapus data dinonaktifkan sampai lisensi diaktivasi/diperpanjang. Data lama tetap aman dan bisa dilihat, dicetak, serta diekspor.',
+    'license_expired' => 'Masa aktif lisensi sudah berakhir dan melewati masa tenggang. SIMAD dikunci sampai lisensi diperpanjang. Data tetap aman dan dapat diakses kembali setelah lisensi diperbarui.',
     default => 'Fitur ini tidak termasuk dalam paket langganan yang aktif.',
 };
 $isReadOnly = $reason === 'read_only';
+$isLockdown = $reason === 'license_expired';
+$isAccessBlocked = $isReadOnly || $isLockdown;
 ?>
 <!doctype html>
 <html lang="id">
@@ -55,8 +58,8 @@ $isReadOnly = $reason === 'read_only';
 </head>
 <body>
 <div class="card">
-    <span class="badge"><?= $isReadOnly ? 'Masa uji berakhir' : 'Paket perlu ditingkatkan' ?></span>
-    <h1><?= $isReadOnly ? 'SIMAD dalam mode baca saja' : 'Fitur ini belum tersedia pada paket Anda' ?></h1>
+    <span class="badge"><?= $isLockdown ? 'Lisensi berakhir' : ($isReadOnly ? 'Masa aktif berakhir' : 'Paket perlu ditingkatkan') ?></span>
+    <h1><?= $isLockdown ? 'Masa aktif lisensi berakhir' : ($isReadOnly ? 'SIMAD dalam mode baca saja' : 'Fitur ini belum tersedia pada paket Anda') ?></h1>
     <p><?= htmlspecialchars($reasonText, ENT_QUOTES, 'UTF-8') ?></p>
     <?php if ($feature !== ''): ?>
         <p>Kode fitur: <code><?= htmlspecialchars($feature, ENT_QUOTES, 'UTF-8') ?></code></p>
@@ -75,8 +78,8 @@ $isReadOnly = $reason === 'read_only';
             <a class="btn btn-primary" href="<?= htmlspecialchars($loginUrl, ENT_QUOTES, 'UTF-8') ?>">Masuk ke SIMAD</a>
         <?php endif; ?>
         <?php if (in_array($level, ['admin', 'super_admin'], true)): ?>
-            <?php if ($isReadOnly): ?>
-                <a class="btn btn-primary" href="<?= htmlspecialchars($licenseUrl, ENT_QUOTES, 'UTF-8') ?>">Aktivasi lisensi</a>
+            <?php if ($isAccessBlocked): ?>
+                <a class="btn btn-primary" href="<?= htmlspecialchars($licenseUrl, ENT_QUOTES, 'UTF-8') ?>"><?= $isLockdown ? 'Perpanjang lisensi' : 'Aktivasi lisensi' ?></a>
             <?php endif; ?>
             <a class="btn btn-secondary" href="<?= htmlspecialchars($registryUrl, ENT_QUOTES, 'UTF-8') ?>">Status fitur &amp; sinkronisasi</a>
         <?php endif; ?>

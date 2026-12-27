@@ -43,11 +43,22 @@ if (!isLoggedIn()) {
 // Get current page title
 $page_title = isset($page_title) ? $page_title : 'Dashboard';
 
-// Status masa uji / read-only (sebelum aktivasi lisensi)
+// Status masa uji / read-only / masa aktif lisensi
 $feature_trial = function_exists('simad_feature_trial_status') ? simad_feature_trial_status() : null;
-$show_license_banner = is_array($feature_trial)
-    && in_array((string) ($feature_trial['phase'] ?? ''), ['evaluation', 'restricted'], true)
-    && in_array($user_level, ['admin', 'kepala_madrasah', 'tata_usaha'], true);
+$feature_renewal = (is_array($feature_trial) && is_array($feature_trial['license'] ?? null))
+    ? $feature_trial['license']
+    : (function_exists('simad_feature_license_snapshot') ? simad_feature_license_snapshot() : null);
+$renewal_expired = is_array($feature_renewal) && !empty($feature_renewal['expired']);
+$renewal_locked = is_array($feature_renewal) && !empty($feature_renewal['locked']);
+$renewal_grace_days_left = 0;
+if (is_array($feature_renewal) && !empty($feature_renewal['in_grace']) && !empty($feature_renewal['lock_at'])) {
+    $renewal_grace_days_left = max(0, (int) ceil(((int) $feature_renewal['lock_at'] - time()) / 86400));
+}
+$show_license_banner = in_array($user_level, ['admin', 'kepala_madrasah', 'tata_usaha'], true)
+    && (
+        $renewal_expired
+        || (is_array($feature_trial) && in_array((string) ($feature_trial['phase'] ?? ''), ['evaluation', 'restricted'], true))
+    );
 
 // Kotak masuk balasan tiket Superadmin (untuk admin/kepala/TU). Throttle internal 5 menit.
 $support_inbox_unread = 0;
@@ -1408,17 +1419,30 @@ if ($__flash_success !== '' || $__flash_error !== ''):
             </nav>
 
             <?php if (!empty($show_license_banner)): ?>
-            <div class="simad-license-banner alert <?php echo $feature_trial['phase'] === 'restricted' ? 'alert-danger' : 'alert-warning'; ?> d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <?php
+                $renewal_days_overdue = is_array($feature_renewal) ? (int) ($feature_renewal['days_overdue'] ?? 0) : 0;
+                $renewal_days_label = $renewal_days_overdue > 0 ? ($renewal_days_overdue . ' hari') : 'hari ini';
+                $trial_restricted = is_array($feature_trial) && (string) ($feature_trial['phase'] ?? '') === 'restricted';
+                $banner_danger = $renewal_locked || ($trial_restricted && !$renewal_expired);
+            ?>
+            <div class="simad-license-banner alert <?php echo $banner_danger ? 'alert-danger' : 'alert-warning'; ?> d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <div>
-                    <i class="fas <?php echo $feature_trial['phase'] === 'restricted' ? 'fa-lock' : 'fa-hourglass-half'; ?> mr-2"></i>
-                    <?php if ($feature_trial['phase'] === 'restricted'): ?>
+                    <?php if ($renewal_locked): ?>
+                        <i class="fas fa-lock mr-2"></i>
+                        Masa aktif lisensi berakhir <strong><?php echo htmlspecialchars($renewal_days_label, ENT_QUOTES, 'UTF-8'); ?></strong> lalu dan melewati masa tenggang. SIMAD <strong>terkunci</strong> sampai lisensi diperpanjang.
+                    <?php elseif ($renewal_expired): ?>
+                        <i class="fas fa-hourglass-half mr-2"></i>
+                        Masa aktif lisensi berakhir <strong><?php echo htmlspecialchars($renewal_days_label, ENT_QUOTES, 'UTF-8'); ?></strong> lalu. Masa tenggang tersisa <strong><?php echo (int) $renewal_grace_days_left; ?> hari</strong>. Perpanjang sekarang sebelum input data dinonaktifkan.
+                    <?php elseif ($trial_restricted): ?>
+                        <i class="fas fa-lock mr-2"></i>
                         Masa uji berakhir. SIMAD berjalan <strong>mode baca saja</strong>: data tetap bisa dilihat, dicetak, dan diekspor, tetapi input/ubah/hapus dinonaktifkan sampai lisensi diaktivasi.
                     <?php else: ?>
+                        <i class="fas fa-hourglass-half mr-2"></i>
                         Masa uji SIMAD tersisa <strong><?php echo (int) $feature_trial['days_left']; ?> hari</strong>. Aktivasi lisensi sebelum masa uji berakhir agar input data tetap berjalan.
                     <?php endif; ?>
                 </div>
-                <a href="<?php echo htmlspecialchars(app_url('/admin/lisensi.php'), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm <?php echo $feature_trial['phase'] === 'restricted' ? 'btn-danger' : 'btn-warning'; ?>">
-                    Aktivasi Lisensi
+                <a href="<?php echo htmlspecialchars(app_url('/admin/lisensi.php'), ENT_QUOTES, 'UTF-8'); ?>" class="btn btn-sm <?php echo $banner_danger ? 'btn-danger' : 'btn-warning'; ?>">
+                    <?php echo $renewal_expired ? 'Perpanjang Lisensi' : 'Aktivasi Lisensi'; ?>
                 </a>
             </div>
             <?php endif; ?>
