@@ -454,6 +454,34 @@ if (!function_exists('simad_license_heartbeat')) {
     }
 }
 
+if (!function_exists('simad_license_heartbeat_after')) {
+    /**
+     * Kirim heartbeat otomatis setelah event penting (aktivasi, update,
+     * diagnosa, backup) agar Superadmin menerima metadata tanpa menunggu
+     * heartbeat manual/cron. Best-effort: tidak boleh menggagalkan aksi utama.
+     *
+     * Catatan: JANGAN dipanggil dari dalam simad_db_backup_run() atau
+     * simad_security_diagnostics_run() karena keduanya sudah dipicu oleh
+     * heartbeat -> akan terjadi rekursi.
+     */
+    function simad_license_heartbeat_after(PDO $pdo, string $reason = 'event'): ?array
+    {
+        try {
+            if (!function_exists('simad_license_heartbeat')) {
+                return null;
+            }
+            $res = simad_license_heartbeat($pdo, false);
+            if (is_array($res) && empty($res['ok'])) {
+                error_log('Auto heartbeat setelah ' . $reason . ' gagal: ' . (string) ($res['message'] ?? $res['error'] ?? 'unknown'));
+            }
+            return $res;
+        } catch (Throwable $e) {
+            error_log('Auto heartbeat setelah ' . $reason . ' error: ' . $e->getMessage());
+            return null;
+        }
+    }
+}
+
 if (!function_exists('simad_license_sync')) {
     function simad_license_sync(PDO $pdo, array $actor = [], bool $manual = false): array
     {

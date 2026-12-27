@@ -54,6 +54,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
         }
 
+        // Kirim heartbeat otomatis setelah backup agar status segera sampai ke
+        // Superadmin tanpa menunggu heartbeat manual/cron. Best-effort.
+        try {
+            if (!function_exists('simad_license_heartbeat_after')) {
+                $licenseFile = dirname(__DIR__) . '/features/license.php';
+                if (is_file($licenseFile)) {
+                    require_once $licenseFile;
+                }
+            }
+            if (function_exists('simad_license_heartbeat_after')) {
+                simad_license_heartbeat_after($pdo, 'backup');
+            }
+        } catch (Throwable $e) {
+            error_log('Auto heartbeat setelah backup gagal: ' . $e->getMessage());
+        }
+
         if ($isAjaxRequest) {
             $jsonResponse([
                 'ok' => $backupOk,

@@ -265,6 +265,8 @@ if ($request_method === 'POST' && $action === 'update_app') {
         }
         appSaveRuntimeSettings(['self_update_enabled' => false]);
         logActivity($pdo, (string) ($_SESSION['username'] ?? 'admin'), 'Update Aplikasi', 'Pembaruan bertanda tangan berhasil (' . (string) ($result['version'] ?? '') . ')');
+        // Kirim heartbeat otomatis agar Superadmin tahu versi terbaru sudah terpasang.
+        reportUpdateCompletion($pdo);
         $updateJsonSent = true;
         echo json_encode([
             'success' => true,

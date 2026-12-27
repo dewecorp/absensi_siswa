@@ -129,6 +129,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'type' => $res['ok'] ? 'success' : 'danger',
                 'text' => $res['message'] ?? ($res['ok'] ? 'Aktivasi berhasil.' : 'Aktivasi gagal.'),
             ];
+            if (!empty($res['ok']) && function_exists('simad_license_heartbeat_after')) {
+                simad_license_heartbeat_after($pdo, 'activation');
+            }
         } elseif ($action === 'sync') {
             $res = simad_license_sync($pdo, $actor, true);
             // Jika sync lisensi gagal tapi pull feature config berhasil, tetap beri info.
@@ -168,6 +171,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $actor
             );
             $_SESSION['license_flash'] = ['type' => $flashType, 'text' => $text];
+            if (function_exists('simad_license_heartbeat_after')) {
+                simad_license_heartbeat_after($pdo, 'diagnostics');
+            }
         } elseif ($action === 'database_backup') {
             if (!function_exists('simad_db_backup_run')) {
                 require_once dirname(__DIR__) . '/features/database_backup.php';
@@ -184,6 +190,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ? 'Backup database berhasil dibuat: ' . (string) ($res['file'] ?? '-') . ' (' . (string) ($res['size_label'] ?? '') . ').'
                     : (string) ($res['message'] ?? 'Backup database gagal dibuat.'),
             ];
+            if (function_exists('simad_license_heartbeat_after')) {
+                simad_license_heartbeat_after($pdo, 'backup');
+            }
         } elseif ($action === 'save_monitoring') {
             $enabled = isset($_POST['monitoring_consent']) && (string) $_POST['monitoring_consent'] === '1';
             simad_license_set_monitoring_consent($pdo, $enabled);
@@ -850,6 +859,10 @@ include __DIR__ . '/../templates/sidebar.php';
     .license-card-features .card-body,
     .license-card-history .card-body { padding: 0; }
 }
+@keyframes simadScanShimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+}
 </style>
 
 <div class="main-content">
@@ -1344,11 +1357,6 @@ include __DIR__ . '/../templates/sidebar.php';
         $securityFindings = is_array($securityLastScan['findings'] ?? null) ? $securityLastScan['findings'] : [];
         $securityMeta = is_array($securityLastScan['meta'] ?? null) ? $securityLastScan['meta'] : [];
 
-        $backupSettingsData = function_exists('simad_db_backup_settings') ? simad_db_backup_settings() : ['enabled' => false, 'interval_hours' => 24, 'retention_count' => 7];
-        $backupStatusData = function_exists('simad_db_backup_read_status') ? simad_db_backup_read_status() : null;
-        $backupHealthData = function_exists('simad_db_backup_health') ? simad_db_backup_health() : 'unknown';
-        $backupStatsData = function_exists('simad_db_backup_list_stats') ? simad_db_backup_list_stats() : ['count' => 0, 'total_size_label' => '0 B'];
-        $canOpenBackupPage = in_array($userLevel, ['admin', 'tata_usaha'], true);
     ?>
     <div class="row">
         <div class="col-12 mb-4">
@@ -1376,7 +1384,7 @@ include __DIR__ . '/../templates/sidebar.php';
                             <?php endif; ?>
                         </div>
                         <?php if ($canManage): ?>
-                        <form method="POST" class="d-inline">
+                        <form method="POST" class="d-inline" id="formSecurityScan">
                             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
                             <input type="hidden" name="action" value="security_scan">
                             <button type="submit" class="btn btn-primary btn-sm" <?= !$monitoringConsent ? 'title="Aktifkan consent monitoring agar laporan terkirim"' : '' ?>>
@@ -1448,57 +1456,6 @@ include __DIR__ . '/../templates/sidebar.php';
                             <div class="alert alert-success border small mt-3 mb-0"><i class="fas fa-check-circle mr-1"></i>Tidak ada temuan keamanan pada pemindaian terakhir.</div>
                         <?php endif; ?>
                     <?php endif; ?>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div class="row">
-        <div class="col-12 mb-4">
-            <div class="card shadow license-card" id="backup-database">
-                <div class="card-header license-card-header">
-                    <div class="license-card-heading">
-                        <span class="license-card-icon license-icon-slate"><i class="fas fa-database"></i></span>
-                        <div>
-                            <h6>Backup Database Lokal</h6>
-                            <div class="license-card-subtitle">Salinan database berkala untuk pemulihan jika terjadi masalah pada instalasi</div>
-                        </div>
-                    </div>
-                    <span class="badge badge-<?= $backupHealthData === 'ok' ? 'success' : ($backupHealthData === 'failed' ? 'danger' : 'secondary') ?>">
-                        <?= htmlspecialchars(strtoupper($backupHealthData), ENT_QUOTES, 'UTF-8') ?>
-                    </span>
-                </div>
-                <div class="card-body">
-                    <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: .75rem;">
-                        <div class="small text-muted" style="max-width: 720px;">
-                            Backup disimpan lokal di server SIMAD pada folder yang diblokir dari akses web. Yang dilaporkan ke Superadmin hanya status/metadata backup melalui heartbeat, bukan isi database.
-                            <div class="mt-1">
-                                Terakhir sukses:
-                                <strong><?= htmlspecialchars(is_array($backupStatusData) ? (string) ($backupStatusData['last_success_at'] ?? 'Belum pernah') : 'Belum pernah', ENT_QUOTES, 'UTF-8') ?></strong>
-                                &middot; <?= (int) ($backupStatsData['count'] ?? 0) ?> file (<?= htmlspecialchars((string) ($backupStatsData['total_size_label'] ?? '0 B'), ENT_QUOTES, 'UTF-8') ?>)
-                                &middot; otomatis: <?= !empty($backupSettingsData['enabled']) ? 'setiap ' . (int) $backupSettingsData['interval_hours'] . ' jam, retensi ' . (int) $backupSettingsData['retention_count'] . ' file' : 'nonaktif' ?>.
-                            </div>
-                            <?php if (is_array($backupStatusData) && !empty($backupStatusData['last_error']) && $backupHealthData === 'failed'): ?>
-                                <div class="text-danger mt-1" style="word-break: break-word;">Kesalahan terakhir: <?= htmlspecialchars((string) $backupStatusData['last_error'], ENT_QUOTES, 'UTF-8') ?></div>
-                            <?php endif; ?>
-                        </div>
-                        <div class="d-flex flex-wrap" style="gap: .5rem;">
-                            <?php if ($canManage): ?>
-                            <form method="POST" class="d-inline">
-                                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') ?>">
-                                <input type="hidden" name="action" value="database_backup">
-                                <button type="submit" class="btn btn-primary btn-sm">
-                                    <i class="fas fa-database mr-1"></i> Backup Sekarang
-                                </button>
-                            </form>
-                            <?php endif; ?>
-                            <?php if ($canOpenBackupPage): ?>
-                            <a href="backup_restore.php" class="btn btn-outline-secondary btn-sm">
-                                <i class="fas fa-hdd mr-1"></i> Kelola Backup &amp; Restore
-                            </a>
-                            <?php endif; ?>
-                        </div>
-                    </div>
                 </div>
             </div>
         </div>
@@ -1646,6 +1603,57 @@ include __DIR__ . '/../templates/sidebar.php';
     }
     confirmPostForm('formSyncLicense', 'Sinkronkan sekarang?', 'SIMAD akan mengambil status lisensi, paket, dan fitur terbaru dari Superadmin.');
     confirmPostForm('formCheckConnection', 'Periksa koneksi?', 'SIMAD akan menguji koneksi ke Superadmin.');
+
+    var scanForm = document.getElementById('formSecurityScan');
+    if (scanForm) {
+        var scanSubmitting = false;
+        scanForm.addEventListener('submit', function(e) {
+            e.preventDefault();
+            if (scanSubmitting) { return; }
+            if (typeof Swal === 'undefined') { scanForm.submit(); return; }
+            scanSubmitting = true;
+            var pct = 6, bar = null, pctLabel = null, timer = null;
+            var tick = function() {
+                if (pct < 90) {
+                    pct += Math.max(1, Math.round((90 - pct) / 12));
+                    if (pct > 90) { pct = 90; }
+                    if (bar) { bar.style.width = pct + '%'; }
+                    if (pctLabel) { pctLabel.textContent = pct + '%'; }
+                }
+            };
+            Swal.fire({
+                title: '',
+                html:
+                    '<div style="text-align:left;color:#0f172a;">' +
+                        '<div style="display:flex;align-items:center;gap:11px;margin-bottom:14px;">' +
+                            '<span style="width:38px;height:38px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;color:#1d4ed8;background:#eff6ff;font-size:15px;"><i class="fas fa-shield-alt"></i></span>' +
+                            '<div>' +
+                                '<div style="font-size:14px;font-weight:800;color:#0f172a;">Menjalankan diagnosa keamanan</div>' +
+                                '<div style="margin-top:2px;font-size:12px;color:#64748b;">Memindai file, access log, dan integritas instalasi…</div>' +
+                            '</div>' +
+                        '</div>' +
+                        '<div style="height:12px;overflow:hidden;border-radius:999px;background:#e2e8f0;box-shadow:inset 0 1px 2px rgba(15,23,42,.08);">' +
+                            '<div data-bar style="width:6%;height:100%;border-radius:999px;background:linear-gradient(90deg,#2563eb,#22c55e,#2563eb);background-size:200% 100%;transition:width .35s ease;animation:simadScanShimmer 1.4s linear infinite;"></div>' +
+                        '</div>' +
+                        '<div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;color:#64748b;font-size:11px;">' +
+                            '<span>Mohon tunggu, jangan tutup halaman.</span>' +
+                            '<strong data-pct style="color:#1d4ed8;">6%</strong>' +
+                        '</div>' +
+                    '</div>',
+                allowOutsideClick: false,
+                allowEscapeKey: false,
+                showConfirmButton: false,
+                didOpen: function() {
+                    var c = Swal.getHtmlContainer();
+                    bar = c ? c.querySelector('[data-bar]') : null;
+                    pctLabel = c ? c.querySelector('[data-pct]') : null;
+                    timer = window.setInterval(tick, 320);
+                },
+                willClose: function() { if (timer) { window.clearInterval(timer); } }
+            });
+            window.setTimeout(function() { scanForm.submit(); }, 200);
+        });
+    }
 
     var resetForm = document.getElementById('formResetLicenseLocal');
     if (resetForm) {
