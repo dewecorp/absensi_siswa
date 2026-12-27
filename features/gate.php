@@ -358,27 +358,46 @@ if (!function_exists('simad_feature_license_snapshot')) {
         }
 
         $type = strtolower(trim((string) (
-            $cfgLicense['type'] ?? $cfgLicense['license_type']
+            $row['license_type'] ?? $row['type']
+            ?? $cfgLicense['type'] ?? $cfgLicense['license_type']
             ?? $cfgSub['type'] ?? $cfgSub['license_type']
-            ?? $row['license_type'] ?? $row['type'] ?? $local['license_type'] ?? ''
+            ?? $local['license_type'] ?? ''
         )));
         $status = strtolower(trim((string) (
-            $cfgLicense['status'] ?? $cfgSub['status']
-            ?? $row['status'] ?? $local['license_status'] ?? ''
+            $row['status']
+            ?? $cfgLicense['status'] ?? $cfgSub['status']
+            ?? $local['license_status'] ?? ''
         )));
 
-        $endsRaw = $cfgLicense['ends_at'] ?? $cfgLicense['end_date']
+        $endsRaw = $row['ends_at']
+            ?? $cfgLicense['ends_at'] ?? $cfgLicense['end_date']
             ?? $cfgSub['ends_at'] ?? $cfgSub['end_date']
             ?? $cfgPackage['ends_at']
-            ?? $row['ends_at'] ?? $local['license_ends_at'] ?? null;
+            ?? $local['license_ends_at'] ?? null;
         $endsAt = simad_feature_parse_timestamp($endsRaw);
+
+        // Server Superadmin adalah sumber aturan masa tenggang. Timpa default env
+        // bila baris DB / paket bertanda tangan membawa offline_grace_days.
+        $graceRaw = $row['offline_grace_days']
+            ?? $cfgLicense['grace_days']
+            ?? $local['license_grace_days']
+            ?? null;
+        if ($graceRaw !== null && $graceRaw !== '' && is_numeric($graceRaw)) {
+            $grace = max(0, (int) $graceRaw);
+        }
 
         $activated = simad_feature_credentials_configured()
             || !empty($row['activated_at'])
             || !empty($local['license_activated_at'])
             || in_array($status, ['active', 'expired', 'grace_period', 'suspended', 'revoked'], true);
 
-        $forced = !empty($cfgLicense['read_only']) || !empty($config['read_only']) || !empty($cfgSub['read_only']);
+        // Paksa baca-saja dari paket bertanda tangan hanya bila status memang
+        // tidak aktif, agar cache lama tidak mengunci ulang lisensi yang baru
+        // diperpanjang lewat validasi/heartbeat sebelum config tersegarkan.
+        $forcedReadOnlyStatus = in_array($status, ['pending', 'pending_activation', 'expired', 'suspended', 'cancelled', 'revoked', 'terminated'], true);
+        $forced = (!empty($cfgLicense['read_only']) && $forcedReadOnlyStatus)
+            || !empty($config['read_only'])
+            || !empty($cfgSub['read_only']);
         $terminal = in_array($status, ['suspended', 'revoked', 'cancelled', 'terminated'], true);
         $noExpiry = in_array($type, ['perpetual', 'internal', 'lifetime'], true);
 
@@ -650,6 +669,12 @@ if (!function_exists('simad_feature_entitled')) {
         // Mode locked: semua fitur terpetakan ditutup sampai lisensi diperpanjang.
         if (simad_feature_license_lockdown()) {
             return false;
+        }
+        // Mode baca saja: menu/halaman tetap bisa dibuka untuk dibaca; guard
+        // memblokir semua aksi tulis. Mencegah menu ikut hilang saat paket
+        // sudah tidak mengirim fitur.
+        if (!empty(simad_feature_license_snapshot()['locked']) && simad_feature_expired_mode() === 'read_only') {
+            return true;
         }
         $client = simad_feature_client_config();
         if (!$client['enforce']) {

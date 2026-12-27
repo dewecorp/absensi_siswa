@@ -36,6 +36,7 @@ if (!function_exists('simad_license_schema')) {
                 activated_at DATETIME NULL,
                 starts_at DATETIME NULL,
                 ends_at DATETIME NULL,
+                offline_grace_days INT NULL,
                 payment_status VARCHAR(40) NULL,
                 user_limit INT NULL,
                 update_entitled TINYINT(1) NULL,
@@ -73,6 +74,7 @@ if (!function_exists('simad_license_schema')) {
             'monitoring_consent' => "ALTER TABLE tb_app_license ADD COLUMN monitoring_consent TINYINT(1) NOT NULL DEFAULT 0 AFTER last_validation_status",
             'last_heartbeat_at' => "ALTER TABLE tb_app_license ADD COLUMN last_heartbeat_at DATETIME NULL AFTER monitoring_consent",
             'trial_started_at' => "ALTER TABLE tb_app_license ADD COLUMN trial_started_at DATETIME NULL AFTER installed_at",
+            'offline_grace_days' => "ALTER TABLE tb_app_license ADD COLUMN offline_grace_days INT NULL AFTER ends_at",
         ];
         foreach ($extraCols as $col => $sql) {
             try {

@@ -115,6 +115,10 @@ if (!function_exists('simad_license_apply_remote_data')) {
             $license['update_entitled'] ?? $license['update_entitlement'] ?? $package['update_entitled'] ?? $data['update_entitled'] ?? $data['update_entitlement'] ?? null
         );
         $updateExpires = $license['update_expires_at'] ?? $package['update_expires_at'] ?? $data['update_expires_at'] ?? null;
+        $graceDaysRaw = $data['offline_grace_days'] ?? $license['grace_days'] ?? $license['offline_grace_days'] ?? null;
+        $graceDays = ($graceDaysRaw !== null && $graceDaysRaw !== '' && is_numeric($graceDaysRaw))
+            ? max(0, min(3650, (int) $graceDaysRaw))
+            : null;
         $licenseNumber = trim((string) ($data['license_number'] ?? $license['license_number'] ?? ''));
         $perpetualToken = $data['perpetual_token'] ?? $license['perpetual_token'] ?? null;
         $domain = trim((string) ($data['domain'] ?? ''));
@@ -127,12 +131,13 @@ if (!function_exists('simad_license_apply_remote_data')) {
             'package_name' => $pkgName !== '' ? $pkgName : ($row['package_name'] ?? null),
             'status' => $status !== '' ? $status : ($row['status'] ?? 'pending_activation'),
             'activated_at' => $activatedAt ?: ($row['activated_at'] ?? null),
-            'starts_at' => $starts ?: null,
-            'ends_at' => $ends ?: null,
-            'payment_status' => $payment ?: null,
-            'user_limit' => $userLimit,
-            'update_entitled' => $updateEntitled === null ? null : ($updateEntitled ? 1 : 0),
-            'update_expires_at' => $updateExpires ?: null,
+            'starts_at' => $starts ?: ($row['starts_at'] ?? null),
+            'ends_at' => $ends ?: ($row['ends_at'] ?? null),
+            'offline_grace_days' => $graceDays ?? ($row['offline_grace_days'] ?? null),
+            'payment_status' => $payment ?: ($row['payment_status'] ?? null),
+            'user_limit' => $userLimit ?? ($row['user_limit'] ?? null),
+            'update_entitled' => $updateEntitled === null ? ($row['update_entitled'] ?? null) : ($updateEntitled ? 1 : 0),
+            'update_expires_at' => $updateExpires ?: ($row['update_expires_at'] ?? null),
             'last_sync_at' => simad_license_now(),
             'last_validation_at' => simad_license_now(),
             'last_validation_status' => $status !== '' ? $status : 'unknown',
@@ -158,6 +163,23 @@ if (!function_exists('simad_license_apply_remote_data')) {
         }
         $params[] = 1;
         $pdo->prepare('UPDATE tb_app_license SET ' . implode(', ', $sets) . ', updated_at = NOW() WHERE id = ?')->execute($params);
+
+        // Cermin status lisensi ke file lokal (server-side). Dipakai gate sebagai
+        // fallback bila baris DB hilang/kosong, dan agar masa aktif tetap terbaca.
+        try {
+            $mirror = simad_license_local_read();
+            $mirror['installation_id'] = (string) ($row['installation_id'] ?? $mirror['installation_id'] ?? '');
+            $mirror['license_type'] = (string) ($fields['license_type'] ?? '');
+            $mirror['license_status'] = (string) ($fields['status'] ?? '');
+            $mirror['license_ends_at'] = !empty($fields['ends_at']) ? (string) $fields['ends_at'] : '';
+            $mirror['license_activated_at'] = !empty($fields['activated_at']) ? (string) $fields['activated_at'] : '';
+            $mirror['license_grace_days'] = isset($fields['offline_grace_days']) ? (int) $fields['offline_grace_days'] : null;
+            if ($mirror['installation_id'] !== '') {
+                simad_license_local_write($mirror);
+            }
+        } catch (Throwable $e) {
+            // non-fatal: DB tetap sumber utama
+        }
 
         // Status lisensi berubah: buang cache snapshot gate agar penegakan
         // memakai data terbaru pada request yang sama.
@@ -460,6 +482,20 @@ if (!function_exists('simad_license_heartbeat')) {
         }
 
         $data = is_array($res['data'] ?? null) ? $res['data'] : [];
+
+        // Heartbeat kini membawa status lisensi terbaru dari Superadmin.
+        // Terapkan bila ada agar klien mengikuti sumber kebenaran server.
+        if (!empty($data['license']) && is_array($data['license'])) {
+            try {
+                simad_license_apply_remote_data($pdo, [
+                    'license' => $data['license'],
+                    'offline_grace_days' => $data['offline_grace_days'] ?? ($data['license']['grace_days'] ?? null),
+                ], '');
+            } catch (Throwable $e) {
+                error_log('Heartbeat license apply failed: ' . $e->getMessage());
+            }
+        }
+
         try {
             if (function_exists('simad_security_diagnostics_auto_run')) {
                 simad_security_diagnostics_auto_run($pdo);
@@ -525,6 +561,7 @@ if (!function_exists('simad_license_sync')) {
             'current_status' => (string) ($row['status'] ?? ''),
             'version' => trim((string) @file_get_contents(dirname(__DIR__) . '/version.txt')) ?: '1.0.0',
             'license_ends_at' => !empty($syncSnapshot['ends_at']) ? date('c', (int) $syncSnapshot['ends_at']) : null,
+            'license_grace_days' => (int) ($syncSnapshot['grace_days'] ?? 0),
             'license_expired' => !empty($syncSnapshot['expired']) ? 1 : 0,
             'license_days_overdue' => (int) ($syncSnapshot['days_overdue'] ?? 0),
             'read_only' => (function_exists('simad_feature_is_read_only') && simad_feature_is_read_only()) ? 1 : 0,
