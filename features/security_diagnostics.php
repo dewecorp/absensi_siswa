@@ -679,6 +679,7 @@ if (!function_exists('simad_security_diagnostics_collect')) {
             $ip = trim((string) ($row['ip_address'] ?? ''));
             $action = trim((string) ($row['action'] ?? ''));
             $desc = trim((string) ($row['description'] ?? ''));
+            $text = $action . ' ' . $desc;
             // Deteksi hanya berdasarkan nama aksi. Deskripsi dapat memuat kata "hapus"
             // sebagai penjelasan input/import guru dan tidak boleh memicu temuan.
             $actionSample = substr($action !== '' ? $action : 'activity', 0, 120);
