@@ -530,11 +530,11 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
                 width: 54px !important;
                 height: 54px !important;
                 margin-bottom: 6px !important;
-                border-radius: 15px !important;
-                background: #ffffff !important;
-                padding: 5px !important;
-                border: 1.5px solid #e2e8f0 !important;
-                box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
+                border-radius: 0 !important;
+                background: transparent !important;
+                padding: 0 !important;
+                border: none !important;
+                box-shadow: none !important;
                 display: inline-block !important;
             }
             .card-header h5 {
@@ -691,13 +691,13 @@ $favicon_version = is_readable($favicon_path) ? (string)filemtime($favicon_path)
             .splash-logo-card {
                 width: 90px;
                 height: 90px;
-                border-radius: 24px;
-                background: #ffffff;
-                padding: 12px;
+                border-radius: 0;
+                background: transparent;
+                padding: 0;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+                box-shadow: none;
                 margin-bottom: 20px;
                 animation: splashPulse 2s ease-in-out infinite;
             }
