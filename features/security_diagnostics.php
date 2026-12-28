@@ -679,11 +679,11 @@ if (!function_exists('simad_security_diagnostics_collect')) {
             $ip = trim((string) ($row['ip_address'] ?? ''));
             $action = trim((string) ($row['action'] ?? ''));
             $desc = trim((string) ($row['description'] ?? ''));
-            $text = $action . ' ' . $desc;
-            // Hanya nama aksi yang dikirim; deskripsi bebas bisa memuat nama/data siswa.
+            // Deteksi hanya berdasarkan nama aksi. Deskripsi dapat memuat kata "hapus"
+            // sebagai penjelasan input/import guru dan tidak boleh memicu temuan.
             $actionSample = substr($action !== '' ? $action : 'activity', 0, 120);
             $createdAt = (string) ($row['created_at'] ?? '');
-            $isDestructive = (bool) preg_match('/hapus|delete|drop|truncate|reset|restore|rollback|pulihkan/i', $text);
+            $isDestructive = (bool) preg_match('/^(hapus|bulk hapus|delete|drop|truncate|reset|restore|rollback|pulihkan)(\s|$)/i', $action);
             $isFailed = (bool) preg_match('/unauthorized|tidak berhak|akses ditolak|permission denied|invalid|gagal|failed|csrf/i', $text);
             if ($isDestructive) {
                 $key = $user . '|' . $ip;
