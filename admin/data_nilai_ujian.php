@@ -390,7 +390,7 @@ require_once '../templates/sidebar.php';
                                                                 data-nilai-tertinggi="<?= htmlspecialchars($data['nilai_tertinggi'], ENT_QUOTES) ?>">
                                                                 <i class="fas fa-edit"></i>
                                                             </button>
-                                                            <form method="POST" class="d-inline" onsubmit="return confirm('Hapus data nilai ujian ini?')">
+                                                            <form method="POST" class="d-inline form-hapus-nilai">
                                                                 <input type="hidden" name="action" value="hapus">
                                                                 <input type="hidden" name="id_rekap_nilai_ujian" value="<?= (int)$data['id_rekap_nilai_ujian'] ?>">
                                                                 <button type="submit" class="btn btn-danger btn-sm" title="Hapus"><i class="fas fa-trash"></i></button>
@@ -578,6 +578,31 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_tahun_ajaran').value = this.dataset.tahunAjaran || '';
             document.getElementById('edit_nilai_terendah').value = this.dataset.nilaiTerendah || '';
             document.getElementById('edit_nilai_tertinggi').value = this.dataset.nilaiTertinggi || '';
+        });
+    });
+
+    document.querySelectorAll('.form-hapus-nilai').forEach(function(form) {
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            var formEl = this;
+            if (typeof Swal === 'undefined') {
+                formEl.submit();
+                return;
+            }
+            Swal.fire({
+                title: 'Konfirmasi Hapus',
+                text: 'Hapus data nilai ujian ini?',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#d33',
+                cancelButtonColor: '#6c757d',
+                confirmButtonText: 'Ya, Hapus!',
+                cancelButtonText: 'Batal'
+            }).then(function(result) {
+                if (result.isConfirmed) {
+                    formEl.submit();
+                }
+            });
         });
     });
 });
