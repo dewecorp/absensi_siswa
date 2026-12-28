@@ -217,7 +217,12 @@ function importTeachersFromExcelFile($filePath) {
                 $nuptk = trim((string)($row[1] ?? ''));
                 $tempat_lahir = trim((string)($row[2] ?? ''));
                 $tanggal_lahir = trim((string)($row[3] ?? ''));
-                $jenis_kelamin = trim((string)($row[4] ?? ''));
+                // Format impor guru wajib satu karakter: L atau P.
+                $jenis_kelamin = strtoupper(trim((string)($row[4] ?? '')));
+                if ($jenis_kelamin !== '' && !in_array($jenis_kelamin, ['L', 'P'], true)) {
+                    $errors[] = "Row " . ($index + 2) . ": Jenis Kelamin harus diisi L atau P";
+                    continue;
+                }
                 if (count($row) >= 7) {
                     $pendidikan = normalizeGuruPendidikan(trim((string)($row[5] ?? '')));
                     $tmt = !empty(trim((string)($row[6] ?? ''))) ? trim((string)($row[6])) : null;

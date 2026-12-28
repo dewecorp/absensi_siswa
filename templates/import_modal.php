@@ -39,6 +39,7 @@ if ($import_kelas_id <= 0 && isset($_GET['kelas_id'])) {
                             <?php if($import_type == 'guru'): ?>
                                 Kolom: Nama Guru, NUPTK, Tempat Lahir, Tanggal Lahir, Jenis Kelamin, Pendidikan (opsional: SLTA, D1, D2, D3, S1, S2, S3), Password.<br>
                                 File lama dengan 6 kolom (tanpa Pendidikan) tetap bisa diimpor; pendidikan dikosongkan.<br>
+                                Jenis kelamin wajib diisi satu huruf: L atau P. Teks laki-laki/perempuan ditolak.<br>
                                 Catatan: Wali kelas diatur di Data Kelas.
                             <?php elseif($import_type == 'siswa'): ?>
                                 Kolom yang dibutuhkan: Nama Siswa, NISN, Jenis Kelamin (L/P), Tempat Lahir, Tanggal Lahir (YYYY-MM-DD), Orang Tua/Wali, Kelas ID<br>
