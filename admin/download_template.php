@@ -30,20 +30,31 @@ try {
     $type = $_GET['type'] ?? '';
     if (!$type || $type === '') $type = 'siswa';
     $kelas_id = $_GET['kelas_id'] ?? $_GET['class_id'] ?? '';
-    $kelas_name = '';
+    $kelas = null;
 
-    if ($kelas_id) {
-        $stmt = $pdo->prepare("SELECT nama_kelas FROM tb_kelas WHERE id_kelas = ?");
+    if ($kelas_id !== '' && $kelas_id !== null) {
+        $stmt = $pdo->prepare("SELECT id_kelas, nama_kelas FROM tb_kelas WHERE id_kelas = ?");
         $stmt->execute([$kelas_id]);
-        $kelas_name = $stmt->fetchColumn();
+        $kelas = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
     }
 
     $spreadsheet = new Spreadsheet();
     $sheet = $spreadsheet->getActiveSheet();
 
     if ($type === 'siswa') {
-        // Student Template
-        $safe_kelas_name = $kelas_name ? str_replace(' ', '_', strtolower($kelas_name)) : 'semua';
+        // Template per kelas: wajib kelas valid agar nama file & ID Kelas sesuai kelas.
+        if (!$kelas) {
+            http_response_code(400);
+            die('Pilih kelas terlebih dahulu untuk mengunduh template impor siswa.');
+        }
+
+        $kelas_id_actual = (int) $kelas['id_kelas'];
+        $kelas_name = trim((string) $kelas['nama_kelas']);
+        $safe_kelas_name = strtolower(preg_replace('/[^A-Za-z0-9]+/', '_', $kelas_name));
+        $safe_kelas_name = trim($safe_kelas_name, '_');
+        if ($safe_kelas_name === '') {
+            $safe_kelas_name = 'kelas_' . $kelas_id_actual;
+        }
         $filename = 'template_impor_siswa_kelas_' . $safe_kelas_name . '.xlsx';
         $headers = [
             'Nama Siswa',
@@ -64,11 +75,11 @@ try {
         $sheet->setCellValue('D2', 'Jakarta');
         $sheet->setCellValue('E2', '2010-01-01');
         $sheet->setCellValue('F2', 'Slamet');
-        $sheet->setCellValue('G2', $kelas_id ?: '1');
+        $sheet->setCellValue('G2', $kelas_id_actual);
         
         $sheet->getComment('C1')->getText()->createTextRun('Isi dengan L untuk Laki-laki atau P untuk Perempuan');
         $sheet->getComment('E1')->getText()->createTextRun('Gunakan format TAHUN-BULAN-HARI (contoh: 2010-05-20)');
-        $sheet->getComment('G1')->getText()->createTextRun('ID Kelas bisa dilihat di menu Data Kelas');
+        $sheet->getComment('G1')->getText()->createTextRun('ID Kelas: ' . $kelas_id_actual . ' (' . $kelas_name . '). Jangan ubah.');
 
     } else if ($type === 'guru') {
         // Teacher Template

@@ -669,17 +669,35 @@
     
     <!-- Import Modal JavaScript -->
     <script>
+    function simadImportKelasId() {
+        var id = $('#importModal').attr('data-kelas-id');
+        if ((!id || parseInt(id, 10) <= 0) && window.SIMAD_IMPORT_KELAS_ID) {
+            id = window.SIMAD_IMPORT_KELAS_ID;
+        }
+        return (id && parseInt(id, 10) > 0) ? parseInt(id, 10) : 0;
+    }
+    function simadTemplateUrl(type, kelasId) {
+        if (type === 'guru') {
+            return '../assets/templates/template_impor_guru.xlsx';
+        }
+        var kid = parseInt(kelasId, 10);
+        if (kid > 0) {
+            return 'download_template.php?type=siswa&kelas_id=' + encodeURIComponent(kid);
+        }
+        return '../assets/templates/template_impor_siswa.xlsx';
+    }
     // Fungsi untuk mengatur tipe impor untuk modal
-    function setImportType(type) {
+    function setImportType(type, kelasId) {
+        var $modal = $('#importModal');
         // Perbarui bidang input tersembunyi modal impor dengan tipe impor
-        $('#importModal #importType').val(type);
+        $modal.find('#importType').val(type);
+        if (kelasId !== undefined && kelasId !== null && kelasId !== '') {
+            $modal.attr('data-kelas-id', parseInt(kelasId, 10) || 0);
+        }
 
-        // Template statis tanpa sesi/PHP agar unduhan tidak bisa macet.
-        var templateUrl = (type === 'guru')
-            ? '../assets/templates/template_impor_guru.xlsx'
-            : '../assets/templates/template_impor_siswa.xlsx';
+        var templateUrl = simadTemplateUrl(type, simadImportKelasId());
 
-        var $dl = $('#importModal #downloadTemplateLink');
+        var $dl = $modal.find('#downloadTemplateLink');
         try { $dl.attr('href', templateUrl); } catch (e) {}
         try { $dl.removeAttr('target'); } catch (e) {}
         try { $dl.removeAttr('download'); } catch (e) {}
@@ -696,9 +714,7 @@
     // Kunci ulang href unduh setiap modal impor dibuka (anti-timpa reset/JS lain).
     $(document).on('show.bs.modal', '#importModal', function() {
         var t = $('#importModal #importType').val() || 'siswa';
-        var u = (t === 'guru')
-            ? '../assets/templates/template_impor_guru.xlsx'
-            : '../assets/templates/template_impor_siswa.xlsx';
+        var u = simadTemplateUrl(t, simadImportKelasId());
         var dl = document.getElementById('downloadTemplateLink');
         if (dl) { dl.setAttribute('href', u); dl.removeAttribute('target'); dl.removeAttribute('download'); }
         try {
@@ -714,16 +730,21 @@
         e.stopPropagation();
         var url = $(this).attr('href');
         if (!url) return false;
-        var fname = url.split('/').pop().split('?')[0] || 'template.xlsx';
+        var urlName = url.split('/').pop().split('?')[0] || 'template.xlsx';
+        if (urlName === 'download_template.php') urlName = 'template_impor_siswa.xlsx';
         fetch(url, { credentials: 'same-origin' }).then(function(r) {
             if (!r.ok) throw new Error('HTTP ' + r.status);
-            return r.blob();
-        }).then(function(b) {
-            var blob = (b.size > 0) ? b : null;
+            var fname = urlName;
+            var cd = r.headers.get('Content-Disposition') || '';
+            var m = cd.match(/filename="?([^";]+)"?/i);
+            if (m && m[1]) { fname = m[1].trim(); }
+            return r.blob().then(function(b) { return { blob: b, filename: fname }; });
+        }).then(function(res) {
+            var blob = (res.blob && res.blob.size > 0) ? res.blob : null;
             if (!blob) throw new Error('empty');
             var a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = fname;
+            a.download = res.filename || urlName;
             document.body.appendChild(a);
             a.click();
             setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 800);

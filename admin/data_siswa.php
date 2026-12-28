@@ -433,7 +433,7 @@ include '../templates/sidebar.php';
                                 <?php if ($selected_kelas_id > 0): ?>
                                 <div class="d-none d-md-block">
                                     <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addModal">Tambah Siswa</button>
-                                    <button type="button" class="btn btn-info" data-toggle="modal" data-target="#importModal" onclick="setImportType('siswa')"><i class="fas fa-file-import"></i> Impor Excel</button>
+                                    <button type="button" class="btn btn-info" data-toggle="modal" data-target="#importModal" onclick="setImportType('siswa', <?php echo (int)$selected_kelas_id; ?>)"><i class="fas fa-file-import"></i> Impor Excel</button>
                                     <a href="cetak_qr_siswa.php?kelas=<?php echo $selected_kelas_id; ?>" target="_blank" class="btn btn-dark"><i class="fas fa-print"></i> Cetak QR Kelas</a>
                                     <button type="button" class="btn btn-success" onclick="exportStudentsToExcel()"><i class="fas fa-file-excel"></i> Ekspor Excel</button>
                                     <button type="button" class="btn btn-warning" onclick="exportStudentsToPDF()"><i class="fas fa-file-pdf"></i> Ekspor PDF</button>
@@ -448,7 +448,7 @@ include '../templates/sidebar.php';
                                         </button>
                                         <div class="dropdown-menu dropdown-menu-right w-100" aria-labelledby="actionMenuButton">
                                             <a class="dropdown-item" href="#" data-toggle="modal" data-target="#addModal"><i class="fas fa-plus mr-2"></i> Tambah Siswa</a>
-                                            <a class="dropdown-item" href="#" data-toggle="modal" data-target="#importModal" onclick="setImportType('siswa')"><i class="fas fa-file-import mr-2"></i> Impor Excel</a>
+                                            <a class="dropdown-item" href="#" data-toggle="modal" data-target="#importModal" onclick="setImportType('siswa', <?php echo (int)$selected_kelas_id; ?>)"><i class="fas fa-file-import mr-2"></i> Impor Excel</a>
                                             <a class="dropdown-item" href="cetak_qr_siswa.php?kelas=<?php echo $selected_kelas_id; ?>" target="_blank"><i class="fas fa-print mr-2"></i> Cetak QR Kelas</a>
                                             <a class="dropdown-item" href="#" onclick="exportStudentsToExcel()"><i class="fas fa-file-excel mr-2"></i> Ekspor Excel</a>
                                             <a class="dropdown-item" href="#" onclick="exportStudentsToPDF()"><i class="fas fa-file-pdf mr-2"></i> Ekspor PDF</a>
@@ -861,6 +861,7 @@ $(document).on("click", ".delete-btn", function(e) {
 });';
 
 // Include the import modal
+$import_type = 'siswa';
 include '../templates/import_modal.php';
 ?>
 

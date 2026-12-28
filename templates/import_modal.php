@@ -8,11 +8,15 @@ if (!isAuthorized(['admin'])) {
     redirect('../login.php');
 }
 
-$import_type = isset($_GET['type']) ? $_GET['type'] : '';
+$import_type = isset($_GET['type']) ? $_GET['type'] : (isset($import_type) ? $import_type : '');
+$import_kelas_id = isset($selected_kelas_id) ? (int) $selected_kelas_id : 0;
+if ($import_kelas_id <= 0 && isset($_GET['kelas_id'])) {
+    $import_kelas_id = (int) $_GET['kelas_id'];
+}
 ?>
 
 <!-- Import Modal -->
-<div class="modal fade" id="importModal" tabindex="-1" role="dialog" aria-labelledby="importModalLabel" aria-hidden="true">
+<div class="modal fade" id="importModal" tabindex="-1" role="dialog" aria-labelledby="importModalLabel" aria-hidden="true" data-kelas-id="<?php echo $import_kelas_id; ?>">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
             <div class="modal-header">
@@ -37,7 +41,8 @@ $import_type = isset($_GET['type']) ? $_GET['type'] : '';
                                 File lama dengan 6 kolom (tanpa Pendidikan) tetap bisa diimpor; pendidikan dikosongkan.<br>
                                 Catatan: Wali kelas diatur di Data Kelas.
                             <?php elseif($import_type == 'siswa'): ?>
-                                Kolom yang dibutuhkan: Nama Siswa, NISN, Jenis Kelamin (L/P), Tempat Lahir, Tanggal Lahir (YYYY-MM-DD), Orang Tua/Wali, Kelas ID
+                                Kolom yang dibutuhkan: Nama Siswa, NISN, Jenis Kelamin (L/P), Tempat Lahir, Tanggal Lahir (YYYY-MM-DD), Orang Tua/Wali, Kelas ID<br>
+                                Template diunduh sesuai kelas yang sedang dipilih (nama file dan Kelas ID mengikuti kelas tersebut).
                             <?php endif; ?>
                         </small>
                     </div>
@@ -52,9 +57,13 @@ $import_type = isset($_GET['type']) ? $_GET['type'] : '';
                 </div>
                 <div class="modal-footer bg-whitesmoke br">
                     <?php
-                    $initial_url = ($import_type === 'guru')
-                        ? "../assets/templates/template_impor_guru.xlsx"
-                        : "../assets/templates/template_impor_siswa.xlsx";
+                    if ($import_type === 'guru') {
+                        $initial_url = "../assets/templates/template_impor_guru.xlsx";
+                    } elseif ($import_kelas_id > 0) {
+                        $initial_url = "download_template.php?type=siswa&kelas_id=" . $import_kelas_id;
+                    } else {
+                        $initial_url = "../assets/templates/template_impor_siswa.xlsx";
+                    }
                     ?>
                     <a href="<?php echo $initial_url; ?>" id="downloadTemplateLink" class="btn btn-primary">Unduh Template Excel</a>
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
