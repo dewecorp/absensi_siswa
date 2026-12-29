@@ -684,7 +684,10 @@ if (!function_exists('simad_security_diagnostics_collect')) {
             // sebagai penjelasan input/import guru dan tidak boleh memicu temuan.
             $actionSample = substr($action !== '' ? $action : 'activity', 0, 120);
             $createdAt = (string) ($row['created_at'] ?? '');
-            $isDestructive = (bool) preg_match('/^(hapus|bulk hapus|delete|drop|truncate|reset|restore|rollback|pulihkan)(\s|$)/i', $action);
+            $isBulkAdminAction = (bool) preg_match('/^bulk\s+(hapus|delete|reset|restore)/i', $action);
+            // Bulk action dari admin adalah operasi resmi dari fitur aplikasi,
+            // bukan indikator serangan. Jangan masukkan ke deteksi mencurigakan.
+            $isDestructive = !$isBulkAdminAction && (bool) preg_match('/^(hapus|delete|drop|truncate|reset|restore|rollback|pulihkan)(\s|$)/i', $action);
             $isFailed = (bool) preg_match('/unauthorized|tidak berhak|akses ditolak|permission denied|invalid|gagal|failed|csrf/i', $text);
             if ($isDestructive) {
                 $key = $user . '|' . $ip;
