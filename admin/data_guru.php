@@ -1569,7 +1569,7 @@ $(document).ready(function() {
 function setImportType(type) {
     $('#importModal input[name=\"import_type\"]').val(type);
     var templateUrl = (type === 'guru')
-        ? '../assets/templates/template_impor_guru.xlsx'
+        ? 'download_template.php?type=guru'
         : '../assets/templates/template_impor_siswa.xlsx';
     var dl = document.getElementById('downloadTemplateLink');
     if (dl) { dl.setAttribute('href', templateUrl); dl.removeAttribute('target'); dl.removeAttribute('download'); }

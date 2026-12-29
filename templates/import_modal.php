@@ -59,7 +59,7 @@ if ($import_kelas_id <= 0 && isset($_GET['kelas_id'])) {
                 <div class="modal-footer bg-whitesmoke br">
                     <?php
                     if ($import_type === 'guru') {
-                        $initial_url = "../assets/templates/template_impor_guru.xlsx";
+                        $initial_url = "download_template.php?type=guru";
                     } elseif ($import_kelas_id > 0) {
                         $initial_url = "download_template.php?type=siswa&kelas_id=" . $import_kelas_id;
                     } else {

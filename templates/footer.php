@@ -678,7 +678,7 @@
     }
     function simadTemplateUrl(type, kelasId) {
         if (type === 'guru') {
-            return '../assets/templates/template_impor_guru.xlsx';
+            return 'download_template.php?type=guru';
         }
         var kid = parseInt(kelasId, 10);
         if (kid > 0) {
