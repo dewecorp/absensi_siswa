@@ -253,6 +253,7 @@ function importTeachersFromExcelFile($filePath) {
         $rowCount = 0;
         $duplicateCount = 0;
         $errors = [];
+        $seenNuptk = [];
         
         foreach ($rows as $index => $row) {
             // Minimal 6 kolom (format lama). Format baru +1: Pendidikan sebelum Password.
@@ -294,6 +295,11 @@ function importTeachersFromExcelFile($filePath) {
                     $errors[] = "Row " . ($index + 2) . ": Missing required fields (Nama Guru or NUPTK)";
                     continue;
                 }
+                if (isset($seenNuptk[$nuptk])) {
+                    $errors[] = "Row " . ($index + 2) . ": NUPTK " . $nuptk . " sama dengan baris " . $seenNuptk[$nuptk] . ". Gunakan NUPTK unik untuk setiap guru.";
+                    continue;
+                }
+                $seenNuptk[$nuptk] = $index + 2;
                 
                 // Handle empty birth date - if tanggal_lahir is empty, set to NULL
                 $tanggal_lahir_val = !empty($tanggal_lahir) ? $tanggal_lahir : NULL;
