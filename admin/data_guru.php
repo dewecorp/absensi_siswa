@@ -828,8 +828,9 @@ $total_guru = count($teachers);
 $total_laki = 0;
 $total_perempuan = 0;
 foreach ($teachers as $t) {
-    if ($t['jenis_kelamin'] == 'Laki-laki') $total_laki++;
-    elseif ($t['jenis_kelamin'] == 'Perempuan') $total_perempuan++;
+    $jenis_kelamin_guru = strtoupper(trim((string)($t['jenis_kelamin'] ?? '')));
+    if (in_array($jenis_kelamin_guru, ['L', 'LAKI-LAKI', 'LAKI', 'PRIA'], true)) $total_laki++;
+    elseif (in_array($jenis_kelamin_guru, ['P', 'PEREMPUAN', 'WANITA'], true)) $total_perempuan++;
 }
 
 // DEBUG: Check after data fetching
