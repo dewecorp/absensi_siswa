@@ -196,7 +196,9 @@ function importStudentsFromExcel($filePath) {
 function ensureGuruImportSchema(PDO $pdo): void {
     // Pastikan enum database sama dengan format template: hanya L/P.
     try {
-        // Konversi nilai lama sebelum ubah ENUM, agar tidak terkena warning truncation.
+        // Ubah sementara ke VARCHAR. Ini menangani instalasi lama yang memakai
+        // ENUM('laki-laki','perempuan') sebelum dikonversi ke format L/P.
+        $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin VARCHAR(20) DEFAULT NULL");
         $pdo->exec("UPDATE tb_guru SET jenis_kelamin = CASE
             WHEN LOWER(TRIM(jenis_kelamin)) IN ('laki-laki','laki','pria','l') THEN 'L'
             WHEN LOWER(TRIM(jenis_kelamin)) IN ('perempuan','wanita','p') THEN 'P'
