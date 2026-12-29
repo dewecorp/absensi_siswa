@@ -812,6 +812,8 @@
                     }
                     if (response.failed_rows !== undefined) {
                         message += '<br>- Data gagal disimpan: ' + response.failed_rows + ' baris';
+                    } else if (response.errors && response.errors.length > 0) {
+                        message += '<br>- Data gagal disimpan: ' + response.errors.length + ' baris';
                     }
                     if (response.errors && response.errors.length > 0) {
                         message += '<br><strong>Kesalahan:</strong><br>' + response.errors.join('<br>');

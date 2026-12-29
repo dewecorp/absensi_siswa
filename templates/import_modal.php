@@ -37,7 +37,7 @@ if ($import_kelas_id <= 0 && isset($_GET['kelas_id'])) {
                             Format yang didukung: XLS, XLSX<br>
                             Ukuran maksimal file: 5MB<br>
                             <?php if($import_type == 'guru'): ?>
-                                Kolom: Nama Guru, NUPTK, Tempat Lahir, Tanggal Lahir, Jenis Kelamin, Pendidikan (opsional: SLTA, D1, D2, D3, S1, S2, S3), Password.<br>
+                                Kolom: Nama Guru, NUPTK, Tempat Lahir, Tanggal Lahir, Jenis Kelamin (L/P), Pendidikan, TMT (Tanggal Mulai Tugas), Mengajar Kelas (ID/nama dipisahkan koma), Password.<br>
                                 File lama dengan 6 kolom (tanpa Pendidikan) tetap bisa diimpor; pendidikan dikosongkan.<br>
                                 Jenis kelamin wajib diisi satu huruf: L atau P. Teks laki-laki/perempuan ditolak.<br>
                                 Catatan: Wali kelas diatur di Data Kelas.

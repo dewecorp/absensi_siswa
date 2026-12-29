@@ -193,10 +193,52 @@ function importStudentsFromExcel($filePath) {
 /**
  * Import teachers from Excel using PhpSpreadsheet
  */
+function ensureGuruImportSchema(PDO $pdo): void {
+    // Pastikan enum database sama dengan format template: hanya L/P.
+    try {
+        // Konversi nilai lama sebelum ubah ENUM, agar tidak terkena warning truncation.
+        $pdo->exec("UPDATE tb_guru SET jenis_kelamin = CASE
+            WHEN LOWER(TRIM(jenis_kelamin)) IN ('laki-laki','laki','pria','l') THEN 'L'
+            WHEN LOWER(TRIM(jenis_kelamin)) IN ('perempuan','wanita','p') THEN 'P'
+            ELSE NULL END");
+        $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin ENUM('L','P') DEFAULT NULL");
+    } catch (PDOException $e) {
+        error_log('ensureGuruImportSchema jenis_kelamin: ' . $e->getMessage());
+    }
+    ensureTbGuruPendidikanColumn($pdo);
+    ensureTbGuruTmtColumn($pdo);
+}
+
+function normalizeGuruImportDate(?string $date): ?string {
+    return normalizeDateForImport($date);
+}
+
+function normalizeGuruImportClasses(?string $value): ?string {
+    $value = trim((string)$value);
+    if ($value === '') return null;
+    $items = preg_split('/[,;|]+/', $value);
+    $ids = [];
+    global $pdo;
+    foreach ($items as $item) {
+        $item = trim($item);
+        if ($item === '') continue;
+        if (ctype_digit($item)) {
+            $stmt = $pdo->prepare('SELECT id_kelas FROM tb_kelas WHERE id_kelas = ? LIMIT 1');
+            $stmt->execute([(int)$item]);
+        } else {
+            $stmt = $pdo->prepare('SELECT id_kelas FROM tb_kelas WHERE nama_kelas = ? LIMIT 1');
+            $stmt->execute([$item]);
+        }
+        $id = $stmt->fetchColumn();
+        if ($id !== false) $ids[] = (int)$id;
+    }
+    return $ids ? json_encode(array_values(array_unique($ids))) : null;
+}
+
 function importTeachersFromExcelFile($filePath) {
     global $pdo;
     
-    ensureTbGuruPendidikanColumn($pdo);
+    ensureGuruImportSchema($pdo);
 
     try {
         $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($filePath);
@@ -217,25 +259,30 @@ function importTeachersFromExcelFile($filePath) {
                 $nuptk = trim((string)($row[1] ?? ''));
                 $tempat_lahir = trim((string)($row[2] ?? ''));
                 $tanggal_lahir = trim((string)($row[3] ?? ''));
+                $tanggal_lahir = normalizeGuruImportDate($tanggal_lahir);
                 // Format impor guru wajib satu karakter: L atau P.
                 $jenis_kelamin = strtoupper(trim((string)($row[4] ?? '')));
                 if ($jenis_kelamin !== '' && !in_array($jenis_kelamin, ['L', 'P'], true)) {
                     $errors[] = "Row " . ($index + 2) . ": Jenis Kelamin harus diisi L atau P";
                     continue;
                 }
-                if (count($row) >= 7) {
-                    $pendidikan = normalizeGuruPendidikan(trim((string)($row[5] ?? '')));
-                    $tmt = !empty(trim((string)($row[6] ?? ''))) ? trim((string)($row[6])) : null;
-                    if (count($row) >= 8) {
-                        $password = trim((string)($row[7] ?? ''));
-                    } else {
-                        $password = trim((string)($row[6] ?? ''));
-                        $tmt = null;
-                    }
-                } else {
+                $pendidikan = normalizeGuruPendidikan(trim((string)($row[5] ?? '')));
+                $tmt = normalizeGuruImportDate($row[6] ?? '');
+                $mengajar = normalizeGuruImportClasses($row[7] ?? '');
+                $password = trim((string)($row[8] ?? ''));
+                // Kompatibel dengan format lama 6/7/8 kolom.
+                if (count($row) === 6) {
                     $pendidikan = null;
                     $tmt = null;
+                    $mengajar = null;
                     $password = trim((string)($row[5] ?? ''));
+                } elseif (count($row) === 7) {
+                    $password = trim((string)($row[6] ?? ''));
+                    $tmt = null;
+                    $mengajar = null;
+                } elseif (count($row) === 8) {
+                    $password = trim((string)($row[7] ?? ''));
+                    $mengajar = null;
                 }
                 // wali_kelas is now managed in data kelas, so set to NULL
                 $wali_kelas = NULL;
@@ -265,11 +312,11 @@ function importTeachersFromExcelFile($filePath) {
                     // Update existing teacher (overwrite duplicate); password lama dipertahankan jika kosong
                     try {
                         if ($has_explicit_password) {
-                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
-                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
+                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
                         } else {
-                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=? WHERE nuptk=?");
-                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $nuptk]);
+                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=? WHERE nuptk=?");
+                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $nuptk]);
                         }
                         $rowCount++; // Count as updated/saved
                         $duplicateCount++; // Track duplicate records that were overwritten
@@ -279,8 +326,8 @@ function importTeachersFromExcelFile($filePath) {
                 } else {
                     // Insert new teacher
                     try {
-                        $insertStmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, wali_kelas, password, password_plain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                        $insertStmt->execute([$nama_guru, $nuptk, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain]);
+                        $insertStmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, mengajar, wali_kelas, password, password_plain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $insertStmt->execute([$nama_guru, $nuptk, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain]);
                         $rowCount++;
                     } catch (PDOException $e) {
                         $errors[] = "Row " . ($index + 2) . ": " . $e->getMessage();
@@ -471,8 +518,8 @@ function importTeachersFromCSV($filePath) {
                 // Update existing teacher (overwrite duplicate); password lama dipertahankan jika kosong
                 try {
                     if ($has_explicit_password) {
-                        $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
-                        $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                        $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
+                        $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
                     } else {
                         $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, wali_kelas=? WHERE nuptk=?");
                         $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $nuptk]);
@@ -485,8 +532,8 @@ function importTeachersFromCSV($filePath) {
             } else {
                 // Insert new teacher
                 try {
-                    $insertStmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, wali_kelas, password, password_plain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                    $insertStmt->execute([$nama_guru, $nuptk, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $wali_kelas, $hashed_password, $password_plain]);
+                    $insertStmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, mengajar, wali_kelas, password, password_plain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    $insertStmt->execute([$nama_guru, $nuptk, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain]);
                     $rowCount++;
                 } catch (PDOException $e) {
                     $errors[] = "Row " . ($rowCount + 2) . ": " . $e->getMessage();

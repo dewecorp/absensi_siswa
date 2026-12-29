@@ -91,6 +91,8 @@ try {
             'Tanggal Lahir (YYYY-MM-DD)',
             'Jenis Kelamin (L/P)',
             'Pendidikan (SLTA/D1/D2/D3/S1/S2/S3)',
+            'TMT (YYYY-MM-DD)',
+            'Mengajar Kelas (ID/nama, pisahkan koma)',
             'Password'
         ];
     } else {
