@@ -27,9 +27,14 @@ if (!function_exists('simad_features_boot')) {
         // Dipakai gate untuk menghitung masa uji sebelum aktivasi.
         $GLOBALS['SIMAD_FEATURE_PDO'] = $pdo;
         try {
-            // Pembersihan data contoh TIDAK dijalankan otomatis saat bootstrap/update/restore.
-            // Fungsi aman (hanya guru/siswa/alumni) tersedia untuk instalasi baru yang eksplisit.
+            // Pembersihan data contoh untuk instalasi baru berjalan otomatis di hosting
+            // selama belum pernah ada lisensi terdaftar. Flag manual hanya untuk paksa ulang.
             simad_license_reset_stale_copy_on_hosting($pdo);
+            try {
+                simad_license_clear_main_project_data_on_first_hosting($pdo);
+            } catch (Throwable $e) {
+                error_log('Hosting init data clear failed: ' . $e->getMessage());
+            }
         } catch (Throwable $e) {
             error_log('License hosting reset failed: ' . $e->getMessage());
         }

@@ -178,22 +178,74 @@ if (!function_exists('simad_license_clear_local_state')) {
     }
 }
 
+if (!function_exists('simad_license_fresh_install_requested')) {
+    /**
+     * Deteksi instalasi baru OTOMATIS — tanpa perlu membuat file flag.
+     *
+     * Dianggap instalasi baru bila:
+     * - tidak ada penanda init sebelumnya (tb_simad_hosting_init), DAN
+     * - belum pernah ada aktivasi lisensi sama sekali (tb_app_license kosong), DAN
+     * - berjalan di hosting (bukan localhost).
+     *
+     * Override manual tetap didukung lewat SIMAD_FRESH_INSTALL=1 atau
+     * cache/fresh_install.flag, tapi TIDAK wajib.
+     *
+     * Instalasi yang sudah live (punya lisensi terdaftar) tidak akan pernah
+     * dibersihkan, termasuk saat pindah domain.
+     */
+    function simad_license_fresh_install_requested(): bool
+    {
+        $env = getenv('SIMAD_FRESH_INSTALL');
+        if ($env !== false && in_array(strtolower(trim((string) $env)), ['1', 'true', 'yes', 'on'], true)) {
+            return true;
+        }
+        if (defined('SIMAD_FRESH_INSTALL') && SIMAD_FRESH_INSTALL) {
+            return true;
+        }
+        $flag = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'fresh_install.flag';
+        return is_file($flag);
+    }
+}
+
+if (!function_exists('simad_license_ever_activated')) {
+    /** Apakah instalasi ini pernah punya baris lisensi (aktif maupun tidak). */
+    function simad_license_ever_activated(PDO $pdo): bool
+    {
+        try {
+            $stmt = $pdo->query('SELECT 1 FROM tb_app_license LIMIT 1');
+            return (bool) ($stmt && $stmt->fetchColumn());
+        } catch (Throwable $e) {
+            // Tabel lisensi belum ada / tidak terbaca: anggap sudah pernah aktivasi
+            // supaya data tidak pernah terhapus karena error baca.
+            return true;
+        }
+    }
+}
+
 if (!function_exists('simad_license_clear_main_project_data_on_first_hosting')) {
     /**
-     * Hapus data contoh (guru, siswa, alumni) hanya sekali saat salinan proyek
-     * utama pertama kali live di hosting.
+     * Hapus data contoh (guru, siswa, alumni) dan identitas profil madrasah
+     * agar klien baru mendapat SIMAD yang fresh tanpa jejak data lama.
      *
-     * Tabel lain (profil, lisensi, program kerja, template, pengaturan, dll.)
+     * Hanya jalan bila:
+     * - penanda instalasi baru aktif (otomatis untuk lisensi kosong, atau
+     *   SIMAD_FRESH_INSTALL=1 / cache/fresh_install.flag),
+     * - berjalan di hosting (bukan localhost),
+     * - belum pernah dijalankan sebelumnya (tb_simad_hosting_init),
+     * - belum pernah ada lisensi terdaftar (tb_app_license kosong).
+     *
+     * Tabel lain (lisensi, program kerja, template, pengaturan, dll.)
      * TIDAK boleh disentuh.
      */
     function simad_license_clear_main_project_data_on_first_hosting(PDO $pdo): bool
     {
-        $local = simad_license_local_read();
-        $origin = simad_license_reset_has_local_origin([
-            (string) ($local['domain'] ?? ''),
-            (string) ($local['bound_host'] ?? '')
-        ]);
-        if (!$origin || simad_license_host_is_local(simad_license_current_host())) {
+        // Lisensi sudah terdaftar = instalasi live. Jangan sentuh data.
+        if (simad_license_ever_activated($pdo)) {
+            return false;
+        }
+        // Lisensi kosong = instalasi baru. Flag hanya diperlukan untuk memaksa
+        // ulang pada instalasi lama; pada instalasi baru tidak wajib.
+        if (simad_license_host_is_local(simad_license_current_host())) {
             return false;
         }
         try {
@@ -212,7 +264,32 @@ if (!function_exists('simad_license_clear_main_project_data_on_first_hosting')) 
                 $pdo->exec('DELETE FROM `' . $table . '`');
                 $cleared[] = $table;
             }
+            // Profil madrasah: kosongkan identitas lama tapi pertahankan satu baris
+            // (id = 1) agar aplikasi tetap jalan dan klien mengisi ulang via Pengaturan.
+            if (in_array('tb_profil_madrasah', $tables, true)) {
+                $cols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah')->fetchAll(PDO::FETCH_COLUMN);
+                $rowCount = (int) $pdo->query('SELECT COUNT(*) FROM tb_profil_madrasah')->fetchColumn();
+                if ($rowCount > 1) {
+                    $pdo->exec('DELETE FROM tb_profil_madrasah WHERE id > 1');
+                }
+                if ($rowCount === 0) {
+                    $pdo->exec('INSERT INTO tb_profil_madrasah (id) VALUES (1)');
+                }
+                $setParts = [];
+                foreach ($cols as $c) {
+                    if ($c === 'id') continue;
+                    $setParts[] = '`' . $c . '` = DEFAULT';
+                }
+                if ($setParts) {
+                    $pdo->exec('UPDATE tb_profil_madrasah SET ' . implode(', ', $setParts) . ' WHERE id = 1');
+                }
+                $cleared[] = 'tb_profil_madrasah';
+            }
             $pdo->prepare('INSERT INTO tb_simad_hosting_init (id, initialized_at) VALUES (1, NOW())')->execute();
+            $flag = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'fresh_install.flag';
+            if (is_file($flag)) {
+                @unlink($flag);
+            }
             error_log('[SIMAD HOSTING INIT] Data contoh dibersihkan: ' . implode(', ', $cleared));
             return true;
         } catch (Throwable $e) {
