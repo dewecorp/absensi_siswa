@@ -174,7 +174,7 @@ tbody th { text-align:left; }
 .cover-logo { flex:1 1 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; position:relative; }
 .cover-madrasah { position:absolute; top:0; left:0; font-size:20pt; font-weight:bold; text-transform:uppercase; letter-spacing:.3px; width:100%; }
 .cover-foot { width:100%; }
-.cover .logo { display:block; margin:0 auto; max-height:240px; max-width:70%; width:auto; height:auto; object-fit:contain; }
+.cover .logo { display:block; margin:0 auto; max-height:240px; max-width:70%; width:100%; height:auto; object-fit:contain; }
 .cover h1 { font-size:20pt; letter-spacing:.3px; margin-bottom:6px; text-align:center; width:100%; white-space:nowrap; }
 .cover h2 { border:none; font-size:16pt; margin:0 0 6px; text-align:center; width:100%; }
 .cover .periode { font-size:15pt; font-weight:bold; margin:14px 0 4px; width:100%; }
