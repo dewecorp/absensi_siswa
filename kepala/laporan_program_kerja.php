@@ -289,6 +289,18 @@ include '../templates/sidebar.php';
 .bukti-link{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
 .swal2-select{border:1px solid #e3e6f0 !important;border-radius:.5rem !important;box-shadow:0 .15rem 1.75rem 0 rgba(58,59,69,.15) !important;padding:.5rem .75rem !important;font-size:.9rem;color:#5a5c69;background-color:#fff}
 .swal2-select:focus{border-color:#bac8f3 !important;outline:0;box-shadow:0 0 0 .2rem rgba(78,115,223,.25) !important}
+/* Filter bar: input & tombol konsisten rounded + jarak rapi */
+.proker-filter{border-radius:999px !important;padding-left:.9rem;padding-right:.9rem;border-color:#dbe1ef;height:31px;padding-top:.25rem;padding-bottom:.25rem}
+.proker-filter:focus{border-color:#bac8f3 !important;box-shadow:0 0 0 .2rem rgba(78,115,223,.25) !important}
+/* Dropdown global (gds-btn) menggantikan <select>, jadi gaya harus kena ke tombolnya. */
+.gds-wrap:has(.proker-filter) .gds-btn{min-height:31px;height:31px;padding:.2rem .9rem;border-radius:999px !important;border-color:#dbe1ef;font-size:13px;line-height:1.2}
+.gds-wrap:has(.proker-filter) .gds-btn:focus,
+.gds-wrap:has(.proker-filter).open .gds-btn{border-color:#bac8f3;box-shadow:0 0 0 .2rem rgba(78,115,223,.25)}
+.proker-actions{gap:10px;flex-wrap:wrap}
+.proker-view-toggle{display:inline-flex;gap:8px;flex-wrap:wrap}
+.proker-view-toggle .btn{border-radius:999px !important;white-space:nowrap}
+.proker-actions .btn{margin:0}
+@media (max-width: 991.98px){.proker-actions{justify-content:flex-start !important}}
 </style>
 <div class="main-content">
 <section class="section">
@@ -300,9 +312,9 @@ include '../templates/sidebar.php';
 <div class="card mb-3 shadow-sm border-0">
 <div class="card-body p-3">
 <div class="row align-items-center">
-  <div class="col-md-3 mb-2 mb-md-0">
+  <div class="col-md-4 mb-2 mb-md-0">
     <label class="font-weight-bold small text-muted mb-1">Filter Komponen</label>
-    <select id="filter-komponen" class="form-control form-control-sm">
+    <select id="filter-komponen" class="form-control form-control-sm proker-filter">
       <option value="0">Semua Komponen (<?=count($komponen_list)?>)</option>
       <?php foreach($komponen_list as $k=>$v):?>
       <option value="<?=$k?>" <?=$filter_komponen==$k?'selected':''?>><?=$k?>. <?=htmlspecialchars($v['nama'])?></option>
@@ -311,30 +323,28 @@ include '../templates/sidebar.php';
   </div>
   <div class="col-md-3 mb-2 mb-md-0">
     <label class="font-weight-bold small text-muted mb-1">Filter Status</label>
-    <select id="filter-status" class="form-control form-control-sm">
+    <select id="filter-status" class="form-control form-control-sm proker-filter">
       <option value="">Semua Status</option>
       <?php foreach($status_opts as $sv=>$sl):?>
       <option value="<?=$sv?>" <?=$filter_status===$sv?'selected':''?>><?=htmlspecialchars($sl)?></option>
       <?php endforeach;?>
     </select>
   </div>
-  <div class="col-md-3 mb-2 mb-md-0">
+  <div class="col-md-5 mb-2 mb-md-0">
     <label class="font-weight-bold small text-muted mb-1">Cari Laporan</label>
-    <div class="input-group input-group-sm">
-      <div class="input-group-prepend"><span class="input-group-text bg-white"><i class="fas fa-search text-muted"></i></span></div>
-      <input type="text" id="search-card-proker" class="form-control" placeholder="Cari program/kegiatan...">
-    </div>
+    <input type="text" id="search-card-proker" class="form-control form-control-sm proker-filter" placeholder="Cari program/kegiatan...">
   </div>
-  <div class="col-md-3 text-md-right mt-2 mt-md-0">
-    <label class="font-weight-bold small text-muted mb-1 d-none d-md-block">&nbsp;</label>
-    <div class="d-flex align-items-center justify-content-md-end flex-wrap" style="gap: 5px;">
-      <div class="btn-group btn-group-sm mr-1">
-        <button type="button" class="btn btn-outline-primary btn-toggle-view active" id="btn-show-cards" title="Tampilan Kartu"><i class="fas fa-th-large mr-1"></i>Kartu</button>
-        <button type="button" class="btn btn-outline-primary btn-toggle-view" id="btn-show-table" title="Tampilan Tabel"><i class="fas fa-table mr-1"></i>Tabel</button>
+</div>
+<div class="row mt-3">
+  <div class="col-12">
+    <div class="d-flex align-items-center justify-content-md-end flex-wrap proker-actions">
+      <div class="proker-view-toggle">
+        <button type="button" class="btn btn-outline-primary btn-sm btn-toggle-view active" id="btn-show-cards" title="Tampilan Kartu"><i class="fas fa-th-large mr-1"></i>Kartu</button>
+        <button type="button" class="btn btn-outline-primary btn-sm btn-toggle-view" id="btn-show-table" title="Tampilan Tabel"><i class="fas fa-table mr-1"></i>Tabel</button>
       </div>
       <?php $q=http_build_query(array_filter(['komponen'=>$filter_komponen?:null,'status'=>$filter_status?:null])); $qs=$q?'?'.$q:''; ?>
-      <a href="export_program_kerja_excel.php<?=$qs?>" class="btn btn-success btn-sm" title="Export Excel"><i class="fas fa-file-excel"></i></a>
-      <a href="cetak_program_kerja.php<?=$qs?>" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf"></i></a>
+      <a href="export_program_kerja_excel.php<?=$qs?>" class="btn btn-success btn-sm" title="Export Excel"><i class="fas fa-file-excel"></i> Excel</a>
+      <a href="cetak_program_kerja.php<?=$qs?>" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf"></i> PDF</a>
     </div>
   </div>
 </div>
