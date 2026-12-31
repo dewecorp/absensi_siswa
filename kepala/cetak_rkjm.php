@@ -156,14 +156,19 @@ tbody th { text-align:left; }
 .toc .lvl2 { margin-left:22px; }
 .rich-text { margin-left:var(--cx); }
 .rich-text p { margin:0 0 6px; text-indent:1.25cm; }
-.rich-text ul { list-style:none; margin:0 0 6px 0; padding-left:var(--cx); }
-.rich-text ol { list-style:none; margin:0 0 6px 0; padding-left:var(--cx); counter-reset:cxli; }
-.rich-text li { margin-bottom:2px; position:relative; padding-left:var(--cx); }
-.rich-text ol > li { counter-increment:cxli; }
-.rich-text ol > li::before { content: counter(cxli) "."; position:absolute; left:0; top:0; width:var(--cx); }
-.rich-text ul > li::before { content: "\2022"; position:absolute; left:0; top:0; width:var(--cx); }
-.rich-text ul ul { list-style:circle outside; }
-.rich-text ol ol { list-style:lower-alpha outside; }
+/* Daftar rich text: nomor sejajar teks judul (left 0), teks menggantung. */
+.rich-text ol, .rich-text ul { margin:6px 0; padding:0; list-style:none; }
+.rich-text li { position:relative; padding-left:1.8em; margin:2px 0; text-align:justify; }
+.rich-text ol { counter-reset:rcxli; }
+.rich-text ol > li { counter-increment:rcxli; }
+.rich-text ol > li::before { content:counter(rcxli) "."; position:absolute; left:0; top:0; width:1.6em; text-align:left; }
+.rich-text ul > li::before { content:"\2022"; position:absolute; left:0.2em; top:0; }
+.rich-text li > p { margin:0 0 2px; text-indent:0; }
+.rich-text ol ol { counter-reset:rcxli2; margin-left:0; }
+.rich-text ol ol > li { counter-increment:rcxli2; }
+.rich-text ol ol > li::before { content:counter(rcxli2, lower-alpha) "."; }
+.rich-text ul ul > li::before { content:"\25E6"; }
+.rich-text ul ul ul > li::before { content:"\25AA"; }
 .rich-text h1, .rich-text h2, .rich-text h3, .rich-text h4 { font-size:12pt; border:none; margin:6px 0; }
 .rich-text a { color:#111; text-decoration:underline; }
 @media print {

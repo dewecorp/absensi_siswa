@@ -130,6 +130,24 @@ function cetak_rkt_rich(?string $value, string $fallback = '-'): string
     $html = sanitizeRichText($value);
     return $html !== '' ? $html : htmlspecialchars($fallback, ENT_QUOTES, 'UTF-8');
 }
+
+/**
+ * Nilai sinkron RKT (visi/misi/tujuan/dasar) bisa tersimpan sebagai teks polos
+ * dari versi lama (richTextToPlain). Bila RKT terhubung ke RKJM dan field RKT
+ * tidak memuat HTML daftar, pakai HTML RKJM agar penomoran ikut benar.
+ */
+function cetak_rkt_sync_value(array $doc, ?array $rkjm, string $field): string
+{
+    $own = (string)($doc[$field] ?? '');
+    $src = $rkjm ? (string)($rkjm[$field] ?? '') : '';
+    if (trim($own) === '' && $src !== '') {
+        return $src;
+    }
+    if ($own !== '' && $src !== '' && strpos($own, '<') === false && preg_match('#<(ol|ul)\b#i', $src)) {
+        return $src;
+    }
+    return $own;
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -199,12 +217,19 @@ tbody th { text-align:left; }
 .toc .lvl2 { margin-left:22px; }
 .rich-text { margin-left:var(--cx); }
 .rich-text p { margin:0 0 6px; text-indent:1.25cm; }
-.rich-text ul { list-style:disc outside; margin:0 0 6px 0; padding-left:1.5em; }
-.rich-text ol { list-style:decimal outside; margin:0 0 6px 0; padding-left:1.5em; }
-.rich-text li { margin-bottom:2px; position:static; padding-left:0; }
-.rich-text ul ul { list-style:circle outside; }
-.rich-text ul ul ul { list-style:square outside; }
-.rich-text ol ol { list-style:lower-alpha outside; }
+/* Daftar rich text: nomor sejajar teks judul (left 0), teks menggantung. */
+.rich-text ol, .rich-text ul { margin:6px 0; padding:0; list-style:none; }
+.rich-text li { position:relative; padding-left:1.8em; margin:2px 0; text-align:justify; }
+.rich-text ol { counter-reset:rcxli; }
+.rich-text ol > li { counter-increment:rcxli; }
+.rich-text ol > li::before { content:counter(rcxli) "."; position:absolute; left:0; top:0; width:1.6em; text-align:left; }
+.rich-text ul > li::before { content:"\2022"; position:absolute; left:0.2em; top:0; }
+.rich-text li > p { margin:0 0 2px; text-indent:0; }
+.rich-text ol ol { counter-reset:rcxli2; margin-left:0; }
+.rich-text ol ol > li { counter-increment:rcxli2; }
+.rich-text ol ol > li::before { content:counter(rcxli2, lower-alpha) "."; }
+.rich-text ul ul > li::before { content:"\25E6"; }
+.rich-text ul ul ul > li::before { content:"\25AA"; }
 .rich-text h1, .rich-text h2, .rich-text h3, .rich-text h4 { font-size:12pt; border:none; margin:6px 0; }
 .rich-text a { color:#111; text-decoration:underline; }
 .badge { display:inline-block; padding:2px 8px; border:1px solid #555; border-radius:10px; font-size:9pt; }
@@ -371,11 +396,11 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
     <!-- BAB II Visi, Misi, Tujuan -->
     <h2 data-bab="BAB II" data-sec="bab2">Visi, Misi, dan Tujuan</h2>
     <h3 data-sec="bab2a">A. Visi</h3>
-    <div class="rich-text"><?= cetak_rkt_rich($doc['visi'] ?? '') ?></div>
+    <div class="rich-text"><?= cetak_rkt_rich(cetak_rkt_sync_value($doc, $rkjm, 'visi')) ?></div>
     <h3 data-sec="bab2b">B. Misi</h3>
-    <div class="rich-text"><?= cetak_rkt_rich($doc['misi'] ?? '') ?></div>
+    <div class="rich-text"><?= cetak_rkt_rich(cetak_rkt_sync_value($doc, $rkjm, 'misi')) ?></div>
     <h3 data-sec="bab2c">C. Tujuan Pengembangan</h3>
-    <div class="rich-text"><?= cetak_rkt_rich($doc['tujuan_pengembangan'] ?? '') ?></div>
+    <div class="rich-text"><?= cetak_rkt_rich(cetak_rkt_sync_value($doc, $rkjm, 'tujuan_pengembangan')) ?></div>
 
     <!-- BAB III Prioritas -->
     <h2 data-bab="BAB III" data-sec="bab3">Prioritas Program Tahun Berjalan</h2>

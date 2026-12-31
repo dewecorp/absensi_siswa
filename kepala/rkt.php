@@ -49,12 +49,12 @@ foreach ($rkjmDocs as $rd) {
         'tahun_awal' => (int)$rd['tahun_awal'],
         'tahun_akhir' => (int)$rd['tahun_akhir'],
     ];
-    // Nilai sinkron dari Pengaturan RKJM (teks polos, RKT tidak menyimpan HTML).
+    // Nilai sinkron dari Pengaturan RKJM: simpan HTML asli agar daftar bernomor ikut.
     $rkjmSync[(int)$rd['id']] = [
-        'visi' => (string)($rd['visi'] ?? ''),
-        'misi' => (string)($rd['misi'] ?? ''),
-        'tujuan_pengembangan' => (string)($rd['tujuan_pengembangan'] ?? ''),
-        'dasar_penyusunan' => (string)($rd['dasar_penyusunan'] ?? ''),
+        'visi' => sanitizeRichText((string)($rd['visi'] ?? '')),
+        'misi' => sanitizeRichText((string)($rd['misi'] ?? '')),
+        'tujuan_pengembangan' => sanitizeRichText((string)($rd['tujuan_pengembangan'] ?? '')),
+        'dasar_penyusunan' => sanitizeRichText((string)($rd['dasar_penyusunan'] ?? '')),
         'label' => (int)$rd['tahun_awal'] . '-' . (int)$rd['tahun_akhir'],
     ];
 }

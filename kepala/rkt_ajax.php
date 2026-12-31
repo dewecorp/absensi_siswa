@@ -157,11 +157,13 @@ try {
             ];
             // Visi, misi, tujuan, dan dasar penyusunan mengikuti RKJM bila terhubung
             // dan field di form kosong (form editor tersembunyi = tidak dikirim).
+            // Simpan HTML RKJM apa adanya agar daftar bernomor ikut tersinkron.
             if ($rkjmDoc) {
-                if (trim(strip_tags($data['visi'])) === '') $data['visi'] = richTextToPlain($rkjmDoc['visi'] ?? '');
-                if (trim(strip_tags($data['misi'])) === '') $data['misi'] = richTextToPlain($rkjmDoc['misi'] ?? '');
-                if (trim(strip_tags($data['tujuan_pengembangan'])) === '') $data['tujuan_pengembangan'] = richTextToPlain($rkjmDoc['tujuan_pengembangan'] ?? '');
-                if (trim(strip_tags($data['dasar_penyusunan'])) === '') $data['dasar_penyusunan'] = richTextToPlain($rkjmDoc['dasar_penyusunan'] ?? '');
+                foreach (['visi', 'misi', 'tujuan_pengembangan', 'dasar_penyusunan'] as $syncField) {
+                    if (trim(strip_tags($data[$syncField])) === '') {
+                        $data[$syncField] = sanitizeRichText((string)($rkjmDoc[$syncField] ?? ''));
+                    }
+                }
             }
 
             $dup = $pdo->prepare("SELECT id FROM rkt_documents WHERE tahun = ? AND nama_madrasah = ? AND id <> ? LIMIT 1");
