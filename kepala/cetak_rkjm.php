@@ -53,6 +53,7 @@ if ($nama_kepala === '') { $nama_kepala = trim((string)($school['nama_kepala'] ?
 if ($nama_kepala === '') { $nama_kepala = trim((string)($school['kepala_madrasah'] ?? '')); }
 $kota = trim((string)($school['kota'] ?? ($school['tempat_jadwal'] ?? '')));
 $nama_madrasah = trim((string)($doc['nama_madrasah'] ?: ($school['nama_madrasah'] ?? 'Madrasah')));
+$kecamatan = trim((string)($doc['kecamatan'] ?? ''));
 
 // Ketua Komite Madrasah (dari tb_komite_madrasah)
 $nama_ketua_komite = '';
@@ -63,14 +64,7 @@ try {
     $nama_ketua_komite = '';
 }
 
-// QR tanda tangan digital (validasi dokumen)
-$qr_base = 'https://api.qrserver.com/v1/create-qr-code/?size=140x140&data=';
-$qr_komite_payload = 'Validasi Tanda Tangan Ketua Komite Madrasah: ' . ($nama_ketua_komite !== '' ? $nama_ketua_komite : '-')
-    . ' | ' . $nama_madrasah . ' | RKJM ' . (int)$doc['tahun_awal'] . '-' . (int)$doc['tahun_akhir'];
-$qr_kepala_payload = 'Validasi Tanda Tangan Kepala Madrasah: ' . ($nama_kepala !== '' ? $nama_kepala : '-')
-    . ' | ' . $nama_madrasah . ' | RKJM ' . (int)$doc['tahun_awal'] . '-' . (int)$doc['tahun_akhir'];
-$qr_komite_url = $qr_base . urlencode($qr_komite_payload);
-$qr_kepala_url = $qr_base . urlencode($qr_kepala_payload);
+$pengawas_nama = trim((string)($doc['nama_pengawas'] ?? ''));
 $nama_yayasan  = trim((string)($school['nama_yayasan'] ?? ''));
 $alamat        = trim((string)($school['alamat'] ?? ''));
 $email_m       = trim((string)($school['email_madrasah'] ?? ''));
@@ -106,24 +100,37 @@ foreach ($programs as $p) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RKJM <?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?> - <?= htmlspecialchars($doc['nama_madrasah'] ?: ($school['nama_madrasah'] ?? 'Madrasah')) ?></title>
 <style>
-@page { size: 215mm 330mm; margin: 15mm 15mm; }
+@page { size: 215mm 330mm; margin: 0; }
+:root { --cx: 0.62cm; }
 * { box-sizing: border-box; }
-body { font-family: "Times New Roman", Georgia, serif; color:#111; font-size:11.5pt; line-height:1.5; margin:0; background:#f5f6f8; }
-.sheet { background:#fff; max-width:215mm; min-height:330mm; margin:0 auto; padding:15mm; box-shadow:0 0 10px rgba(0,0,0,.08); }
-h1,h2,h3,h4 { font-family: "Times New Roman", Georgia, serif; margin:0 0 8px; }
+body { font-family: Arial, Helvetica, sans-serif; color:#111; font-size:12pt; line-height:1.6; margin:0; background:#f5f6f8; }
+.sheet { background:#fff; width:215mm; height:330mm; margin:0 auto; padding:15mm; position:relative; box-shadow:0 0 10px rgba(0,0,0,.08); overflow:hidden; }
+.sheet .flow { height:300mm; overflow:hidden; }
+.sheet .pgnum { position:absolute; bottom:8mm; right:15mm; text-align:right; font-size:11pt; color:#333; }
+h1,h2,h3,h4 { font-family: Arial, Helvetica, sans-serif; margin:0 0 8px; }
 h1 { font-size:20pt; text-align:center; }
-h2 { font-size:14pt; text-transform:uppercase; letter-spacing:.4px; border-bottom:2px solid #222; padding-bottom:4px; margin:22px 0 10px; }
-h3 { font-size:12pt; margin:16px 0 6px; }
-p { margin:0 0 8px; text-align:justify; }
-table { width:100%; border-collapse:collapse; font-size:9.5pt; margin:6px 0 12px; }
-th,td { border:1px solid #444; padding:4px 6px; vertical-align:top; }
-th { background:#eee; text-align:center; }
+h2 { font-size:14pt; font-weight:bold; text-align:center; text-transform:uppercase; letter-spacing:.4px; margin:26px 0 10px; }
+h2[data-bab]::before { content: attr(data-bab); display:block; margin-bottom:6px; }
+h3 { font-size:12pt; margin:18px 0 6px; }
+h3 .mk { display:inline-block; width:var(--cx); }
+h3.nomk { padding-left:var(--cx); }
+p { margin:6px 0 6px var(--cx); text-align:justify; text-indent:1.25cm; }
+.sign p, .sign td, .toc p, .sign td p { text-indent:0; }
+ol, ul { margin:6px 0 6px var(--cx); padding:0; list-style:none; counter-reset:cxli; }
+li { margin:3px 0; text-align:justify; position:relative; padding-left:var(--cx); }
+ol > li { counter-increment:cxli; }
+ol > li::before { content: counter(cxli) "."; position:absolute; left:0; top:0; width:var(--cx); }
+table { width:100%; border-collapse:collapse; font-size:12pt; margin:10px 0 14px var(--cx); max-width:calc(100% - var(--cx)); }
+th,td { border:1px solid #333; padding:4px 6px; vertical-align:top; }
+th { background:#e9e9e9; text-align:center; }
+tbody th { text-align:left; }
 .center { text-align:center; }
 .right { text-align:right; }
 .muted { color:#555; }
-.cover { text-align:center; padding:18mm 10mm 16mm; page-break-after:always; height:330mm; display:flex; flex-direction:column; justify-content:space-between; align-items:center; }
+.cover { text-align:center; padding:0; page-break-after:always; height:295mm; display:flex; flex-direction:column; justify-content:space-between; align-items:center; }
 .cover-head { width:100%; }
-.cover-logo { flex:1 1 auto; display:flex; align-items:center; justify-content:center; width:100%; }
+.cover-logo { flex:1 1 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; gap:10px; position:relative; }
+.cover-madrasah { position:absolute; top:0; left:0; font-size:20pt; font-weight:bold; text-transform:uppercase; letter-spacing:.3px; width:100%; }
 .cover-foot { width:100%; }
 .cover .logo { display:block; margin:0 auto; max-height:240px; max-width:70%; width:auto; height:auto; object-fit:contain; }
 .cover h1 { font-size:20pt; letter-spacing:.3px; margin-bottom:6px; text-align:center; width:100%; white-space:nowrap; }
@@ -133,28 +140,37 @@ th { background:#eee; text-align:center; }
 .cover .instansi { font-size:14pt; font-weight:bold; width:100%; text-transform:uppercase; letter-spacing:.5px; }
 .cover .alamat { font-size:11pt; margin-top:4px; width:100%; }
 .page-break { page-break-before:always; }
-.sign { margin-top:26px; width:100%; }
+.sign { margin-top:26px; margin-left:0 !important; max-width:100% !important; width:100%; }
 .sign td { border:none; text-align:center; padding:4px 6px; vertical-align:middle; }
-.sign .qr-cell { padding:6px 0 2px; }
-.sign .qr-sign { display:block; margin:0 auto; width:80px; height:80px; }
+.sign .space { height:80px; }
+.sign strong { text-decoration:underline; }
 .toolbar { max-width:215mm; margin:0 auto 8px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; padding:8px 0; }
 .toolbar button, .toolbar a { font-family:Arial, sans-serif; font-size:12px; padding:7px 14px; border-radius:6px; border:1px solid #333; background:#fff; cursor:pointer; text-decoration:none; color:#111; }
 .toolbar .primary { background:#3b5bdb; border-color:#3b5bdb; color:#fff; }
 .summary-table td { border:none; padding:2px 4px; }
-.rich-text p { margin:0 0 6px; }
-.rich-text ul { list-style:disc outside; margin:0 0 6px; padding-left:20px; }
-.rich-text ol { list-style:decimal outside; margin:0 0 6px; padding-left:22px; }
+.toc { margin-left:var(--cx); }
+.toc div { display:flex; align-items:baseline; margin:3px 0; }
+.toc .dots { flex:1; border-bottom:1px dotted #666; margin:0 6px; }
+.toc .pg { min-width:2.5em; text-align:right; }
+.toc .lvl1 { font-weight:bold; }
+.toc .lvl2 { margin-left:22px; }
+.rich-text { margin-left:var(--cx); }
+.rich-text p { margin:0 0 6px; text-indent:1.25cm; }
+.rich-text ul { list-style:none; margin:0 0 6px 0; padding-left:var(--cx); }
+.rich-text ol { list-style:none; margin:0 0 6px 0; padding-left:var(--cx); counter-reset:cxli; }
+.rich-text li { margin-bottom:2px; position:relative; padding-left:var(--cx); }
+.rich-text ol > li { counter-increment:cxli; }
+.rich-text ol > li::before { content: counter(cxli) "."; position:absolute; left:0; top:0; width:var(--cx); }
+.rich-text ul > li::before { content: "\2022"; position:absolute; left:0; top:0; width:var(--cx); }
 .rich-text ul ul { list-style:circle outside; }
 .rich-text ol ol { list-style:lower-alpha outside; }
-.rich-text li { margin-bottom:2px; }
 .rich-text h1, .rich-text h2, .rich-text h3, .rich-text h4 { font-size:12pt; border:none; margin:6px 0; }
 .rich-text a { color:#111; text-decoration:underline; }
 @media print {
     body { background:#fff; }
-    .sheet { box-shadow:none; max-width:none; min-height:0; padding:0; margin:0; }
-    .cover { height:290mm; min-height:0; page-break-after:always; }
+    .sheet { box-shadow:none; margin:0; page-break-after:always; }
+    .sheet:last-of-type { page-break-after:auto; }
     .toolbar { display:none !important; }
-    h2 { page-break-after:avoid; }
     table { page-break-inside:auto; }
     tr { page-break-inside:avoid; }
 }
@@ -198,7 +214,7 @@ if (!function_exists('cetak_rkjm_rich')) {
     <a href="rkjm.php?doc=<?= (int)$doc['id'] ?>">Kembali ke RKJM</a>
     <button type="button" class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
 </div>
-<div class="sheet">
+<div id="rkjm-content">
 
     <!-- 1. Sampul -->
     <div class="cover">
@@ -208,6 +224,7 @@ if (!function_exists('cetak_rkjm_rich')) {
             <div class="periode">Periode <?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?></div>
         </div>
         <div class="cover-logo">
+            <div class="cover-madrasah"><?= htmlspecialchars($nama_madrasah) ?></div>
             <?php if ($logoPath && is_file(__DIR__ . '/' . $logoPath)): ?>
                 <img src="<?= htmlspecialchars($logoPath) ?>" alt="Logo" class="logo">
             <?php endif; ?>
@@ -222,47 +239,69 @@ if (!function_exists('cetak_rkjm_rich')) {
         </div>
     </div>
 
-    <!-- 2. Identitas -->
-    <h2>Identitas Madrasah</h2>
-    <table>
-        <tr><th style="width:32%">Nama Madrasah</th><td><?= htmlspecialchars($nama_madrasah) ?></td></tr>
-        <?php if ($nama_yayasan !== ''): ?>
-        <tr><th>Nama Yayasan / Penyelenggara</th><td><?= htmlspecialchars($nama_yayasan) ?></td></tr>
-        <?php endif; ?>
-        <tr><th>Alamat</th><td><?= htmlspecialchars($alamat ?: '-') ?></td></tr>
-        <?php if ($kota !== ''): ?>
-        <tr><th>Kota / Kabupaten</th><td><?= htmlspecialchars($kota) ?></td></tr>
-        <?php endif; ?>
-        <?php if ($email_m !== ''): ?>
-        <tr><th>Email</th><td><?= htmlspecialchars($email_m) ?></td></tr>
-        <?php endif; ?>
-        <?php if ($website_m !== ''): ?>
-        <tr><th>Website</th><td><?= htmlspecialchars($website_m) ?></td></tr>
-        <?php endif; ?>
-        <tr><th>Nama Kepala Madrasah</th><td><?= htmlspecialchars($nama_kepala ?: '-') ?><?= $nip_kepala && $nip_kepala !== '-' ? ' (NIP: ' . htmlspecialchars($nip_kepala) . ')' : '' ?></td></tr>
-        <tr><th>Periode RKJM</th><td><?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?> (<?= count($years) ?> tahun)</td></tr>
-        <tr><th>Tanggal Penyusunan</th><td><?= $doc['tanggal_penyusunan'] ? htmlspecialchars(date('d F Y', strtotime($doc['tanggal_penyusunan']))) : '-' ?></td></tr>
+    <!-- 2. Lembar Pengesahan -->
+    <h2 data-sec="lembar-pengesahan">Lembar Pengesahan</h2>
+    <p>Setelah mendapat pertimbangan dan persetujuan dari Komite Madrasah dan Pengawas <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?>, maka Rencana Kerja Jangka Menengah (RKJM) ini mulai diberlakukan pada Tahun Pelajaran <?= (int)$doc['tahun_awal'] ?>/<?= (int)$doc['tahun_awal'] + 1 ?>.</p>
+    <p style="text-align:right;margin-top:14px"><?= htmlspecialchars($kota !== '' ? $kota : '....................') ?>, <?= $doc['tanggal_penyusunan'] ? htmlspecialchars(date('d F Y', strtotime($doc['tanggal_penyusunan']))) : '........................' ?></p>
+    <table class="sign avoid-break">
+        <tr>
+            <td style="width:50%">Menyetujui,<br>Komite Madrasah</td>
+            <td style="width:50%">Mengesahkan,<br>Kepala Madrasah</td>
+        </tr>
+        <tr>
+            <td><div class="space"></div></td>
+            <td><div class="space"></div></td>
+        </tr>
+        <tr>
+            <td><strong><?= htmlspecialchars($nama_ketua_komite !== '' ? $nama_ketua_komite : '(.............................................)') ?></strong></td>
+            <td><strong><?= htmlspecialchars($nama_kepala ?: '(.............................................)') ?></strong></td>
+        </tr>
+    </table>
+    <table class="sign avoid-break" style="margin-top:34px">
+        <tr>
+            <td>Mengetahui,<br>Pengawas Madrasah <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?></td>
+        </tr>
+        <tr>
+            <td><div class="space"></div></td>
+        </tr>
+        <tr>
+            <td><strong><?= htmlspecialchars($pengawas_nama !== '' ? $pengawas_nama : '(.............................................)') ?></strong></td>
+        </tr>
     </table>
 
-    <!-- 3. Pendahuluan -->
-    <h2>Pendahuluan</h2>
-    <p>Rencana Kerja Jangka Menengah (RKJM) merupakan dokumen perencanaan strategis <?= htmlspecialchars($nama_madrasah) ?> yang memuat arah pengembangan dan program prioritas selama empat tahun, yakni periode <?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?>. RKJM disusun berdasarkan hasil Evaluasi Diri Madrasah (EDM), analisis kekuatan dan kelemahan internal, serta peluang dan tantangan eksternal yang dihadapi madrasah dalam mewujudkan pendidikan berkualitas bagi peserta didik.</p>
-
-    <p>Penyusunan RKJM berpijak pada amanat peraturan perundang-undangan yang berlaku, khususnya Undang-Undang Nomor 20 Tahun 2003 tentang Sistem Pendidikan Nasional dan Peraturan Menteri Agama yang mengatur penyelenggaraan pendidikan madrasah. Dokumen ini menjadi acuan utama dalam penyusunan Rencana Kerja Tahunan (RKT) dan Rencana Kegiatan dan Anggaran Madrasah (RKAM), sehingga setiap kegiatan yang direncanakan dapat terukur, terarah, dan dapat dipertanggungjawabkan kepada seluruh pemangku kepentingan.</p>
-
-    <p>Dalam dokumen ini termuat gambaran profil dan kondisi awal madrasah, visi, misi serta tujuan pengembangan, program kerja per bidang beserta target tahunan, estimasi kebutuhan pembiayaan, dan mekanisme monitoring serta evaluasi. Program-program yang tercantum disusun secara partisipatif melalui rapat kerja yang melibatkan seluruh komponen madrasah, mulai dari pimpinan, pendidik, tenaga kependidikan, hingga Komite Madrasah sebagai representasi orang tua dan masyarakat.</p>
-
-    <p>Madrasah menyadari bahwa perencanaan yang baik merupakan separuh dari keberhasilan. Oleh karena itu, RKJM ini tidak hanya dipandang sebagai dokumen administratif, melainkan sebagai panduan operasional yang hidup dan adaptif. Program yang telah direncanakan bersifat dinamis dan dapat disesuaikan dengan perubahan kebijakan, perkembangan kebutuhan peserta didik, kemampuan anggaran, serta perkembangan lingkungan strategis madrasah sepanjang periode <?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?>.</p>
-
-    <!-- 3a. Dasar Penyusunan -->
-    <h3>Dasar Penyusunan</h3>
+    <!-- 3. Kata Pengantar -->
+    <h2 data-sec="kata-pengantar">Kata Pengantar</h2>
     <div class="rich-text"><?php
-        $ds = trim((string)($doc['dasar_penyusunan'] ?? ''));
-        echo $ds !== '' ? cetak_rkjm_rich($ds) : $dasar_default;
+        $kp = trim((string)($doc['kata_pengantar'] ?? ''));
+        echo $kp !== '' ? cetak_rkjm_rich($kp) : '<p>Puji syukur ke hadirat Tuhan Yang Maha Esa atas terselesaikannya Rencana Kerja Jangka Menengah (RKJM) ' . htmlspecialchars($nama_madrasah) . ' periode ' . (int)$doc['tahun_awal'] . '–' . (int)$doc['tahun_akhir'] . '. Dokumen ini disusun sebagai arah pengembangan madrasah selama empat tahun ke depan.</p><p>Ucapan terima kasih disampaikan kepada seluruh pihak yang telah mendukung penyusunan dokumen ini. Semoga RKJM ini bermanfaat bagi pengembangan madrasah.</p>';
     ?></div>
 
-    <!-- 4. Profil -->
-    <h2>Profil Madrasah</h2>
+    <!-- 4. Daftar Isi -->
+    <h2 data-sec="daftar-isi">Daftar Isi</h2>
+    <div class="toc">
+        <div class="lvl1"><span class="txt">Lembar Pengesahan</span><span class="dots"></span><span class="pg" data-toc="lembar-pengesahan"></span></div>
+        <div class="lvl1"><span class="txt">Kata Pengantar</span><span class="dots"></span><span class="pg" data-toc="kata-pengantar"></span></div>
+        <div class="lvl1"><span class="txt">Daftar Isi</span><span class="dots"></span><span class="pg" data-toc="daftar-isi"></span></div>
+        <div class="lvl1"><span class="txt">Profil Madrasah</span><span class="dots"></span><span class="pg" data-toc="profil-madrasah"></span></div>
+        <div class="lvl1"><span class="txt">BAB I &mdash; PENDAHULUAN</span><span class="dots"></span><span class="pg" data-toc="bab1"></span></div>
+        <div class="lvl2"><span class="txt">A. Latar Belakang</span><span class="dots"></span><span class="pg" data-toc="bab1a"></span></div>
+        <div class="lvl2"><span class="txt">B. Landasan Hukum</span><span class="dots"></span><span class="pg" data-toc="bab1b"></span></div>
+        <div class="lvl2"><span class="txt">C. Maksud dan Tujuan</span><span class="dots"></span><span class="pg" data-toc="bab1c"></span></div>
+        <div class="lvl2"><span class="txt">D. Profil Madrasah</span><span class="dots"></span><span class="pg" data-toc="bab1d"></span></div>
+        <div class="lvl1"><span class="txt">BAB II &mdash; VISI MISI DAN TUJUAN MADRASAH</span><span class="dots"></span><span class="pg" data-toc="bab2"></span></div>
+        <div class="lvl2"><span class="txt">A. Visi Madrasah</span><span class="dots"></span><span class="pg" data-toc="bab2a"></span></div>
+        <div class="lvl2"><span class="txt">B. Misi Madrasah</span><span class="dots"></span><span class="pg" data-toc="bab2b"></span></div>
+        <div class="lvl2"><span class="txt">C. Tujuan Madrasah</span><span class="dots"></span><span class="pg" data-toc="bab2c"></span></div>
+        <div class="lvl1"><span class="txt">BAB III &mdash; ANALISIS KEBUTUHAN DAN PRIORITAS PENGEMBANGAN</span><span class="dots"></span><span class="pg" data-toc="bab3"></span></div>
+        <div class="lvl1"><span class="txt">BAB IV &mdash; RENCANA KERJA EMPAT TAHUN</span><span class="dots"></span><span class="pg" data-toc="bab4"></span></div>
+        <div class="lvl1"><span class="txt">BAB V &mdash; RINCIAN PROGRAM PER BIDANG</span><span class="dots"></span><span class="pg" data-toc="bab5"></span></div>
+        <div class="lvl1"><span class="txt">BAB VI &mdash; RENCANA PEMBIAYAAN</span><span class="dots"></span><span class="pg" data-toc="bab6"></span></div>
+        <div class="lvl1"><span class="txt">BAB VII &mdash; MEKANISME MONITORING DAN EVALUASI</span><span class="dots"></span><span class="pg" data-toc="bab7"></span></div>
+        <div class="lvl1"><span class="txt">BAB VIII &mdash; PENUTUP</span><span class="dots"></span><span class="pg" data-toc="bab8"></span></div>
+    </div>
+
+    <!-- 5. Profil Madrasah -->
+    <h2 data-sec="profil-madrasah">Profil Madrasah</h2>
     <?php
     $kondisi = trim((string)($doc['kondisi_awal'] ?? ''));
     if ($kondisi !== ''): ?>
@@ -282,17 +321,46 @@ if (!function_exists('cetak_rkjm_rich')) {
         <p class="muted" style="font-size:9pt;font-style:italic">* Isi narasi profil madrasah melalui menu Pengaturan RKJM → Kondisi Awal / Profil Singkat Madrasah.</p>
     <?php endif; ?>
 
-    <!-- 5. Visi Misi Tujuan -->
-    <h2>Visi, Misi, dan Tujuan Madrasah</h2>
-    <h3>Visi</h3>
+    <!-- BAB I Pendahuluan -->
+    <h2 data-bab="BAB I" data-sec="bab1">Pendahuluan</h2>
+    <h3 data-sec="bab1a">A. Latar Belakang</h3>
+    <div class="rich-text"><?php
+        $lb = trim((string)($doc['latar_belakang'] ?? ''));
+        echo $lb !== '' ? cetak_rkjm_rich($lb) : '<p>Rencana Kerja Jangka Menengah (RKJM) merupakan dokumen perencanaan strategis ' . htmlspecialchars($nama_madrasah) . ' yang memuat arah pengembangan dan program prioritas selama empat tahun, yakni periode ' . (int)$doc['tahun_awal'] . '–' . (int)$doc['tahun_akhir'] . '. RKJM disusun berdasarkan hasil Evaluasi Diri Madrasah (EDM), analisis kekuatan dan kelemahan internal, serta peluang dan tantangan eksternal yang dihadapi madrasah dalam mewujudkan pendidikan berkualitas bagi peserta didik.</p><p>Penyusunan RKJM berpijak pada amanat peraturan perundang-undangan yang berlaku. Dokumen ini menjadi acuan utama dalam penyusunan Rencana Kerja Tahunan (RKT) dan Rencana Kegiatan dan Anggaran Madrasah (RKAM), sehingga setiap kegiatan yang direncanakan dapat terukur, terarah, dan dapat dipertanggungjawabkan kepada seluruh pemangku kepentingan.</p><p>Program-program yang tercantum disusun secara partisipatif melalui rapat kerja yang melibatkan seluruh komponen madrasah, mulai dari pimpinan, pendidik, tenaga kependidikan, hingga Komite Madrasah sebagai representasi orang tua dan masyarakat.</p>';
+    ?></div>
+    <h3 data-sec="bab1b">B. Landasan Hukum</h3>
+    <div class="rich-text"><?php
+        $ds = trim((string)($doc['dasar_penyusunan'] ?? ''));
+        echo $ds !== '' ? cetak_rkjm_rich($ds) : $dasar_default;
+    ?></div>
+    <h3 data-sec="bab1c">C. Maksud dan Tujuan</h3>
+    <p>RKJM disusun dengan maksud memberikan arah dan pedoman pengembangan madrasah selama periode <?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?>. Tujuannya adalah:</p>
+    <ol>
+        <li>Memberikan arah dan prioritas pengembangan madrasah selama empat tahun.</li>
+        <li>Menjadi acuan penyusunan Rencana Kerja Tahunan (RKT) dan Rencana Kegiatan dan Anggaran Madrasah (RKAM).</li>
+        <li>Menjamin keselarasan program dengan visi, misi, dan tujuan madrasah.</li>
+        <li>Meningkatkan akuntabilitas pengelolaan program dan anggaran madrasah.</li>
+    </ol>
+    <h3 data-sec="bab1d">D. Profil Madrasah</h3>
+    <?php
+    $kondisi = trim((string)($doc['kondisi_awal'] ?? ''));
+    if ($kondisi !== ''): ?>
+        <div class="rich-text"><?= cetak_rkjm_rich($kondisi) ?></div>
+    <?php else: ?>
+        <p><?= htmlspecialchars($nama_madrasah) ?> beralamat di <?= htmlspecialchars($alamat ?: '-') ?><?= $kota !== '' ? ', ' . htmlspecialchars($kota) : '' ?>. Kepala Madrasah: <?= htmlspecialchars($nama_kepala ?: '-') ?>.</p>
+    <?php endif; ?>
+
+    <!-- BAB II Visi, Misi, Tujuan -->
+    <h2 data-bab="BAB II" data-sec="bab2">Visi Misi dan Tujuan Madrasah</h2>
+    <h3 data-sec="bab2a">A. Visi Madrasah</h3>
     <div class="rich-text"><?= cetak_rkjm_rich($doc['visi'] ?? '') ?></div>
-    <h3>Misi</h3>
+    <h3 data-sec="bab2b">B. Misi Madrasah</h3>
     <div class="rich-text"><?= cetak_rkjm_rich($doc['misi'] ?? '') ?></div>
-    <h3>Tujuan Pengembangan</h3>
+    <h3 data-sec="bab2c">C. Tujuan Madrasah</h3>
     <div class="rich-text"><?= cetak_rkjm_rich($doc['tujuan_pengembangan'] ?? '') ?></div>
 
-    <!-- 6. Analisis kebutuhan -->
-    <h2>Analisis Kebutuhan dan Prioritas Pengembangan</h2>
+    <!-- BAB III Analisis kebutuhan -->
+    <h2 data-bab="BAB III" data-sec="bab3">Analisis Kebutuhan dan Prioritas Pengembangan</h2>
     <p>Program disusun berdasarkan bidang pengembangan berikut. Jumlah dan anggaran dihitung dari data program pada dokumen ini.</p>
     <table>
         <thead><tr><th>No.</th><th>Bidang Pengembangan</th><th>Jumlah Program</th><th>Estimasi Anggaran</th></tr></thead>
@@ -306,7 +374,7 @@ if (!function_exists('cetak_rkjm_rich')) {
     </table>
 
     <!-- 7. Rencana kerja empat tahun -->
-    <h2>Rencana Kerja Empat Tahun</h2>
+    <h2 data-bab="BAB IV" data-sec="bab4">Rencana Kerja Empat Tahun</h2>
     <table>
         <thead>
             <tr>
@@ -330,7 +398,7 @@ if (!function_exists('cetak_rkjm_rich')) {
     </table>
 
     <!-- 8 & 9. Rincian per bidang -->
-    <h2 class="page-break">Rincian Program per Bidang</h2>
+    <h2 class="page-break" data-bab="BAB V" data-sec="bab5">Rincian Program per Bidang</h2>
     <?php foreach ($by_field as $bn => $agg): ?>
         <h3><?= htmlspecialchars($bn) ?></h3>
         <?php foreach ($programs as $p): if (($p['bidang_nama'] ?: 'Lainnya') !== $bn) continue; ?>
@@ -372,7 +440,7 @@ if (!function_exists('cetak_rkjm_rich')) {
     <?php endforeach; ?>
 
     <!-- 10. Rencana pembiayaan -->
-    <h2>Rencana Pembiayaan</h2>
+    <h2 data-bab="BAB VI" data-sec="bab6">Rencana Pembiayaan</h2>
     <table>
         <thead><tr><th>No.</th><th>Program</th><th>Tahun Mulai</th><th>Estimasi Anggaran</th><th>Sumber Dana</th></tr></thead>
         <tbody>
@@ -397,29 +465,219 @@ if (!function_exists('cetak_rkjm_rich')) {
     </table>
 
     <!-- 11. Monev -->
-    <h2>Mekanisme Monitoring dan Evaluasi</h2>
+    <h2 data-bab="BAB VII" data-sec="bab7">Mekanisme Monitoring dan Evaluasi</h2>
     <p>Monitoring dilaksanakan secara berkala terhadap capaian target tahunan setiap program. Evaluasi dilakukan minimal dua kali dalam satu tahun melalui rapat tim pengembang madrasah. Hasil evaluasi dicatat pada menu RKJM, meliputi realisasi, kendala, tindak lanjut, serta status pelaksanaan program. Indikator kualitatif dinilai secara manual, sedangkan indikator kuantitatif dapat dihitung persentase capaiannya.</p>
 
     <!-- 12. Penutup -->
-    <h2>Penutup</h2>
+    <h2 data-bab="BAB VIII" data-sec="bab8">Penutup</h2>
     <p>RKJM ini menjadi acuan penyusunan rencana kerja tahunan dan pengelolaan anggaran madrasah. Seluruh program bersifat dinamis dan dapat disesuaikan dengan kondisi, kemampuan anggaran, serta prioritas pengembangan madrasah.</p>
-
-    <!-- 13. Pengesahan -->
-    <h2>Lembar Pengesahan</h2>
-    <table class="sign">
-        <tr>
-            <td style="width:50%">Mengetahui,<br>Ketua Komite Madrasah</td>
-            <td style="width:50%"><?= htmlspecialchars($kota !== '' ? $kota : '....................') ?>, <?= $doc['tanggal_penyusunan'] ? htmlspecialchars(date('d F Y', strtotime($doc['tanggal_penyusunan']))) : '........................' ?><br>Kepala Madrasah</td>
-        </tr>
-        <tr>
-            <td class="qr-cell"><img src="<?= htmlspecialchars($qr_komite_url, ENT_QUOTES, 'UTF-8') ?>" alt="QR Tanda Tangan Ketua Komite" class="qr-sign"></td>
-            <td class="qr-cell"><img src="<?= htmlspecialchars($qr_kepala_url, ENT_QUOTES, 'UTF-8') ?>" alt="QR Tanda Tangan Kepala Madrasah" class="qr-sign"></td>
-        </tr>
-        <tr>
-            <td><strong><?= htmlspecialchars($nama_ketua_komite !== '' ? $nama_ketua_komite : '(.............................................)') ?></strong></td>
-            <td><strong><?= htmlspecialchars($nama_kepala ?: '(.............................................)') ?></strong></td>
-        </tr>
-    </table>
 </div>
+<script>
+(function () {
+    'use strict';
+    var content = document.getElementById('rkjm-content');
+    if (!content) return;
+
+    var container = document.createElement('div');
+    container.id = 'rkjm-paged';
+    content.parentNode.insertBefore(container, content.nextSibling);
+
+    var sheets = [];
+    var cur = null;
+
+    function newSheet() {
+        var sheet = document.createElement('div');
+        sheet.className = 'sheet';
+        var flow = document.createElement('div');
+        flow.className = 'flow';
+        var pg = document.createElement('div');
+        pg.className = 'pgnum';
+        sheet.appendChild(flow);
+        sheet.appendChild(pg);
+        container.appendChild(sheet);
+        cur = { sheet: sheet, flow: flow, pg: pg };
+        sheets.push(cur);
+        return cur;
+    }
+
+    function overflows(flow) {
+        return flow.scrollHeight > flow.clientHeight + 1;
+    }
+
+    function cloneTableWithHead(table) {
+        var t = document.createElement('table');
+        if (table.className) t.className = table.className;
+        if (table.getAttribute('style')) t.setAttribute('style', table.getAttribute('style'));
+        if (table.tHead) t.appendChild(table.tHead.cloneNode(true));
+        t.appendChild(document.createElement('tbody'));
+        return t;
+    }
+
+    function isHeading(el) {
+        return !!el && el.nodeType === 1 && /^H[1-6]$/i.test(el.tagName);
+    }
+
+    function pullTrailingHeadings(flow) {
+        if (!flow) return [];
+        var hasNonHeading = false;
+        for (var i = 0; i < flow.children.length; i++) {
+            if (!isHeading(flow.children[i])) { hasNonHeading = true; break; }
+        }
+        if (!hasNonHeading) return [];
+        var pulled = [];
+        while (flow.lastElementChild && isHeading(flow.lastElementChild)) {
+            pulled.unshift(flow.removeChild(flow.lastElementChild));
+        }
+        return pulled;
+    }
+
+    function splitTableInto(table, rows) {
+        var idx = 0;
+        while (idx < rows.length) {
+            var t = cloneTableWithHead(table);
+            cur.flow.appendChild(t);
+            var body = t.tBodies[0];
+            while (idx < rows.length) {
+                body.appendChild(rows[idx]);
+                if (overflows(cur.flow)) {
+                    if (body.rows.length > 1) {
+                        body.removeChild(rows[idx]);
+                        break;
+                    }
+                    idx++;
+                    break;
+                }
+                idx++;
+            }
+            if (idx < rows.length) newSheet();
+        }
+    }
+
+    function appendTable(table) {
+        var tbody = table.tBodies[0];
+        var rows = tbody ? Array.prototype.slice.call(tbody.rows) : [];
+
+        if (rows.length === 0 || table.classList.contains('avoid-break')) {
+            cur.flow.appendChild(table);
+            if (!overflows(cur.flow)) return;
+            cur.flow.removeChild(table);
+            var pulled = pullTrailingHeadings(cur.flow);
+            newSheet();
+            pulled.forEach(function (h) { cur.flow.appendChild(h); });
+            cur.flow.appendChild(table);
+            if (overflows(cur.flow)) cur.flow.style.height = 'auto';
+            return;
+        }
+
+        var t = cloneTableWithHead(table);
+        cur.flow.appendChild(t);
+        var body = t.tBodies[0];
+        body.appendChild(rows[0]);
+        if (overflows(cur.flow)) {
+            cur.flow.removeChild(t);
+            var pulledHeadings = pullTrailingHeadings(cur.flow);
+            newSheet();
+            pulledHeadings.forEach(function (h) { cur.flow.appendChild(h); });
+            splitTableInto(table, rows);
+            return;
+        }
+        var idx = 1;
+        while (idx < rows.length) {
+            body.appendChild(rows[idx]);
+            if (overflows(cur.flow)) {
+                body.removeChild(rows[idx]);
+                break;
+            }
+            idx++;
+        }
+        if (idx < rows.length) {
+            newSheet();
+            splitTableInto(table, rows.slice(idx));
+        }
+    }
+
+    // Judul sub: pisahkan penanda "A." ke kotak tetap agar teks sejajar judul
+    Array.prototype.forEach.call(content.querySelectorAll('h3'), function (hd) {
+        var t = hd.textContent;
+        var m = t.match(/^([A-Za-z0-9]+\.)\s+(.*)$/);
+        if (!m) { hd.classList.add('nomk'); return; }
+        hd.textContent = '';
+        var mk = document.createElement('span');
+        mk.className = 'mk';
+        mk.textContent = m[1];
+        hd.appendChild(mk);
+        hd.appendChild(document.createTextNode(m[2]));
+    });
+
+    var nodes = Array.prototype.slice.call(content.children);
+    newSheet();
+
+    nodes.forEach(function (node) {
+        if (node.nodeType !== 1) return;
+        var clone = node.cloneNode(true);
+
+        if (clone.classList.contains('page-break') || (clone.tagName === 'H2' && clone.hasAttribute('data-bab'))) {
+            if (cur.flow.children.length > 0) newSheet();
+            if (clone.classList.contains('page-break')) return;
+        }
+
+        if (clone.tagName === 'TABLE') {
+            appendTable(clone);
+            return;
+        }
+
+        cur.flow.appendChild(clone);
+        if (!overflows(cur.flow)) return;
+
+        cur.flow.removeChild(clone);
+        if (cur.flow.children.length === 0) {
+            cur.flow.appendChild(clone);
+            cur.flow.style.height = 'auto';
+            return;
+        }
+        var pulled = pullTrailingHeadings(cur.flow);
+        newSheet();
+        pulled.forEach(function (h) { cur.flow.appendChild(h); });
+        cur.flow.appendChild(clone);
+        if (overflows(cur.flow)) cur.flow.style.height = 'auto';
+    });
+
+    sheets = sheets.filter(function (s) {
+        if (s.flow.children.length === 0) {
+            if (s.sheet.parentNode) s.sheet.parentNode.removeChild(s.sheet);
+            return false;
+        }
+        return true;
+    });
+
+    var roman = ['i','ii','iii','iv','v','vi','vii','viii','ix','x','xi','xii'];
+    var babStart = -1;
+    for (var i = 0; i < sheets.length; i++) {
+        if (sheets[i].flow.querySelector('[data-sec="bab1"]')) { babStart = i; break; }
+    }
+    if (babStart < 0) babStart = 0;
+
+    sheets.forEach(function (s, i) {
+        if (i === 0) { s.pg.textContent = ''; return; }
+        if (i < babStart) {
+            s.pg.textContent = roman[i] || String(i);
+            return;
+        }
+        s.pg.textContent = String(i - babStart + 1);
+    });
+
+    Array.prototype.forEach.call(container.querySelectorAll('.pg[data-toc]'), function (span) {
+        var key = span.getAttribute('data-toc');
+        var target = container.querySelector('[data-sec="' + key + '"]');
+        if (!target) { span.textContent = ''; return; }
+        var sheet = target.closest('.sheet');
+        if (!sheet) { span.textContent = ''; return; }
+        var idx = Array.prototype.indexOf.call(container.children, sheet);
+        span.textContent = sheets[idx] ? sheets[idx].pg.textContent : '';
+    });
+
+    content.style.display = 'none';
+})();
+</script>
 </body>
 </html>

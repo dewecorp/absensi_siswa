@@ -523,12 +523,14 @@ include '../templates/sidebar.php';
                     <input type="hidden" name="id" value="<?= $doc ? (int)$doc['id'] : 0 ?>">
                     <div class="rkjm-section-title">Identitas Dokumen</div>
                     <div class="row">
-                        <div class="col-md-8 mb-2">
+                        <div class="col-md-6 mb-2">
                             <label>Nama Madrasah</label>
                             <input type="text" class="form-control" name="nama_madrasah" value="<?= htmlspecialchars($profil_madrasah !== '' ? $profil_madrasah : ($doc['nama_madrasah'] ?? '')) ?>" readonly>
                             <small class="text-muted"><i class="fas fa-lock mr-1"></i>Diambil dari Pengaturan Admin (Profil Madrasah).</small>
                         </div>
-                        <div class="col-md-4 mb-2"><label>Nomor Dokumen</label><input type="text" class="form-control" name="nomor_dokumen" value="<?= htmlspecialchars($doc['nomor_dokumen'] ?? '') ?>" placeholder="Opsional"></div>
+                        <div class="col-md-3 mb-2"><label>Kecamatan</label><input type="text" class="form-control" name="kecamatan" value="<?= htmlspecialchars($doc['kecamatan'] ?? '') ?>" placeholder="Nama kecamatan"></div>
+                        <div class="col-md-3 mb-2"><label>Nama Pengawas Madrasah</label><input type="text" class="form-control" name="nama_pengawas" value="<?= htmlspecialchars($doc['nama_pengawas'] ?? '') ?>" placeholder="Nama pengawas madrasah"></div>
+                        <div class="col-md-3 mb-2"><label>Nomor Dokumen</label><input type="text" class="form-control" name="nomor_dokumen" value="<?= htmlspecialchars($doc['nomor_dokumen'] ?? '') ?>" placeholder="Opsional"></div>
                         <div class="col-md-3 mb-2"><label>Tahun Awal</label><input type="number" class="form-control" name="tahun_awal" min="1901" max="2155" value="<?= (int)($doc['tahun_awal'] ?? date('Y')) ?>" required></div>
                         <div class="col-md-3 mb-2"><label>Tahun Akhir</label><input type="number" class="form-control" name="tahun_akhir" min="1901" max="2155" value="<?= (int)($doc['tahun_akhir'] ?? (date('Y') + 3)) ?>" required><small class="text-muted">Periode 4 tahun: tahun akhir = tahun awal + 3.</small></div>
                         <div class="col-md-3 mb-2"><label>Tanggal Penyusunan</label><input type="date" class="form-control" name="tanggal_penyusunan" value="<?= htmlspecialchars($doc['tanggal_penyusunan'] ?? date('Y-m-d')) ?>"></div>
@@ -546,13 +548,23 @@ include '../templates/sidebar.php';
                         </div>
                     </div>
 
+                    <div class="rkjm-section-title">Kata Pengantar dan Latar Belakang</div>
+                    <div class="mb-2">
+                        <label>Kata Pengantar</label>
+                        <textarea class="form-control rkjm-editor" name="kata_pengantar" rows="4" placeholder="Tuliskan kata pengantar RKJM..."><?= htmlspecialchars($doc['kata_pengantar'] ?? '', ENT_NOQUOTES, 'UTF-8') ?></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <label>Latar Belakang</label>
+                        <textarea class="form-control rkjm-editor" name="latar_belakang" rows="5" placeholder="Tuliskan latar belakang penyusunan RKJM..."><?= htmlspecialchars($doc['latar_belakang'] ?? '', ENT_NOQUOTES, 'UTF-8') ?></textarea>
+                    </div>
+
                     <div class="rkjm-section-title">Visi, Misi, dan Tujuan</div>
                     <div class="mb-2"><label>Visi Madrasah</label><textarea class="form-control rkjm-editor" name="visi" rows="3" placeholder="Tuliskan visi madrasah..."><?= htmlspecialchars($doc['visi'] ?? '', ENT_NOQUOTES, 'UTF-8') ?></textarea></div>
                     <div class="mb-2"><label>Misi Madrasah</label><textarea class="form-control rkjm-editor" name="misi" rows="4" placeholder="Tuliskan misi madrasah..."><?= htmlspecialchars($doc['misi'] ?? '', ENT_NOQUOTES, 'UTF-8') ?></textarea></div>
                     <div class="mb-2"><label>Tujuan Pengembangan Madrasah</label><textarea class="form-control rkjm-editor" name="tujuan_pengembangan" rows="3" placeholder="Tuliskan tujuan pengembangan..."><?= htmlspecialchars($doc['tujuan_pengembangan'] ?? '', ENT_NOQUOTES, 'UTF-8') ?></textarea></div>
 
                     <div class="rkjm-section-title d-flex justify-content-between align-items-center">
-                        <span>Profil dan Dasar Penyusunan</span>
+                        <span>Profil dan Landasan Hukum</span>
                         <button type="button" class="btn btn-sm btn-outline-primary" id="btn-load-default-ref"><i class="fas fa-magic mr-1"></i>Muat Referensi Baku</button>
                     </div>
                     <div class="mb-2">
@@ -564,7 +576,7 @@ include '../templates/sidebar.php';
                         ?></textarea>
                     </div>
                     <div class="mb-2">
-                        <label>Dasar Penyusunan RKJM</label>
+                        <label>Landasan Hukum</label>
                         <small class="text-muted d-block mb-1"><i class="fas fa-info-circle mr-1"></i>Daftar regulasi dan pertimbangan. Nilai awal berupa referensi baku — tambah atau sesuaikan sesuai kondisi madrasah.</small>
                         <textarea id="editor_dasar_penyusunan" class="form-control rkjm-editor" name="dasar_penyusunan" rows="5"><?php
                             $val_dasar = trim((string)($doc['dasar_penyusunan'] ?? ''));

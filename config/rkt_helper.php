@@ -25,6 +25,8 @@ if (!function_exists('rktEnsureSchema')) {
             $pdo->exec("CREATE TABLE IF NOT EXISTS rkt_documents (
                 id INT PRIMARY KEY AUTO_INCREMENT,
                 nama_madrasah VARCHAR(255) NULL,
+                kecamatan VARCHAR(100) NULL,
+                nama_pengawas VARCHAR(255) NULL,
                 nomor_dokumen VARCHAR(100) NULL,
                 tahun YEAR NOT NULL,
                 rkjm_document_id INT NULL,
@@ -33,6 +35,8 @@ if (!function_exists('rktEnsureSchema')) {
                 tujuan_pengembangan TEXT NULL,
                 prioritas TEXT NULL,
                 dasar_penyusunan TEXT NULL,
+                kata_pengantar TEXT NULL,
+                latar_belakang TEXT NULL,
                 tanggal_penyusunan DATE NULL,
                 nama_kepala VARCHAR(255) NULL,
                 status ENUM('draf','penyusunan','menunggu','disahkan','diarsipkan') NOT NULL DEFAULT 'draf',
@@ -183,9 +187,33 @@ if (!function_exists('rktEnsureSchema')) {
             return;
         }
 
+        rktEnsureColumns($pdo);
         rktSeedTemplates($pdo);
         rktSeedMonitoringExamples($pdo);
         rktEnsureForeignKeys($pdo);
+    }
+
+    /** Tambahkan kolom baru pada instalasi lama tanpa mereset data. */
+    function rktEnsureColumns(PDO $pdo): void
+    {
+        $cols = [
+            ['kecamatan', 'VARCHAR(100) NULL AFTER `nama_madrasah`'],
+            ['nama_pengawas', 'VARCHAR(255) NULL AFTER `kecamatan`'],
+            ['kata_pengantar', 'TEXT NULL AFTER `dasar_penyusunan`'],
+            ['latar_belakang', 'TEXT NULL AFTER `kata_pengantar`'],
+        ];
+        foreach ($cols as [$col, $def]) {
+            try {
+                $check = $pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rkt_documents' AND COLUMN_NAME = ?");
+                $check->execute([$col]);
+                if ((int)$check->fetchColumn() === 0) {
+                    $pdo->exec("ALTER TABLE `rkt_documents` ADD COLUMN `$col` $def");
+                }
+            } catch (PDOException $e) {
+                error_log('RKT column skip (' . $col . '): ' . $e->getMessage());
+            }
+        }
     }
 
     /** Tambahkan foreign key bila belum ada (aman untuk database berjalan). */
@@ -732,15 +760,18 @@ if (!function_exists('rktEnsureSchema')) {
         $summary['kegiatan'] = (int)($act['c'] ?? 0);
         $summary['anggaran_kegiatan'] = (float)($act['total'] ?? 0);
 
-        // Realisasi anggaran: catatan monitoring terbaru per program (level program).
-        $stmt = $pdo->prepare("SELECT COALESCE(SUM(m.realisasi_biaya),0)
-            FROM rkt_monitoring m
-            INNER JOIN rkt_programs p ON p.id = m.program_id
-            INNER JOIN (SELECT program_id, MAX(id) AS mid FROM rkt_monitoring
-                        WHERE activity_id IS NULL GROUP BY program_id) lastm ON lastm.mid = m.id
-            WHERE p.document_id = ?");
+        // Realisasi anggaran: program yang sudah berjalan/selesai dianggap telah
+        // menyerap anggarannya. Program belum_dimulai/tertunda/tidak_terlaksana = 0.
+        $stmt = $pdo->prepare("SELECT
+                COALESCE(SUM(CASE WHEN status IN ('berjalan','selesai') AND COALESCE(estimasi_anggaran,0) > 0
+                    THEN estimasi_anggaran ELSE 0 END), 0) AS prog,
+                COALESCE(SUM(CASE WHEN status IN ('berjalan','selesai') AND COALESCE(estimasi_anggaran,0) <= 0
+                    THEN (SELECT COALESCE(SUM(a.estimasi_biaya),0) FROM rkt_activities a WHERE a.program_id = rkt_programs.id)
+                    ELSE 0 END), 0) AS act
+            FROM rkt_programs WHERE document_id = ?");
         $stmt->execute([$documentId]);
-        $summary['realisasi'] = (float)$stmt->fetchColumn();
+        $r = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $summary['realisasi'] = (float)($r['prog'] ?? 0) + (float)($r['act'] ?? 0);
 
         $stmt = $pdo->prepare("SELECT COALESCE(bidang_nama,'Lainnya') AS bidang, COUNT(*) AS c
             FROM rkt_programs WHERE document_id = ? GROUP BY bidang_nama ORDER BY bidang_nama ASC");
@@ -788,5 +819,263 @@ if (!function_exists('rktEnsureSchema')) {
             return false;
         }
         return mb_strtolower(preg_replace('/\s+/', ' ', $a)) !== mb_strtolower(preg_replace('/\s+/', ' ', $b));
+    }
+
+    /** Pecah teks kegiatan_utama RKJM menjadi daftar nama kegiatan (max 20, max 255 char). */
+    function rktParseKegiatanUtama(?string $text): array
+    {
+        $text = (string)$text;
+        if (trim($text) === '') {
+            return [];
+        }
+        $text = preg_replace('/<br\s*\/?>/i', "\n", $text);
+        $text = preg_replace('/<\/?(p|li|ul|ol|div)[^>]*>/i', "\n", $text);
+        $text = strip_tags($text);
+        $items = [];
+        $lines = preg_split('/\r\n|\r|\n/', $text);
+        foreach ($lines as $line) {
+            foreach (preg_split('/;/', $line) as $part) {
+                $p = trim($part);
+                $p = preg_replace('/^[\-\*\•\d\.\()]+/u', '', $p);
+                $p = trim($p);
+                if ($p !== '' && mb_strlen($p) <= 255) {
+                    $items[] = $p;
+                }
+            }
+        }
+        $seen = [];
+        $out = [];
+        foreach ($items as $it) {
+            $k = mb_strtolower($it);
+            if (isset($seen[$k])) {
+                continue;
+            }
+            $seen[$k] = true;
+            $out[] = $it;
+            if (count($out) >= 20) {
+                break;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Cek apakah program RKT boleh berstatus "berjalan" berdasarkan status program RKJM yang dipetakan.
+     * Mengembalikan ['ok' => bool, 'message' => string|null, 'rkjm_status' => string|null].
+     */
+    function rktRkjmStatusGate(PDO $pdo, int $rktProgramId): array
+    {
+        // Status RKJM yang mengizinkan program RKT menjadi "berjalan".
+        $allowed = ['berjalan', 'tercapai'];
+        if ($rktProgramId <= 0) {
+            return ['ok' => true, 'message' => null, 'rkjm_status' => null];
+        }
+        $stmt = $pdo->prepare("SELECT rp.status AS rkjm_status, rp.nama_program AS rkjm_nama, p.rkjm_program_id
+            FROM rkt_programs p
+            LEFT JOIN rkjm_programs rp ON rp.id = p.rkjm_program_id
+            WHERE p.id = ?");
+        $stmt->execute([$rktProgramId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            return ['ok' => true, 'message' => null, 'rkjm_status' => null];
+        }
+        if (empty($row['rkjm_program_id'])) {
+            return ['ok' => true, 'message' => null, 'rkjm_status' => null];
+        }
+        $rkjmStatus = (string)($row['rkjm_status'] ?? '');
+        if (in_array($rkjmStatus, $allowed, true)) {
+            return ['ok' => true, 'message' => null, 'rkjm_status' => $rkjmStatus];
+        }
+        $labels = [
+            'belum_dimulai' => 'Belum Dimulai',
+            'ditunda' => 'Ditunda',
+            'tidak_tercapai' => 'Tidak Tercapai',
+            '' => 'tidak ditemukan',
+        ];
+        $label = $labels[$rkjmStatus] ?? $rkjmStatus;
+        return [
+            'ok' => false,
+            'message' => 'Program RKJM terkait ("' . ($row['rkjm_nama'] ?? '-') . '") berstatus ' . $label . '. Program RKT baru dapat berstatus "Berjalan" setelah program RKJM berstatus "Berjalan".',
+            'rkjm_status' => $rkjmStatus,
+        ];
+    }
+
+    /** Dokumen RKJM yang terkait dengan dokumen RKT (eksplisit atau berdasarkan tahun). */
+    function rktLinkedRkjmDocument(PDO $pdo, array $doc): ?array
+    {
+        $id = (int)($doc['rkjm_document_id'] ?? 0);
+        if ($id > 0) {
+            $row = rkjmGetDocument($pdo, $id);
+            if ($row) {
+                return $row;
+            }
+        }
+        return rktFindRkjmDocForYear($pdo, (int)($doc['tahun'] ?? 0));
+    }
+
+    /** Program RKJM (milik dokumen RKJM terkait) beserta target tahunan, atau null bila tidak valid. */
+    function rktRkjmProgramForYear(PDO $pdo, int $rkjmDocId, int $rkjmProgramId, int $tahun): ?array
+    {
+        if ($rkjmDocId <= 0 || $rkjmProgramId <= 0 || $tahun <= 0) {
+            return null;
+        }
+        $stmt = $pdo->prepare("SELECT p.*, t.target AS target_tahunan, t.tahun_kalender
+            FROM rkjm_programs p
+            INNER JOIN rkjm_program_targets t ON t.program_id = p.id AND t.tahun_kalender = ?
+            WHERE p.id = ? AND p.document_id = ? AND COALESCE(t.target,'') <> '' LIMIT 1");
+        $stmt->execute([$tahun, $rkjmProgramId, $rkjmDocId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
+
+    /** Daftar program RKJM yang valid untuk tahun RKT (untuk mapping program). */
+    function rktRkjmProgramOptions(PDO $pdo, int $rkjmDocId, int $tahun): array
+    {
+        if ($rkjmDocId <= 0 || $tahun <= 0) {
+            return [];
+        }
+        $stmt = $pdo->prepare("SELECT p.id, p.field_id, p.bidang_nama, p.kode_program, p.nama_program,
+                p.kondisi_awal, p.tujuan, p.sasaran, p.indikator, p.estimasi_anggaran, p.sumber_dana,
+                p.kegiatan_utama, p.monitoring_evaluasi, t.target AS target_tahunan
+            FROM rkjm_programs p
+            INNER JOIN rkjm_program_targets t ON t.program_id = p.id AND t.tahun_kalender = ?
+            WHERE p.document_id = ? AND COALESCE(t.target,'') <> ''
+            ORDER BY p.bidang_nama ASC, p.urutan ASC, p.id ASC");
+        $stmt->execute([$tahun, $rkjmDocId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $r['anggaran_tahunan'] = rktCalcAnnualBudget($pdo, (int)$r['id'], (float)($r['estimasi_anggaran'] ?? 0));
+            $out[(int)$r['id']] = $r;
+        }
+        return $out;
+    }
+
+    /** Total RAB madrasah (rencana pengeluaran) bila tabel tersedia. */
+    function rktRabTotal(PDO $pdo): array
+    {
+        $out = ['available' => false, 'rencana' => 0.0, 'sumber' => 0.0];
+        try {
+            $rencana = $pdo->query("SELECT COALESCE(SUM(total),0) FROM tb_rencana_pengeluaran")->fetchColumn();
+            $sumber = $pdo->query("SELECT COALESCE(SUM(total),0) FROM tb_sumber_anggaran")->fetchColumn();
+            $out['available'] = true;
+            $out['rencana'] = (float)$rencana;
+            $out['sumber'] = (float)$sumber;
+        } catch (PDOException $e) {
+            // Tabel RAB belum dibuat: anggaran RKT dianggap belum tersinkron.
+        }
+        return $out;
+    }
+
+    /**
+     * Total pagu anggaran RKT untuk satu dokumen.
+     * Pagu = jumlah estimasi anggaran program; kegiatan hanya dihitung untuk program
+     * yang belum memiliki estimasi anggaran (agar tidak dobel hitung).
+     */
+    function rktTotalAnggaranDocument(PDO $pdo, int $documentId): float
+    {
+        $stmt = $pdo->prepare("SELECT
+                COALESCE(SUM(estimasi_anggaran), 0) AS program,
+                COALESCE(SUM(CASE WHEN COALESCE(estimasi_anggaran,0) = 0 THEN
+                    (SELECT COALESCE(SUM(a.estimasi_biaya),0) FROM rkt_activities a WHERE a.program_id = rkt_programs.id)
+                    ELSE 0 END), 0) AS kegiatan
+            FROM rkt_programs WHERE document_id = ?");
+        $stmt->execute([$documentId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        return (float)($row['program'] ?? 0) + (float)($row['kegiatan'] ?? 0);
+    }
+
+    /**
+     * Validasi pagu anggaran RKT terhadap pagu RAB madrasah (total sumber anggaran).
+     * Mengembalikan ['ok' => bool, 'available' => bool, 'total' => float, 'rab' => float, 'message' => string|null].
+     */
+    function rktValidateRab(PDO $pdo, int $documentId, float $tambahan = 0.0): array
+    {
+        $rab = rktRabTotal($pdo);
+        $total = rktTotalAnggaranDocument($pdo, $documentId) + $tambahan;
+        if (!$rab['available']) {
+            return [
+                'ok' => false,
+                'available' => false,
+                'total' => $total,
+                'rab' => 0.0,
+                'message' => 'RAB madrasah belum tersedia. Anggaran RKT tidak dapat disinkronkan sebelum RAB madrasah diisi.',
+            ];
+        }
+        // Pagu RAB madrasah = total sumber anggaran; bila belum ada, pakai total rencana pengeluaran.
+        $batas = $rab['sumber'] > 0 ? $rab['sumber'] : $rab['rencana'];
+        if ($batas <= 0) {
+            return [
+                'ok' => false,
+                'available' => true,
+                'total' => $total,
+                'rab' => 0.0,
+                'message' => 'RAB madrasah belum memiliki sumber anggaran. Isi sumber anggaran RAB terlebih dahulu.',
+            ];
+        }
+        if ($total > $batas + 0.005) {
+            return [
+                'ok' => false,
+                'available' => true,
+                'total' => $total,
+                'rab' => $batas,
+                'message' => 'Pagu anggaran RKT (' . rktRupiah($total) . ') melebihi pagu RAB madrasah (' . rktRupiah($batas) . ').',
+            ];
+        }
+        return [
+            'ok' => true,
+            'available' => true,
+            'total' => $total,
+            'rab' => $batas,
+            'message' => null,
+        ];
+    }
+
+    /**
+     * Program RKT yang terhubung ke RKJM tetapi tidak valid untuk dokumen RKJM/tahun tsb.
+     */
+    function rktRkjmMismatchPrograms(PDO $pdo, int $rktDocId, int $rkjmDocId, int $tahun): array
+    {
+        $stmt = $pdo->prepare("SELECT p.id, p.nama_program, p.rkjm_program_id
+            FROM rkt_programs p
+            LEFT JOIN rkjm_programs rp ON rp.id = p.rkjm_program_id AND rp.document_id = ?
+            LEFT JOIN rkjm_program_targets rt ON rt.program_id = rp.id AND rt.tahun_kalender = ? AND COALESCE(rt.target,'') <> ''
+            WHERE p.document_id = ? AND p.rkjm_program_id IS NOT NULL AND p.rkjm_program_id > 0
+              AND (rp.id IS NULL OR rt.id IS NULL)");
+        $stmt->execute([$rkjmDocId, $tahun, $rktDocId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Validasi program RKT terhadap program RKJM yang dipetakan.
+     * Mengembalikan ['error' => string|null, 'warnings' => string[], 'rkjm' => array|null, 'rkjm_doc' => array|null].
+     */
+    function rktValidateRkjmMapping(PDO $pdo, array $doc, int $rkjmProgramId, array $data): array
+    {
+        $res = ['error' => null, 'warnings' => [], 'rkjm' => null, 'rkjm_doc' => null];
+        if ($rkjmProgramId <= 0) {
+            $res['warnings'][] = 'Program ini belum dipetakan ke program RKJM. Program RKT sebaiknya berasal dari RKJM.';
+            return $res;
+        }
+        $tahun = (int)($doc['tahun'] ?? 0);
+        $rkjmDoc = rktLinkedRkjmDocument($pdo, $doc);
+        if (!$rkjmDoc) {
+            $res['error'] = 'Dokumen RKT belum terhubung ke RKJM. Pilih referensi RKJM pada Pengaturan RKT terlebih dahulu.';
+            return $res;
+        }
+        $res['rkjm_doc'] = $rkjmDoc;
+        if ($tahun < (int)$rkjmDoc['tahun_awal'] || $tahun > (int)$rkjmDoc['tahun_akhir']) {
+            $res['error'] = 'Tahun RKT (' . $tahun . ') berada di luar periode RKJM ' . (int)$rkjmDoc['tahun_awal'] . '-' . (int)$rkjmDoc['tahun_akhir'] . '.';
+            return $res;
+        }
+        $rkjm = rktRkjmProgramForYear($pdo, (int)$rkjmDoc['id'], $rkjmProgramId, $tahun);
+        if (!$rkjm) {
+            $res['error'] = 'Program RKJM yang dipilih tidak sesuai dengan RKJM ' . (int)$rkjmDoc['tahun_awal'] . '-' . (int)$rkjmDoc['tahun_akhir'] . ' pada tahun ' . $tahun . ' (tidak ditemukan atau belum memiliki target tahunan).';
+            return $res;
+        }
+        $res['rkjm'] = $rkjm;
+        if (rktTargetMismatch($data['target_tahunan'] ?? '', $rkjm['target_tahunan'] ?? '')) {
+            $res['warnings'][] = 'Target tahunan RKT berbeda dari target RKJM (' . $rkjm['target_tahunan'] . ').';
+        }
+        return $res;
     }
 }

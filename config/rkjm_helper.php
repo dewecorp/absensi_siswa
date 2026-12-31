@@ -28,6 +28,10 @@ if (!function_exists('rkjmEnsureSchema')) {
             $pdo->exec("CREATE TABLE IF NOT EXISTS rkjm_documents (
                 id INT PRIMARY KEY AUTO_INCREMENT,
                 nama_madrasah VARCHAR(255) NULL,
+                kecamatan VARCHAR(100) NULL,
+                nama_pengawas VARCHAR(255) NULL,
+                kata_pengantar TEXT NULL,
+                latar_belakang TEXT NULL,
                 nomor_dokumen VARCHAR(100) NULL,
                 tahun_awal YEAR NOT NULL,
                 tahun_akhir YEAR NOT NULL,
@@ -163,6 +167,10 @@ if (!function_exists('rkjmEnsureSchema')) {
         $columns = [
             ['kondisi_awal', 'TEXT NULL'],
             ['dasar_penyusunan', 'TEXT NULL'],
+            ['kecamatan', 'VARCHAR(100) NULL'],
+            ['nama_pengawas', 'VARCHAR(255) NULL'],
+            ['kata_pengantar', 'TEXT NULL'],
+            ['latar_belakang', 'TEXT NULL'],
         ];
         foreach ($columns as [$column, $definition]) {
             try {

@@ -10,6 +10,10 @@ $user_level = getUserLevel();
 $is_editable = in_array($user_level, ['admin', 'kepala_madrasah'], true);
 $page_title = 'Rencana Kerja Tahunan (RKT)';
 
+$js_libs = [
+    'https://cdn.jsdelivr.net/npm/tinymce@6/tinymce.min.js',
+];
+
 rktEnsureSchema($pdo);
 
 $school = getSchoolProfile($pdo);
@@ -47,10 +51,10 @@ foreach ($rkjmDocs as $rd) {
     ];
     // Nilai sinkron dari Pengaturan RKJM (teks polos, RKT tidak menyimpan HTML).
     $rkjmSync[(int)$rd['id']] = [
-        'visi' => richTextToPlain($rd['visi'] ?? ''),
-        'misi' => richTextToPlain($rd['misi'] ?? ''),
-        'tujuan_pengembangan' => richTextToPlain($rd['tujuan_pengembangan'] ?? ''),
-        'dasar_penyusunan' => richTextToPlain($rd['dasar_penyusunan'] ?? ''),
+        'visi' => (string)($rd['visi'] ?? ''),
+        'misi' => (string)($rd['misi'] ?? ''),
+        'tujuan_pengembangan' => (string)($rd['tujuan_pengembangan'] ?? ''),
+        'dasar_penyusunan' => (string)($rd['dasar_penyusunan'] ?? ''),
         'label' => (int)$rd['tahun_awal'] . '-' . (int)$rd['tahun_akhir'],
     ];
 }
@@ -123,6 +127,21 @@ if ($doc) {
     $list_stmt->execute($params);
     $rows = $list_stmt->fetchAll(PDO::FETCH_ASSOC);
     $total_rows = count($rows);
+    $rkjmLinkedDoc = rktLinkedRkjmDocument($pdo, $doc);
+    $rkjmMismatch = $rkjmLinkedDoc ? rktRkjmMismatchPrograms($pdo, (int)$doc['id'], (int)$rkjmLinkedDoc['id'], (int)$doc['tahun']) : [];
+    $rkjmOptions = $rkjmLinkedDoc ? rktRkjmProgramOptions($pdo, (int)$rkjmLinkedDoc['id'], (int)$doc['tahun']) : [];
+    $rabInfo = rktRabTotal($pdo);
+    $rktTotalAnggaran = rktTotalAnggaranDocument($pdo, (int)$doc['id']);
+    // Pagu RAB madrasah = total sumber anggaran (fallback: total rencana pengeluaran).
+    $rabBatas = $rabInfo['available'] ? ($rabInfo['sumber'] > 0 ? $rabInfo['sumber'] : $rabInfo['rencana']) : 0.0;
+    $rabOk = $rabInfo['available'] && $rabBatas > 0 && $rktTotalAnggaran <= $rabBatas + 0.005;
+    $rkjmMismatchNames = array_column($rkjmMismatch, 'nama_program');
+    $rkjmProgramNames = [];
+    foreach ($rkjmOptions as $rp) $rkjmProgramNames[(int)$rp['id']] = (string)$rp['nama_program'];
+    $rkjmProgramRefs = [];
+    foreach ($rkjmOptions as $rp) {
+        $rkjmProgramRefs[(int)$rp['id']] = trim((string)($rp['kode_program'] ?? '')) . (trim((string)($rp['kode_program'] ?? '')) !== '' ? ' - ' : '') . (string)$rp['nama_program'];
+    }
 }
 
 $total_templates = (int)$pdo->query("SELECT COUNT(*) FROM rkt_template_programs")->fetchColumn();
@@ -135,14 +154,18 @@ $tpl_rows = $pdo->query("SELECT t.*,
 $docDefaults = [
     'id' => $doc ? (int)$doc['id'] : 0,
     'nama_madrasah' => $doc['nama_madrasah'] ?? (string)($school['nama_madrasah'] ?? ''),
+    'kecamatan' => $doc['kecamatan'] ?? '',
+    'nama_pengawas' => $doc['nama_pengawas'] ?? '',
     'nomor_dokumen' => $doc['nomor_dokumen'] ?? '',
     'tahun' => $activeYear,
     'rkjm_document_id' => $doc['rkjm_document_id'] ?? ($defaultRkjmId ?: ''),
     'visi' => $doc['visi'] ?? '',
     'misi' => $doc['misi'] ?? '',
     'tujuan_pengembangan' => $doc['tujuan_pengembangan'] ?? '',
-    'prioritas' => $doc['prioritas'] ?? '',
+    'prioritas' => '',
     'dasar_penyusunan' => $doc['dasar_penyusunan'] ?? '',
+    'kata_pengantar' => $doc['kata_pengantar'] ?? '',
+    'latar_belakang' => $doc['latar_belakang'] ?? '',
     'tanggal_penyusunan' => $doc['tanggal_penyusunan'] ?? '',
     'nama_kepala' => $doc['nama_kepala'] ?? (string)($school['nama_kepala'] ?: ($school['kepala_madrasah'] ?? '')),
     'status' => $doc['status'] ?? 'draf',
@@ -290,6 +313,7 @@ include '../templates/sidebar.php';
                     <button type="button" class="btn btn-success" id="btn-use-template"><i class="fas fa-copy"></i>Gunakan Template</button>
                     <button type="button" class="btn btn-info" id="btn-import-rkjm"><i class="fas fa-project-diagram"></i>Ambil dari RKJM</button>
                     <button type="button" class="btn btn-light" id="btn-sync-anggaran" title="Sinkronkan anggaran program dengan RKJM"><i class="fas fa-sync-alt"></i>Sinkron Anggaran</button>
+                    <button type="button" class="btn btn-light" id="btn-sync-kegiatan" title="Tarik kegiatan dari RKJM untuk program yang belum punya kegiatan"><i class="fas fa-list-check"></i>Sinkron Kegiatan</button>
                     <a href="rkt_template.php" class="btn btn-light"><i class="fas fa-layer-group"></i>Kelola Template</a>
                     <a href="cetak_rkt.php?doc=<?= (int)$doc['id'] ?>" target="_blank" class="btn btn-primary"><i class="fas fa-print"></i>Cetak RKT</a>
                 <?php else: ?>
@@ -371,9 +395,9 @@ include '../templates/sidebar.php';
                     <div class="dash-stat-card tint-violet">
                         <div class="dash-stat-ico dsi-violet"><i class="fas fa-money-bill-wave"></i></div>
                         <div class="dash-stat-body">
-                            <div class="dash-stat-label">Estimasi Anggaran</div>
-                            <div class="dash-stat-value dash-stat-value-sm" style="font-size:1.05rem;"><?= rktRupiah($summary['anggaran']) ?></div>
-                            <div class="dash-stat-sub"><span style="color:#7c3aed;">pagu tahunan</span></div>
+                            <div class="dash-stat-label">Pagu Anggaran RKT</div>
+                            <div class="dash-stat-value dash-stat-value-sm" style="font-size:1.05rem;"><?= rktRupiah($rktTotalAnggaran) ?></div>
+                            <div class="dash-stat-sub"><span style="color:#7c3aed;"><?= $rabBatas > 0 ? 'dari pagu RAB ' . rktRupiah($rabBatas) : 'RAB belum diisi' ?></span></div>
                         </div>
                     </div>
                 </div>
@@ -395,6 +419,59 @@ include '../templates/sidebar.php';
                     <span class="rkt-chip"><i class="fas fa-tag"></i><?= htmlspecialchars($pb['bidang']) ?> <strong>(<?= (int)$pb['c'] ?>)</strong></span>
                 <?php endforeach; ?>
                 <span class="rkt-chip warn"><i class="fas fa-info-circle"></i>Estimasi anggaran tidak sama dengan realisasi</span>
+            </div>
+            <?php endif; ?>
+
+            <?php
+            $unmapped = [];
+            foreach ($rows as $r) {
+                if (empty($r['rkjm_program_id'])) $unmapped[] = (string)$r['nama_program'];
+            }
+            ?>
+            <?php if (!empty($rkjmLinkedDoc)): ?>
+            <div class="alert alert-light border small mb-3 d-flex flex-wrap align-items-center justify-content-between">
+                <div>
+                    <i class="fas fa-link mr-1"></i>Referensi RKJM: <strong>RKJM <?= (int)$rkjmLinkedDoc['tahun_awal'] ?>-<?= (int)$rkjmLinkedDoc['tahun_akhir'] ?></strong>
+                    &middot; <span class="text-muted"><?= count($rkjmOptions) ?> program RKJM memiliki target tahun <?= (int)$doc['tahun'] ?></span>
+                </div>
+                <span class="badge badge-light border"><?= (int)count($rows) - count($unmapped) ?> dari <?= (int)count($rows) ?> program RKT terpetakan</span>
+            </div>
+            <?php endif; ?>
+            <?php if ($rkjmMismatchNames): ?>
+            <div class="alert alert-danger small">
+                <strong><i class="fas fa-triangle-exclamation mr-1"></i>Validasi RKJM:</strong>
+                Program berikut terhubung ke RKJM tetapi tidak sesuai dengan RKJM <?= (int)$rkjmLinkedDoc['tahun_awal'] ?>-<?= (int)$rkjmLinkedDoc['tahun_akhir'] ?> tahun <?= (int)$doc['tahun'] ?> (program tidak ada atau tidak memiliki target tahunan):
+                <ul class="mb-0 mt-1">
+                    <?php foreach ($rkjmMismatchNames as $nm): ?><li><?= htmlspecialchars($nm) ?></li><?php endforeach; ?>
+                </ul>
+                <div class="mt-1">Buka Edit program lalu pilih ulang Program RKJM yang sesuai.</div>
+            </div>
+            <?php endif; ?>
+            <?php if ($unmapped): ?>
+            <div class="alert alert-warning small">
+                <strong><i class="fas fa-unlink mr-1"></i>Belum terpetakan ke RKJM:</strong>
+                <?= htmlspecialchars(implode(', ', $unmapped)) ?>.
+                Program RKT sebaiknya berasal dari RKJM agar sinkron. Buka Edit program untuk memilih Program RKJM.
+            </div>
+            <?php endif; ?>
+            <?php
+            $rabBatas = $rabInfo['available'] ? ($rabInfo['sumber'] > 0 ? $rabInfo['sumber'] : $rabInfo['rencana']) : 0.0;
+            $rabOk = $rabInfo['available'] && $rabBatas > 0 && $rktTotalAnggaran <= $rabBatas + 0.005;
+            ?>
+            <?php if (!$rabInfo['available']): ?>
+            <div class="alert alert-secondary small"><i class="fas fa-circle-info mr-1"></i>RAB madrasah belum tersedia. Anggaran RKT belum dapat disinkronkan dengan RAB.</div>
+            <?php elseif ($rabBatas <= 0): ?>
+            <div class="alert alert-secondary small"><i class="fas fa-circle-info mr-1"></i>RAB madrasah belum memiliki sumber anggaran. Isi sumber anggaran RAB agar pagu RKT dapat disinkronkan.</div>
+            <?php elseif (!$rabOk): ?>
+            <div class="alert alert-danger small">
+                <strong><i class="fas fa-triangle-exclamation mr-1"></i>Pagu anggaran RKT melebihi pagu RAB madrasah.</strong>
+                Pagu RKT <strong><?= rktRupiah($rktTotalAnggaran) ?></strong> (jumlah estimasi anggaran program) melebihi pagu RAB <strong><?= rktRupiah($rabBatas) ?></strong> (total sumber anggaran).
+                Kurangi anggaran program agar tidak melebihi pagu RAB.
+            </div>
+            <?php else: ?>
+            <div class="alert alert-light border small mb-3 d-flex flex-wrap align-items-center justify-content-between">
+                <div><i class="fas fa-scale-balanced mr-1"></i>Pagu anggaran RKT sinkron dengan RAB madrasah <span class="text-muted">(sisa pagu <?= rktRupiah($rabBatas - $rktTotalAnggaran) ?>)</span></div>
+                <span class="badge badge-light border">Pagu RKT <?= rktRupiah($rktTotalAnggaran) ?> / Pagu RAB <?= rktRupiah($rabBatas) ?></span>
             </div>
             <?php endif; ?>
 
@@ -497,7 +574,14 @@ include '../templates/sidebar.php';
                             </div>
                             <div>
                                 <div class="rkt-field-label">Kegiatan</div>
-                                <div class="rkt-field-val"><span class="badge badge-light border"><?= (int)$r['activity_count'] ?> kegiatan</span></div>
+                                <div class="rkt-field-val">
+                                    <?php if ((int)$r['activity_count'] > 0): ?>
+                                        <span class="badge badge-light border"><?= (int)$r['activity_count'] ?> kegiatan</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-warning text-dark">Belum ada kegiatan</span>
+                                        <div class="small text-muted mt-1">Isi kegiatan pada RKJM terkait, lalu sinkronkan.</div>
+                                    <?php endif; ?>
+                                </div>
                             </div>
                         </div>
                         <div class="rkt-card-foot">
@@ -554,6 +638,14 @@ include '../templates/sidebar.php';
                             <label>Tahun Pelaksanaan</label>
                             <input type="number" name="tahun" class="form-control" min="1901" max="2155" value="<?= (int)$docDefaults['tahun'] ?>" required>
                         </div>
+                        <div class="col-md-6 form-group">
+                            <label>Kecamatan</label>
+                            <input type="text" name="kecamatan" class="form-control" value="<?= htmlspecialchars($docDefaults['kecamatan']) ?>" placeholder="Nama kecamatan">
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label>Nama Pengawas Madrasah</label>
+                            <input type="text" name="nama_pengawas" class="form-control" value="<?= htmlspecialchars($docDefaults['nama_pengawas']) ?>" placeholder="Nama pengawas madrasah">
+                        </div>
                     </div>
                     <div class="row">
                         <div class="col-md-6 form-group">
@@ -584,25 +676,33 @@ include '../templates/sidebar.php';
                     <div class="alert alert-light border py-2 small d-none" id="rkt-sync-note">
                         <i class="fas fa-link mr-1"></i>Data berikut tersinkron dari Pengaturan RKJM dan hanya dapat diubah di sana.
                     </div>
+
+                    <div class="rkt-section-title">Kata Pengantar dan Latar Belakang</div>
+                    <div class="form-group">
+                        <label>Kata Pengantar</label>
+                        <textarea name="kata_pengantar" class="form-control rkt-editor" rows="4" placeholder="Tuliskan kata pengantar RKT..."><?= htmlspecialchars($docDefaults['kata_pengantar'], ENT_NOQUOTES, 'UTF-8') ?></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Latar Belakang</label>
+                        <textarea name="latar_belakang" class="form-control rkt-editor" rows="5" placeholder="Tuliskan latar belakang penyusunan RKT..."><?= htmlspecialchars($docDefaults['latar_belakang'], ENT_NOQUOTES, 'UTF-8') ?></textarea>
+                    </div>
+
+                    <div class="rkt-section-title">Visi, Misi, dan Tujuan</div>
                     <div class="form-group">
                         <label>Visi Madrasah</label>
-                        <textarea name="visi" class="form-control rkt-sync-field" rows="2" readonly><?= htmlspecialchars($docDefaults['visi']) ?></textarea>
+                        <textarea name="visi" class="form-control rkt-editor rkt-sync-field" rows="4" readonly><?= htmlspecialchars($docDefaults['visi'], ENT_NOQUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="form-group">
                         <label>Misi Madrasah</label>
-                        <textarea name="misi" class="form-control rkt-sync-field" rows="3" readonly><?= htmlspecialchars($docDefaults['misi']) ?></textarea>
+                        <textarea name="misi" class="form-control rkt-editor rkt-sync-field" rows="5" readonly><?= htmlspecialchars($docDefaults['misi'], ENT_NOQUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="form-group">
                         <label>Tujuan Pengembangan</label>
-                        <textarea name="tujuan_pengembangan" class="form-control rkt-sync-field" rows="2" readonly><?= htmlspecialchars($docDefaults['tujuan_pengembangan']) ?></textarea>
-                    </div>
-                    <div class="form-group">
-                        <label>Prioritas Pengembangan Tahun Berjalan</label>
-                        <textarea name="prioritas" class="form-control" rows="2"><?= htmlspecialchars($docDefaults['prioritas']) ?></textarea>
+                        <textarea name="tujuan_pengembangan" class="form-control rkt-editor rkt-sync-field" rows="4" readonly><?= htmlspecialchars($docDefaults['tujuan_pengembangan'], ENT_NOQUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="form-group">
                         <label>Dasar Penyusunan</label>
-                        <textarea name="dasar_penyusunan" class="form-control rkt-sync-field" rows="2" readonly><?= htmlspecialchars($docDefaults['dasar_penyusunan']) ?></textarea>
+                        <textarea name="dasar_penyusunan" class="form-control rkt-editor rkt-sync-field" rows="4" readonly><?= htmlspecialchars($docDefaults['dasar_penyusunan'], ENT_NOQUOTES, 'UTF-8') ?></textarea>
                     </div>
                     <div class="row">
                         <div class="col-md-4 form-group">
@@ -643,6 +743,13 @@ include '../templates/sidebar.php';
                     <input type="hidden" name="id" value="0">
                     <input type="hidden" name="urutan" value="0">
                     <div class="alert alert-info py-2 rkt-mismatch" id="program-rkjm-info"></div>
+                    <div class="form-group">
+                        <label>Program RKJM (sinkron)</label>
+                        <select name="rkjm_program_id" class="form-control" id="prog-rkjm-select">
+                            <option value="">— Program mandiri (tidak terhubung ke RKJM) —</option>
+                        </select>
+                        <small class="text-muted" id="prog-rkjm-note">Program RKT mengikuti program RKJM yang dipilih.</small>
+                    </div>
                     <div class="row">
                         <div class="col-md-7 form-group">
                             <label>Nama Program</label>
@@ -1130,36 +1237,80 @@ include '../templates/sidebar.php';
 
     $('#rkt-year-switch').on('change', function(){ location.href = 'rkt.php?tahun=' + $(this).val(); });
 
-    // Sinkronisasi field dokumen RKT dari Pengaturan RKJM (visi, misi, tujuan, dasar penyusunan).
+    // Editor kaya teks (TinyMCE) untuk dokumen RKT.
+    var rktEditorsInitialized = false;
+    function initRktEditors(){
+        if (typeof tinymce === 'undefined') return;
+        if (rktEditorsInitialized) { syncDocFromRkjm(); return; }
+        rktEditorsInitialized = true;
+        tinymce.init({
+            selector: '.rkt-editor',
+            height: 240,
+            menubar: false,
+            branding: false,
+            promotion: false,
+            license_key: 'gpl',
+            plugins: 'lists link table code fullscreen',
+            toolbar: 'undo redo | blocks | bold italic underline strikethrough | bullist numlist | alignleft aligncenter alignright alignjustify | table | link hr | removeformat | code fullscreen',
+            block_formats: 'Paragraf=p; Heading 3=h3; Heading 4=h4; Kutipan=blockquote',
+            formats: { underline: { inline: 'u', exact: true }, strikethrough: { inline: 's', exact: true } },
+            content_style: "body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;line-height:1.55;margin:10px 12px;color:#2b3252}"
+                + " p{margin:0 0 8px}"
+                + " ul{list-style:disc outside;padding-left:24px;margin:0 0 8px}"
+                + " ol{list-style:decimal outside;padding-left:24px;margin:0 0 8px}"
+                + " li{margin-bottom:2px}"
+                + " blockquote{border-left:3px solid #d9def8;margin:0 0 8px;padding:4px 12px;color:#4b54a6}",
+            setup: function (editor) {
+                editor.on('change keyup', function(){ editor.save(); });
+                editor.on('init', function(){ syncDocFromRkjm(); });
+            }
+        });
+    }
     function syncDocFromRkjm(){
         var id = $('#doc-rkjm-select').val();
         var src = id && RKT.rkjmSync ? RKT.rkjmSync[id] : null;
         $('#docForm').find('.rkt-sync-field').each(function(){
             var name = this.name;
+            var ta = this;
+            var ed = (typeof tinymce !== 'undefined') ? tinymce.get(ta.id) : null;
             if (src) {
-                $(this).val(src[name] || '').prop('readonly', true).addClass('bg-light');
-            } else {
-                $(this).prop('readonly', false).removeClass('bg-light');
+                if (ed) ed.setContent(src[name] || '');
+                ta.value = src[name] || '';
             }
+            if (ed) ed.mode.set(src ? 'readonly' : 'design');
+            else ta.readOnly = !!src;
+            $(ta).toggleClass('bg-light', !!src);
         });
         $('#rkt-sync-note').toggleClass('d-none', !src);
     }
     $('#doc-rkjm-select').on('change', syncDocFromRkjm);
+    $('#docModal').on('shown.bs.modal', initRktEditors);
 
+    function setFieldVal(f, name, val){
+        var ta = f.find('[name=' + name + ']')[0];
+        if (!ta) return;
+        if (typeof tinymce !== 'undefined' && tinymce.get(ta.id)) {
+            tinymce.get(ta.id).setContent(val || '');
+        }
+        $(ta).val(val || '');
+    }
     function openDocForm(isNew){
         var d = RKT.doc || {};
         var f = $('#docForm');
         f[0].reset();
         f.find('[name=id]').val(isNew ? 0 : (d.id || 0));
         f.find('[name=nama_madrasah]').val(isNew ? (RKT.defaults.nama_madrasah || RKT.school.nama_madrasah) : (d.nama_madrasah || ''));
+        f.find('[name=kecamatan]').val(isNew ? (RKT.defaults.kecamatan || '') : (d.kecamatan || ''));
+        f.find('[name=nama_pengawas]').val(isNew ? (RKT.defaults.nama_pengawas || '') : (d.nama_pengawas || ''));
         f.find('[name=nomor_dokumen]').val(isNew ? '' : (d.nomor_dokumen || ''));
         f.find('[name=tahun]').val(isNew ? RKT.tahun : (d.tahun || RKT.tahun));
         f.find('[name=rkjm_document_id]').val(isNew ? (RKT.defaults.rkjm_document_id || '') : (d.rkjm_document_id || ''));
-        f.find('[name=visi]').val(isNew ? '' : (d.visi || ''));
-        f.find('[name=misi]').val(isNew ? '' : (d.misi || ''));
-        f.find('[name=tujuan_pengembangan]').val(isNew ? '' : (d.tujuan_pengembangan || ''));
-        f.find('[name=prioritas]').val(isNew ? '' : (d.prioritas || ''));
-        f.find('[name=dasar_penyusunan]').val(isNew ? '' : (d.dasar_penyusunan || ''));
+        setFieldVal(f, 'visi', isNew ? '' : (d.visi || ''));
+        setFieldVal(f, 'misi', isNew ? '' : (d.misi || ''));
+        setFieldVal(f, 'tujuan_pengembangan', isNew ? '' : (d.tujuan_pengembangan || ''));
+        setFieldVal(f, 'dasar_penyusunan', isNew ? '' : (d.dasar_penyusunan || ''));
+        setFieldVal(f, 'kata_pengantar', isNew ? '' : (d.kata_pengantar || ''));
+        setFieldVal(f, 'latar_belakang', isNew ? '' : (d.latar_belakang || ''));
         f.find('[name=tanggal_penyusunan]').val(isNew ? '' : (d.tanggal_penyusunan || ''));
         f.find('[name=nama_kepala]').val(isNew ? (RKT.defaults.nama_kepala || RKT.school.nama_kepala) : (d.nama_kepala || ''));
         f.find('[name=status]').val(isNew ? 'draf' : (d.status || 'draf'));
@@ -1173,6 +1324,7 @@ include '../templates/sidebar.php';
 
     $('#docForm').on('submit', function(e){
         e.preventDefault();
+        if (typeof tinymce !== 'undefined') tinymce.triggerSave();
         var $btn = $(this).find('button[type=submit]').prop('disabled', true);
         post('save_document', $(this).serialize()).done(function(res){
             if (res.success) {
@@ -1190,6 +1342,45 @@ include '../templates/sidebar.php';
 
     if (!RKT.editable || !RKT.hasDoc) return;
 
+    var RKJM_OPTS = {};
+    function loadRkjmOptions(cb){
+        post('rkjm_program_options', {}).done(function(res){
+            var $sel = $('#prog-rkjm-select');
+            $sel.find('option[value!=""]').remove();
+            RKJM_OPTS = {};
+            if (res.success && res.data) {
+                res.data.forEach(function(o){
+                    RKJM_OPTS[String(o.id)] = o;
+                    $sel.append($('<option>').val(o.id).text((o.kode_program ? o.kode_program + ' - ' : '') + o.nama_program + ' [' + (o.bidang_nama || '-') + ']'));
+                });
+                $('#prog-rkjm-note').text('Program RKJM ' + (res.source ? res.source.tahun_awal + '-' + res.source.tahun_akhir : '') + ' yang memiliki target tahun ' + res.tahun + '.');
+            } else {
+                $('#prog-rkjm-note').text((res && res.message) || 'Belum ada program RKJM untuk tahun ini.');
+            }
+            if (cb) cb();
+        });
+    }
+    function syncProgramFromRkjm(){
+        var o = RKJM_OPTS[String($('#prog-rkjm-select').val() || '')];
+        var f = $('#programForm');
+        if (!o) { $('#program-rkjm-info').html('<i class="fas fa-unlink mr-1"></i>Program ini belum terhubung ke RKJM.').show(); return; }
+        f.find('[name=kode_program]').val(o.kode_program || '');
+        f.find('[name=nama_program]').val(o.nama_program || '');
+        f.find('[name=field_id]').val(o.field_id || '');
+        f.find('[name=kondisi_awal]').val(o.kondisi_awal || '');
+        f.find('[name=tujuan]').val(o.tujuan || '');
+        f.find('[name=sasaran]').val(o.sasaran || '');
+        f.find('[name=indikator]').val(o.indikator || '');
+        f.find('[name=target_tahunan]').val(o.target_tahunan || '');
+        f.find('[name=penanggung_jawab]').val(o.penanggung_jawab || '');
+        f.find('[name=estimasi_anggaran]').val(o.anggaran_tahunan ? fmtRupiahValue(o.anggaran_tahunan) : '');
+        f.find('[name=sumber_dana]').val(o.sumber_dana || '');
+        f.find('[name=output]').val(o.kegiatan_utama || '');
+        f.find('[name=monitoring_evaluasi]').val(o.monitoring_evaluasi || '');
+        $('#program-rkjm-info').html('<i class="fas fa-link mr-1"></i>Terhubung ke RKJM. Target tahunan RKJM: <strong>' + esc(o.target_tahunan || '-') + '</strong>.').show();
+    }
+    $('#prog-rkjm-select').on('change', syncProgramFromRkjm);
+
     function fillProgram(r){
         var f = $('#programForm');
         f.find('[name=id]').val(r.id || 0);
@@ -1202,6 +1393,11 @@ include '../templates/sidebar.php';
         f.find('[name=jadwal_mulai]').val(r.jadwal_mulai || '');
         f.find('[name=jadwal_selesai]').val(r.jadwal_selesai || '');
         f.find('[name=estimasi_anggaran]').val(r.estimasi_anggaran ? fmtRupiahValue(r.estimasi_anggaran) : '');
+        f.find('[name=rkjm_program_id]').val(r.rkjm_program_id || '');
+        if (r.rkjm_program_id && !RKJM_OPTS[String(r.rkjm_program_id)]) {
+            f.find('[name=rkjm_program_id]').append($('<option>').val(r.rkjm_program_id).text((r.rkjm_referensi || 'Program RKJM #' + r.rkjm_program_id) + ' (tidak sesuai RKJM aktif)'));
+            f.find('[name=rkjm_program_id]').val(r.rkjm_program_id);
+        }
 
         var info = '';
         if (r.rkjm_program_id) {
@@ -1218,8 +1414,10 @@ include '../templates/sidebar.php';
 
     $('#btn-add-program').on('click', function(){
         $('#programForm')[0].reset();
-        fillProgram({status:'belum_dimulai'});
-        $('#programModal').modal('show');
+        loadRkjmOptions(function(){
+            fillProgram({status:'belum_dimulai'});
+            $('#programModal').modal('show');
+        });
     });
 
     $('#programForm').on('submit', function(e){
@@ -1245,10 +1443,13 @@ include '../templates/sidebar.php';
     });
 
     $(document).on('click', '.btn-rkt-edit', function(){
-        post('get_program', {id: $(this).data('id')}).done(function(res){
-            if (res.success) { fillProgram(res.data); $('#programModal').modal('show'); }
-            else swalErr(res.message);
-        }).fail(function(){ swalErr('Gagal memuat program'); });
+        var id = $(this).data('id');
+        loadRkjmOptions(function(){
+            post('get_program', {id: id}).done(function(res){
+                if (res.success) { fillProgram(res.data); $('#programModal').modal('show'); }
+                else swalErr(res.message);
+            }).fail(function(){ swalErr('Gagal memuat program'); });
+        });
     });
 
     $(document).on('change', '.rkt-status-sel', function(){
@@ -1306,6 +1507,8 @@ include '../templates/sidebar.php';
         html += row('Status', d.status_label);
         if (d.rkjm_program_id) {
             html += row('Target Tahunan RKJM', d.rkjm_target || '-');
+            var rkjmSt = d.rkjm_status === 'berjalan' ? 'Berjalan' : (d.rkjm_status === 'tercapai' ? 'Tercapai' : (d.rkjm_status || 'Belum Dimulai'));
+            html += row('Status Program RKJM', rkjmSt + (d.can_run ? '' : ' (program RKT belum dapat berstatus Berjalan)'));
         }
         html += '</table></div>';
 
@@ -1317,7 +1520,12 @@ include '../templates/sidebar.php';
         html += '<th>No.</th><th>Kegiatan</th><th>Target</th><th>Jadwal</th><th>PJ</th><th>Biaya</th><th>Sumber</th><th>Status</th><th></th>';
         html += '</tr></thead><tbody>';
         if (!d.activities || !d.activities.length) {
-            html += '<tr><td colspan="9" class="text-center text-muted">Belum ada kegiatan.</td></tr>';
+            var rkjmUrl = '<?= $rkjmLinkedDoc ? 'rkjm.php?doc=' . (int)$rkjmLinkedDoc['id'] : 'rkjm.php' ?>';
+            html += '<tr><td colspan="9" class="text-center text-muted py-3">'
+                + '<i class="fas fa-circle-info mr-1"></i>Kegiatan belum ada. Isi kegiatan pada '
+                + '<a href="' + rkjmUrl + '" class="font-weight-bold">RKJM</a>'
+                + ' (menu <em>kegiatan utama</em> program), lalu sinkronkan ulang ke RKT.'
+                + '</td></tr>';
         }
         (d.activities || []).forEach(function(a, idx){
             html += '<tr>';
@@ -1632,6 +1840,28 @@ include '../templates/sidebar.php';
     });
 
     $('#btn-import-rkjm').on('click', function(){ $('#rkjmModal').modal('show'); loadRkjmPrograms(); });
+
+    $('#btn-sync-kegiatan').on('click', function(){
+        Swal.fire({
+            title: 'Sinkronkan Kegiatan dari RKJM?',
+            text: 'Kegiatan diambil dari kolom "kegiatan utama" program RKJM untuk program RKT yang belum memiliki kegiatan.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Sinkronkan',
+            cancelButtonText: 'Batal'
+        }).then(function(r){
+            if (!r.isConfirmed) return;
+            var $btn = $('#btn-sync-kegiatan').prop('disabled', true);
+            post('sync_rkjm_activities', {}).done(function(res){
+                $btn.prop('disabled', false);
+                if (res.success) { swalOk(res.message || 'Kegiatan disinkronkan'); reload(); }
+                else swalErr(res.message);
+            }).fail(function(xhr){
+                $btn.prop('disabled', false);
+                swalErr((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal sinkron kegiatan');
+            });
+        });
+    });
     $('#rkjm-doc-select').on('change', loadRkjmPrograms);
     $(document).on('change', '.rkjm-check', updateRkjmCount);
     $('#rkjm-clear').on('click', function(){ $('.rkjm-check').prop('checked', false); updateRkjmCount(); });

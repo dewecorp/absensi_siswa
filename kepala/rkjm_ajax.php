@@ -70,7 +70,7 @@ try {
                 rkjmJson(['success' => false, 'message' => 'Periode RKJM harus tepat 4 tahun (tahun akhir = tahun awal + 3).']);
             }
 
-            $allowed = ['nama_madrasah','nomor_dokumen','tahun_awal','tahun_akhir','visi','misi','tujuan_pengembangan','kondisi_awal','dasar_penyusunan','tanggal_penyusunan','nama_kepala','status'];
+            $allowed = ['nama_madrasah','kecamatan','nama_pengawas','kata_pengantar','latar_belakang','nomor_dokumen','tahun_awal','tahun_akhir','visi','misi','tujuan_pengembangan','kondisi_awal','dasar_penyusunan','tanggal_penyusunan','nama_kepala','status'];
             $data = [];
             foreach ($allowed as $k) {
                 if (array_key_exists($k, $_POST)) {
@@ -102,7 +102,7 @@ try {
             }
 
             // Visi, misi, tujuan, profil singkat, dan dasar penyusunan berupa HTML dari editor.
-            foreach (['visi', 'misi', 'tujuan_pengembangan', 'kondisi_awal', 'dasar_penyusunan'] as $richKey) {
+            foreach (['visi', 'misi', 'tujuan_pengembangan', 'kondisi_awal', 'dasar_penyusunan', 'kata_pengantar', 'latar_belakang'] as $richKey) {
                 if (array_key_exists($richKey, $data)) {
                     $data[$richKey] = sanitizeRichText((string)$data[$richKey]);
                 }
@@ -142,11 +142,15 @@ try {
                 rkjmJson(['success' => false, 'message' => 'Tahun awal wajib diisi.']);
             }
             $stmt = $pdo->prepare("INSERT INTO rkjm_documents
-                (nama_madrasah, nomor_dokumen, tahun_awal, tahun_akhir, visi, misi, tujuan_pengembangan,
+                (nama_madrasah, kecamatan, nama_pengawas, kata_pengantar, latar_belakang, nomor_dokumen, tahun_awal, tahun_akhir, visi, misi, tujuan_pengembangan,
                  kondisi_awal, dasar_penyusunan, tanggal_penyusunan, nama_kepala, status, created_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)");
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
             $stmt->execute([
                 $data['nama_madrasah'] ?? '',
+                $data['kecamatan'] ?? '',
+                $data['nama_pengawas'] ?? '',
+                $data['kata_pengantar'] ?? '',
+                $data['latar_belakang'] ?? '',
                 $data['nomor_dokumen'] ?? '',
                 $tahunAwal,
                 $tahunAkhir,
