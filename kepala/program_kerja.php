@@ -3,6 +3,7 @@ require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/program_kerja_master.php';
 require_once '../config/program_kerja_rkjm.php';
+require_once '../config/proker_dokumen.php';
 require_once '../config/status_otomatis.php';
 
 if (session_status() == PHP_SESSION_NONE) session_start();
@@ -64,6 +65,40 @@ if(!is_dir($upload_dir)) @mkdir($upload_dir,0755,true);
 
 $message='';
 if(isset($_SESSION['flash_message'])){ $message=$_SESSION['flash_message']; unset($_SESSION['flash_message']); }
+
+// Simpan pengaturan dokumen PKM (dipakai cetak_program_kerja.php).
+if(isset($_POST['save_pkm_doc']) && $is_editable){
+    $redirect=$_SERVER['PHP_SELF'];
+    pkmEnsureSchema($pdo);
+    if(function_exists('sanitizeRichText')){
+        $kp=sanitizeRichText((string)($_POST['kp_kata_pengantar']??''));
+        $lb=sanitizeRichText((string)($_POST['kp_latar_belakang']??''));
+        $ds=sanitizeRichText((string)($_POST['kp_dasar_penyusunan']??''));
+    } else {
+        $kp=(string)($_POST['kp_kata_pengantar']??'');
+        $lb=(string)($_POST['kp_latar_belakang']??'');
+        $ds=(string)($_POST['kp_dasar_penyusunan']??'');
+    }
+    $tgl=trim((string)($_POST['kp_tanggal']??''));
+    $nkp=trim((string)($school_profile['nama_kepala']??($school_profile['kepala_madrasah']??'')));
+    $ok=pkmUpsertDocument($pdo,[
+        'tahun_ajaran'=>$tahun_ajaran,
+        'rkjm_document_id'=>(int)($_POST['kp_rkjm_document_id']??0),
+        'nomor_dokumen'=>trim((string)($_POST['kp_nomor']??'')),
+        'kecamatan'=>trim((string)($_POST['kp_kecamatan']??'')),
+        'nama_pengawas'=>trim((string)($_POST['kp_pengawas']??'')),
+        'dasar_penyusunan'=>$ds,
+        'kata_pengantar'=>$kp,
+        'latar_belakang'=>$lb,
+        'tanggal_penyusunan'=>$tgl!==''?$tgl:null,
+        'nama_kepala'=>$nkp,
+        'status'=>'draf',
+        'catatan'=>'',
+    ]);
+    $_SESSION['flash_message']=$ok?['type'=>'success','text'=>'Pengaturan dokumen Program Kerja disimpan!']:['type'=>'danger','text'=>'Gagal menyimpan pengaturan!'];
+    logActivity($pdo,$_SESSION['username']??'system','Simpan Pengaturan Dokumen PKM',"TA $tahun_ajaran");
+    header("Location: $redirect"); exit;
+}
 
 if($_SERVER['REQUEST_METHOD']=='POST' && $is_editable){
  $redirect=$_SERVER['PHP_SELF'].(!empty($_GET['session_type'])?'?session_type='.urlencode($_GET['session_type']):'');
@@ -181,6 +216,8 @@ $cnt_st=$pdo->query("SELECT status,COUNT(*) c FROM tb_program_kerja GROUP BY sta
 // ---- Keterkaitan RKJM ----
 $tahun_awal_ta=(int)substr($tahun_ajaran,0,4);
 $rkjm_docs=prokerRkjmDocuments($pdo);
+pkmEnsureSchema($pdo);
+$pkm_doc=pkmGetDocument($pdo,$tahun_ajaran);
 $rkjm_doc_id=(int)($_GET['rkjm_doc']??0);
 if($rkjm_doc_id<=0) $rkjm_doc_id=prokerRkjmDefaultDocumentId($pdo,$tahun_ajaran);
 $rkjm_coverage=prokerRkjmCoverage($pdo,$rkjm_doc_id,$tahun_ajaran);
@@ -216,7 +253,7 @@ foreach($rkjm_docs as $rd){
 }
 
 $css_libs=[];
-$js_libs=[];
+$js_libs=['https://cdn.jsdelivr.net/npm/tinymce@6/tinymce.min.js'];
 include '../templates/header.php';
 include '../templates/sidebar.php';
 ?>
@@ -246,6 +283,8 @@ include '../templates/sidebar.php';
 .kp-eval-box.kp-eval-tindak .kp-eval-label{color:#3d4bb3}
 .kp-eval-text{font-size:11.5px;color:#334155;line-height:1.5}
 @media (max-width:767.98px){.kp-eval-wrap{grid-template-columns:1fr}}
+#pkmDocModal .modal-dialog{max-width:860px}
+#pkmDocModal .tox-tinymce{border-radius:8px;border-color:#dfe3f0}
 </style>
 <div class="main-content">
 <section class="section">
@@ -333,6 +372,7 @@ include '../templates/sidebar.php';
 <button type="button" class="btn btn-primary btn-sm mr-1" id="btn-toggle-view" data-view="timeline"><i class="fas fa-table mr-1"></i>Tabel Ringkas</button>
 <?php $q=http_build_query(array_filter(['komponen'=>$filter_komponen?:null,'status'=>$filter_status?:null])); $qs=$q?'?'.$q:''; ?>
 <a href="export_program_kerja_excel.php<?=$qs?>" class="btn btn-success btn-sm mr-1"><i class="fas fa-file-excel"></i> Excel</a>
+<?php if($is_editable):?><button type="button" class="btn btn-outline-danger btn-sm mr-1" data-toggle="modal" data-target="#pkmDocModal"><i class="fas fa-cog mr-1"></i>Pengaturan Cetak</button><?php endif;?>
 <a href="cetak_program_kerja.php<?=$qs?>" target="_blank" class="btn btn-danger btn-sm"><i class="fas fa-file-pdf"></i> PDF</a>
 </div></div>
 <div class="card-body">
@@ -497,6 +537,50 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 </div>
 
 <?php if($is_editable):?>
+
+<!-- Modal Pengaturan Cetak PKM (dipakai cetak_program_kerja.php) -->
+<div class="modal fade" id="pkmDocModal" tabindex="-1" role="dialog" aria-hidden="true">
+<div class="modal-dialog modal-lg" role="document">
+<div class="modal-content">
+<div class="modal-header"><h5 class="modal-title"><i class="fas fa-cog mr-1"></i>Pengaturan Dokumen Program Kerja</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+<form method="POST">
+<div class="modal-body">
+<?php
+$pk = $pkm_doc ?: [];
+$pkVal = function(string $k) use ($pk) { return htmlspecialchars((string)($pk[$k] ?? ''), ENT_QUOTES, 'UTF-8'); };
+$pk_ed = function(string $k) use ($pk, $school_profile, $tahun_ajaran) {
+    $v = trim((string)($pk[$k] ?? ''));
+    if ($v === '') $v = pkmDefaultNarasi($k, $school_profile, $tahun_ajaran);
+    return htmlspecialchars($v, ENT_QUOTES, 'UTF-8');
+};
+$pk_rkjm_id = $pkm_doc && !empty($pkm_doc['rkjm_document_id']) ? (int)$pkm_doc['rkjm_document_id'] : $rkjm_doc_id;
+?>
+<div class="alert alert-info py-2 small mb-3"><i class="fas fa-info-circle mr-1"></i>Pengaturan ini dipakai saat mencetak <strong>Program Kerja Madrasah</strong> (tombol PDF). Jika tidak diisi, dokumen memakai contoh narasi Program Kerja Madrasah.</div>
+<div class="row">
+<div class="col-md-6"><div class="form-group"><label>Dokumen RKJM Acuan</label>
+<select name="kp_rkjm_document_id" class="form-control">
+<option value="">-- Pilih Dokumen RKJM --</option>
+<?php foreach($rkjm_docs as $rd): ?>
+<option value="<?=(int)$rd['id']?>" <?=$pk_rkjm_id==(int)$rd['id']?'selected':''?>>RKJM <?=(int)$rd['tahun_awal']?>-<?=(int)$rd['tahun_akhir']?><?php if(!empty($rd['nomor_dokumen'])):?> | <?=htmlspecialchars((string)$rd['nomor_dokumen'])?><?php endif;?></option>
+<?php endforeach; ?>
+</select></div></div>
+<div class="col-md-6"><div class="form-group"><label>Nomor Dokumen PKM</label><input type="text" name="kp_nomor" class="form-control" value="<?=$pkVal('nomor_dokumen')?>" placeholder="Opsional"></div></div>
+</div>
+<div class="row">
+<div class="col-md-4"><div class="form-group"><label>Tanggal Penyusunan</label><input type="date" name="kp_tanggal" class="form-control" value="<?=$pkVal('tanggal_penyusunan')?>"></div></div>
+<div class="col-md-4"><div class="form-group"><label>Kecamatan</label><input type="text" name="kp_kecamatan" class="form-control" value="<?=$pkVal('kecamatan')?>" placeholder="cth: Kec. Mayong"></div></div>
+<div class="col-md-4"><div class="form-group"><label>Nama Pengawas Madrasah</label><input type="text" name="kp_pengawas" class="form-control" value="<?=$pkVal('nama_pengawas')?>" placeholder="Nama pengawas madrasah"></div></div>
+</div>
+<div class="form-group"><label>Kata Pengantar</label><textarea id="pkm_kata_pengantar" name="kp_kata_pengantar" class="form-control pkm-editor" rows="5" placeholder="Boleh kosong; memakai contoh narasi Program Kerja Madrasah bila kosong."><?= $pk_ed('kata_pengantar') ?></textarea></div>
+<div class="form-group"><label>Latar Belakang</label><textarea id="pkm_latar_belakang" name="kp_latar_belakang" class="form-control pkm-editor" rows="5" placeholder="Boleh kosong; memakai contoh narasi Program Kerja Madrasah bila kosong."><?= $pk_ed('latar_belakang') ?></textarea></div>
+<div class="form-group"><label>Dasar Penyusunan (Dasar Hukum)</label><textarea id="pkm_dasar_penyusunan" name="kp_dasar_penyusunan" class="form-control pkm-editor" rows="5" placeholder="Boleh kosong; memakai contoh narasi Program Kerja Madrasah bila kosong."><?= $pk_ed('dasar_penyusunan') ?></textarea></div>
+</div>
+<div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button><button type="submit" name="save_pkm_doc" class="btn btn-primary">Simpan Pengaturan</button></div>
+</form>
+</div>
+</div>
+</div>
+
 <?php
 $rkjmSelectOptions='<option value="">-- Tidak terhubung RKJM (input manual) --</option>';
 foreach($rkjm_options as $docOpt){
@@ -670,6 +754,42 @@ function rkjmAfterOpen(scope){
  $(document).on('change','.rkjm-pick',function(){ rkjmApply($(this).closest('.modal')); });
  $(document).on('shown.bs.modal','#addModal',function(){ prokerGrow('#addModal'); rkjmAfterOpen('#addModal'); });
  $(document).on('shown.bs.modal','#editModal',function(){ prokerGrow('#editModal'); rkjmAfterOpen('#editModal'); });
+ $(document).on('shown.bs.modal','#pkmDocModal',function(){ initPkmEditors(); });
+ function pkmVal(name){
+  var $ta=$('#pkmDocModal textarea[name="'+name+'"]');
+  if(!$ta.length) return '';
+  if(typeof tinymce!=='undefined'){ var ed=tinymce.get($ta.attr('id')); if(ed) return ed.getContent(); }
+  return $ta.val();
+ }
+ function initPkmEditors(){
+  if(typeof tinymce==='undefined') return;
+  $('#pkmDocModal .pkm-editor').each(function(){
+   if($(this).next('.tox').length>0) return;
+   var $ta=$(this);
+   tinymce.init({
+    selector: '#'+$(this).attr('id'),
+    height:260,
+    menubar:false,
+    branding:false,
+    promotion:false,
+    license_key:'gpl',
+    plugins:'lists link table code fullscreen',
+    toolbar:'undo redo | blocks | bold italic underline strikethrough | bullist numlist | alignleft aligncenter alignright alignjustify | table | link hr | removeformat | code fullscreen',
+    block_formats:'Paragraf=p; Heading 3=h3; Heading 4=h4; Kutipan=blockquote',
+    formats:{ underline:{inline:'u',exact:true}, strikethrough:{inline:'s',exact:true} },
+    content_style:"body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;font-size:14px;line-height:1.55;margin:10px 12px;color:#2b3252}"
+      +" p{margin:0 0 8px}"
+      +" ul{list-style:disc outside;padding-left:24px;margin:0 0 8px}"
+      +" ol{list-style:decimal outside;padding-left:24px;margin:0 0 8px}"
+      +" li{margin-bottom:2px}"
+      +" blockquote{border-left:3px solid #d9def8;margin:0 0 8px;padding:4px 12px;color:#4b54a6}",
+    setup:function(editor){ editor.on('change keyup',function(){ editor.save(); }); }
+   });
+  });
+ }
+ $(document).on('submit','#pkmDocModal form',function(){
+  if(typeof tinymce!=='undefined') tinymce.triggerSave();
+ });
 function fmtRupiah(v){
  var s=(v+'').trim();
  if(/^\d+\.\d{1,2}$/.test(s)) s=s.split('.')[0];

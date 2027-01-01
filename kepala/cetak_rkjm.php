@@ -228,7 +228,7 @@ if (!function_exists('cetak_rkjm_rich')) {
         <div class="cover-head">
             <h1>RENCANA KERJA JANGKA MENENGAH</h1>
             <h2>(RKJM)</h2>
-            <div class="periode">Periode <?= (int)$doc['tahun_awal'] ?>–<?= (int)$doc['tahun_akhir'] ?></div>
+            <div class="periode">TAHUN AJARAN <?= (int)$doc['tahun_awal'] ?>/<?= (int)$doc['tahun_awal'] + 1 ?> s.d. <?= (int)$doc['tahun_akhir'] ?>/<?= (int)$doc['tahun_akhir'] + 1 ?></div>
         </div>
         <div class="cover-logo">
             <div class="cover-madrasah"><?= htmlspecialchars($nama_madrasah) ?></div>
@@ -248,7 +248,7 @@ if (!function_exists('cetak_rkjm_rich')) {
 
     <!-- 2. Lembar Pengesahan -->
     <h2 data-sec="lembar-pengesahan">Lembar Pengesahan</h2>
-    <p>Setelah mendapat pertimbangan dan persetujuan dari Komite Madrasah dan Pengawas <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?>, maka Rencana Kerja Jangka Menengah (RKJM) ini mulai diberlakukan pada Tahun Pelajaran <?= (int)$doc['tahun_awal'] ?>/<?= (int)$doc['tahun_awal'] + 1 ?>.</p>
+    <p>Setelah mendapat pertimbangan dan persetujuan dari Komite Madrasah dan Pengawas Madrasah Kecamatan <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?>, maka Rencana Kerja Jangka Menengah (RKJM) ini mulai diberlakukan pada Tahun Ajaran <?= (int)$doc['tahun_awal'] ?>/<?= (int)$doc['tahun_awal'] + 1 ?>.</p>
     <p style="text-align:right;margin-top:14px"><?= htmlspecialchars($kota !== '' ? $kota : '....................') ?>, <?= $doc['tanggal_penyusunan'] ? htmlspecialchars(date('d F Y', strtotime($doc['tanggal_penyusunan']))) : '........................' ?></p>
     <table class="sign avoid-break">
         <tr>
@@ -266,7 +266,7 @@ if (!function_exists('cetak_rkjm_rich')) {
     </table>
     <table class="sign avoid-break" style="margin-top:34px">
         <tr>
-            <td>Mengetahui,<br>Pengawas Madrasah <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?></td>
+            <td>Mengetahui,<br>Pengawas Madrasah Kecamatan <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?></td>
         </tr>
         <tr>
             <td><div class="space"></div></td>

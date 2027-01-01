@@ -273,7 +273,7 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
         <div class="cover-head">
             <h1>RENCANA KERJA TAHUNAN</h1>
             <h2>(RKT)</h2>
-            <div class="periode">TAHUN <?= (int)$doc['tahun'] ?></div>
+            <div class="periode">TAHUN AJARAN <?= (int)$doc['tahun'] ?>/<?= (int)$doc['tahun'] + 1 ?></div>
             <?php if (!empty($doc['nomor_dokumen'])): ?><div class="nomor">Nomor: <?= htmlspecialchars($doc['nomor_dokumen']) ?></div><?php endif; ?>
         </div>
         <div class="cover-logo">
@@ -295,7 +295,7 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
 
     <!-- 2. Lembar Pengesahan -->
     <h2 data-sec="lembar-pengesahan">Lembar Pengesahan</h2>
-    <p>Setelah mendapat pertimbangan dan persetujuan dari Komite Madrasah dan Pengawas <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?>, maka Rencana Kerja Tahunan (RKT) ini mulai diberlakukan pada Tahun Pelajaran <?= (int)$doc['tahun'] ?>/<?= (int)$doc['tahun'] + 1 ?>.</p>
+    <p>Setelah mendapat pertimbangan dan persetujuan dari Komite Madrasah dan Pengawas Madrasah Kecamatan <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?>, maka Rencana Kerja Tahunan (RKT) ini mulai diberlakukan pada Tahun Ajaran <?= (int)$doc['tahun'] ?>/<?= (int)$doc['tahun'] + 1 ?>.</p>
     <p style="text-align:right;margin-top:14px"><?= htmlspecialchars($kota !== '' ? $kota : '....................') ?>, <?= htmlspecialchars(rktTanggal($doc['tanggal_penyusunan']) !== '-' ? rktTanggal($doc['tanggal_penyusunan']) : '........................') ?></p>
     <table class="sign avoid-break">
         <tr>
@@ -313,7 +313,7 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
     </table>
     <table class="sign avoid-break" style="margin-top:34px">
         <tr>
-            <td>Mengetahui,<br>Pengawas Madrasah <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?></td>
+            <td>Mengetahui,<br>Pengawas Madrasah Kecamatan <?= htmlspecialchars($kecamatan !== '' ? $kecamatan : '....................') ?></td>
         </tr>
         <tr>
             <td><div class="space"></div></td>
