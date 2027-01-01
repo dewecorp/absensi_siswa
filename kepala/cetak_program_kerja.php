@@ -23,6 +23,8 @@ $npsn          = trim((string)($school['npsn'] ?? ''));
 $nama_kepala   = trim((string)($school['nama_kepala'] ?: ($school['kepala_madrasah'] ?? '')));
 $nip_kepala    = trim((string)($school['nip_kepala'] ?? ''));
 $tahun_ajaran  = trim((string)($school['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))));
+$tahun_awal_berjalan = (int)preg_replace('/[^0-9].*/', '', $tahun_ajaran);
+$tahun_ajaran_sebelumnya = $tahun_awal_berjalan > 0 ? ($tahun_awal_berjalan - 1) . '/' . $tahun_awal_berjalan : '';
 $semester      = trim((string)($school['semester'] ?? ''));
 $kota          = trim((string)($school['kota'] ?? ($school['tempat_jadwal'] ?? '')));
 $logo          = trim((string)($school['logo'] ?? ''));
@@ -76,6 +78,23 @@ try {
     }
 } catch (Throwable $e) {
     $rows = [];
+}
+
+// Data program tahun ajaran sebelumnya untuk BAB III.A. Jangan gunakan data tahun berjalan.
+$previous_rows = [];
+try {
+    if ($tahun_ajaran_sebelumnya !== '') {
+        $previous_stmt = $pdo->prepare("SELECT * FROM tb_program_kerja WHERE tahun_ajaran = ? ORDER BY komponen ASC, id ASC");
+        $previous_stmt->execute([$tahun_ajaran_sebelumnya]);
+        $previous_rows = $previous_stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (Throwable $e) {
+    $previous_rows = [];
+}
+$previous_count_by_status = ['belum_terlaksana' => 0, 'proses' => 0, 'terlaksana' => 0];
+foreach ($previous_rows as $previous_row) {
+    $previous_status = (string)($previous_row['status'] ?? 'belum_terlaksana');
+    if (isset($previous_count_by_status[$previous_status])) $previous_count_by_status[$previous_status]++;
 }
 
 // Waktu / rentang
@@ -227,7 +246,7 @@ $qr_url_pengawas = qr_url_pk('Tanda Tangan Digital Pengawas Madrasah: ' . $qr_pe
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Program Kerja Madrasah - <?= htmlspecialchars($nama_madrasah) ?> - <?= htmlspecialchars($tahun_ajaran) ?></title>
+<title>Cetak Program Kerja Madrasah - <?= htmlspecialchars($nama_madrasah) ?> - <?= htmlspecialchars($tahun_ajaran) ?></title>
 <style>
 @page { size: A4 portrait; margin: 0; }
 :root { --cx: 0.62cm; }
@@ -596,16 +615,23 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
     <!-- BAB III Analisis -->
     <h2 class="page-break" data-bab="BAB III" data-sec="bab3">Analisis dan Arah Pengembangan Madrasah</h2>
     <h3 data-sec="bab3a">A. Evaluasi Pelaksanaan Program Sebelumnya</h3>
-    <p>Evaluasi pelaksanaan program sebelumnya dilakukan melalui monitoring dan supervisi terhadap capaian program Tahun Ajaran sebelumnya. Hasil evaluasi menjadi bahan pertimbangan penyusunan program pada tahun berjalan. Rekapitulasi status pelaksanaan program tahun berjalan adalah sebagai berikut:</p>
+    <?php if (!$previous_rows): ?>
+    <p>Belum ada data program yang tercatat untuk Tahun Ajaran <?= htmlspecialchars($tahun_ajaran_sebelumnya ?: 'sebelumnya') ?>. Evaluasi program sebelumnya belum dapat disajikan.</p>
+    <?php else: ?>
+    <p>Evaluasi pelaksanaan program Tahun Ajaran <?= htmlspecialchars($tahun_ajaran_sebelumnya) ?> disusun berdasarkan data program yang tercatat. Hasil evaluasi menjadi bahan penyusunan program Tahun Ajaran <?= htmlspecialchars($tahun_ajaran) ?>.</p>
     <table>
         <thead><tr><th>Status Pelaksanaan</th><th class="center">Jumlah Program</th></tr></thead>
         <tbody>
-            <tr><td>Belum Terlaksana</td><td class="center"><?= (int)$count_by_status['belum_terlaksana'] ?></td></tr>
-            <tr><td>Dalam Proses</td><td class="center"><?= (int)$count_by_status['proses'] ?></td></tr>
-            <tr><td>Terlaksana</td><td class="center"><?= (int)$count_by_status['terlaksana'] ?></td></tr>
-            <tr><th>Jumlah</th><th class="center"><?= count($rows) ?></th></tr>
+            <tr><td>Belum Terlaksana</td><td class="center"><?= (int)$previous_count_by_status['belum_terlaksana'] ?></td></tr>
+            <tr><td>Dalam Proses</td><td class="center"><?= (int)$previous_count_by_status['proses'] ?></td></tr>
+            <tr><td>Terlaksana</td><td class="center"><?= (int)$previous_count_by_status['terlaksana'] ?></td></tr>
+            <tr><th>Jumlah</th><th class="center"><?= count($previous_rows) ?></th></tr>
         </tbody>
     </table>
+    <table><thead><tr><th>Program Sebelumnya</th><th>Evaluasi</th><th>Tindak Lanjut</th></tr></thead><tbody>
+    <?php foreach ($previous_rows as $previous_row): ?><tr><td><?= htmlspecialchars($previous_row['program'] ?? '-') ?></td><td><?= nl2br(htmlspecialchars($previous_row['evaluasi'] ?? '-')) ?></td><td><?= nl2br(htmlspecialchars($previous_row['tindak_lanjut'] ?? '-')) ?></td></tr><?php endforeach; ?>
+    </tbody></table>
+    <?php endif; ?>
     <h3 data-sec="bab3b">B. Identifikasi Permasalahan dan Kebutuhan Madrasah</h3>
     <p>Identifikasi permasalahan dan kebutuhan madrasah dilakukan berdasarkan hasil evaluasi diri madrasah serta masukan dari pendidik, tenaga kependidikan, dan Komite Madrasah. Permasalahan yang teridentifikasi menjadi dasar penetapan program prioritas pada tahun berjalan.</p>
     <h3 data-sec="bab3c">C. Analisis Kondisi dan Tantangan Madrasah</h3>

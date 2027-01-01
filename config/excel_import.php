@@ -317,14 +317,18 @@ function importTeachersFromExcelFile($filePath) {
                 $existingTeacher = $checkStmt->fetch();
                 
                 if ($existingTeacher) {
-                    // Update existing teacher (overwrite duplicate); password lama dipertahankan jika kosong
+                    // Update existing teacher; generate kode guru bila record lama belum punya kode.
                     try {
+                        $existingCodeStmt = $pdo->prepare("SELECT kode_guru FROM tb_guru WHERE id_guru = ? LIMIT 1");
+                        $existingCodeStmt->execute([(int)$existingTeacher['id_guru']]);
+                        $existingCode = trim((string)$existingCodeStmt->fetchColumn());
+                        $kodeGuru = $existingCode !== '' ? $existingCode : generateNextKodeGuru($pdo);
                         if ($has_explicit_password) {
-                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
-                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
+                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, kode_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=?, password=?, password_plain=? WHERE nuptk=?");
+                            $updateStmt->execute([$nama_guru, $kodeGuru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain, $nuptk]);
                         } else {
-                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=? WHERE nuptk=?");
-                            $updateStmt->execute([$nama_guru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $nuptk]);
+                            $updateStmt = $pdo->prepare("UPDATE tb_guru SET nama_guru=?, kode_guru=?, tempat_lahir=?, tanggal_lahir=?, jenis_kelamin=?, pendidikan=?, tmt=?, mengajar=?, wali_kelas=? WHERE nuptk=?");
+                            $updateStmt->execute([$nama_guru, $kodeGuru, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $nuptk]);
                         }
                         $rowCount++; // Count as updated/saved
                         $duplicateCount++; // Track duplicate records that were overwritten
@@ -332,10 +336,11 @@ function importTeachersFromExcelFile($filePath) {
                         $errors[] = "Row " . ($index + 2) . ": " . $e->getMessage();
                     }
                 } else {
-                    // Insert new teacher
+                    // Insert guru baru dengan kode guru otomatis.
                     try {
-                        $insertStmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, mengajar, wali_kelas, password, password_plain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-                        $insertStmt->execute([$nama_guru, $nuptk, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain]);
+                        $kodeGuru = generateNextKodeGuru($pdo);
+                        $insertStmt = $pdo->prepare("INSERT INTO tb_guru (nama_guru, kode_guru, nuptk, tempat_lahir, tanggal_lahir, jenis_kelamin, pendidikan, tmt, mengajar, wali_kelas, password, password_plain) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        $insertStmt->execute([$nama_guru, $kodeGuru, $nuptk, $tempat_lahir_val, $tanggal_lahir_val, $jenis_kelamin, $pendidikan, $tmt, $mengajar, $wali_kelas, $hashed_password, $password_plain]);
                         $rowCount++;
                     } catch (PDOException $e) {
                         $errors[] = "Row " . ($index + 2) . ": " . $e->getMessage();

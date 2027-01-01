@@ -365,7 +365,7 @@ include '../templates/sidebar.php';
       </div>
       <?php $q=http_build_query(array_filter(['komponen'=>$filter_komponen?:null,'status'=>$filter_status?:null])); $qs=$q?'?'.$q:''; ?>
       <a href="export_program_kerja_excel.php<?=$qs?>" class="btn btn-success btn-sm" title="Export Excel"><i class="fas fa-file-excel"></i> Excel</a>
-      <a href="cetak_program_kerja.php<?=$qs?>" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf"></i> PDF</a>
+      <a href="cetak_laporan_program_kerja.php<?=$qs?>" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf"></i> PDF</a>
     </div>
   </div>
 </div>

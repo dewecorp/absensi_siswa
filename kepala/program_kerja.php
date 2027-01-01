@@ -421,7 +421,7 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 <div class="proker-card" style="--tl-color: <?=$tl_color?>;">
 <div class="d-flex justify-content-between align-items-center flex-wrap mb-1" style="gap:6px;">
 <span class="badge badge-primary px-2 py-1 font-weight-bold" style="font-size:11px;border-radius:6px;"><?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'])?></span>
-<span class="badge <?=$st_badge?>"><i class="fas <?=$st_icon?> mr-1"></i><?=htmlspecialchars($status_opts[$st])?></span>
+
 </div>
 <h6 class="font-weight-bold text-dark mb-1" style="font-size:14.5px;"><?=htmlspecialchars($r['program'])?></h6>
 <?php if(!empty($r['rkjm_program_id'])):?>
@@ -448,18 +448,7 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 <?php if(!empty($r['indikator'])):?><div><strong class="text-success">Indikator:</strong> <?=htmlspecialchars(mb_strimwidth(strip_tags($r['indikator']),0,100,'...'))?></div><?php endif;?>
 </div>
 <?php endif;?>
-<?php if($st==='terlaksana'):?>
-<div class="kp-eval-wrap mb-2">
-<div class="kp-eval-box">
-<div class="kp-eval-label"><i class="fas fa-clipboard-check mr-1"></i>Evaluasi Pelaksanaan</div>
-<div class="kp-eval-text"><?=!empty($r['evaluasi'])?nl2br(htmlspecialchars($r['evaluasi'])):'<span class="text-muted font-italic">Belum diisi</span>'?></div>
-</div>
-<div class="kp-eval-box kp-eval-tindak">
-<div class="kp-eval-label"><i class="fas fa-arrow-alt-circle-right mr-1"></i>Tindak Lanjut &amp; Rekomendasi</div>
-<div class="kp-eval-text"><?=!empty($r['tindak_lanjut'])?nl2br(htmlspecialchars($r['tindak_lanjut'])):'<span class="text-muted font-italic">Belum diisi</span>'?></div>
-</div>
-</div>
-<?php endif;?>
+
 <div class="pt-2 border-top d-flex flex-wrap align-items-center" style="gap:6px;">
 <?php if($is_editable):?>
 <button class="btn btn-warning btn-sm px-2 font-weight-bold btn-edit" data-row='<?=htmlspecialchars(json_encode($r, JSON_HEX_APOS|JSON_HEX_QUOT|JSON_UNESCAPED_UNICODE),ENT_QUOTES,'UTF-8')?>' title="Edit" style="border-radius:6px;font-size:11.5px;"><i class="fas fa-edit mr-1"></i>Edit</button>
@@ -480,7 +469,6 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 <th style="min-width:150px">Komponen</th>
 <th style="min-width:220px">Program</th>
 <th style="min-width:90px">Kode RKJM</th>
-<th class="text-center" style="min-width:120px">Status</th>
 <?php if($is_editable):?><th class="text-center" style="min-width:150px">Aksi</th><?php endif;?>
 </tr>
 </thead>
@@ -497,7 +485,6 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 <td><strong><?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'])?></strong><br><small class="text-muted"><?=htmlspecialchars($kom['ruang']??'')?></small></td>
 <td><?=htmlspecialchars($r['program'])?></td>
 <td class="text-center"><?php if(!empty($r['rkjm_program_id'])):?><span class="badge badge-info"><?=htmlspecialchars(($r['rkjm_kode']??'')!==''?$r['rkjm_kode']:'RKJM')?></span><?php else:?><span class="badge badge-warning">Belum</span><?php endif;?></td>
-<td class="text-center"><span class="badge <?=$status_badge[$sv]?>"><i class="fas <?=$status_icon[$sv]?>"></i> <?=htmlspecialchars($status_opts[$sv])?></span></td>
 <?php if($is_editable):?>
 <td class="text-center" style="white-space:nowrap">
 <div class="d-inline-flex align-items-center" style="gap:4px">
@@ -518,7 +505,7 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 <div class="kp-detail-item"><span class="kp-detail-label">Waktu</span><div class="kp-detail-val"><?=!empty($r['waktu_mulai'])?formatDateDMY($r['waktu_mulai']):(!empty($r['waktu'])?htmlspecialchars($r['waktu']):'-')?><?=!empty($r['waktu_selesai'])?' s/d '.formatDateDMY($r['waktu_selesai']):''?></div></div>
 <div class="kp-detail-item"><span class="kp-detail-label">Penanggung Jawab</span><div class="kp-detail-val"><?=htmlspecialchars($r['penanggung_jawab']??'-')?></div></div>
 <div class="kp-detail-item"><span class="kp-detail-label">Anggaran / Sumber Dana</span><div class="kp-detail-val"><?=($r['anggaran']??0)>0?'Rp '.number_format((float)$r['anggaran'],0,',','.'):'-'?><?=!empty($r['sumber_dana'])?' ('.htmlspecialchars($r['sumber_dana']).')':''?></div></div>
-<div class="kp-detail-item" style="grid-column:1/-1"><span class="kp-detail-label">Evaluasi &amp; Tindak Lanjut</span><div class="kp-detail-val"><?php if($sv==='terlaksana'):?><strong>Evaluasi:</strong> <?=nl2br(htmlspecialchars($r['evaluasi']??'-'))?><br><strong>Tindak Lanjut:</strong> <?=nl2br(htmlspecialchars($r['tindak_lanjut']??'-'))?><?php endif;?></div></div>
+
 </div>
 </div>
 </td>
