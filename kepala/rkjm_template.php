@@ -54,6 +54,13 @@ $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $total_active = (int)$pdo->query("SELECT COUNT(*) FROM rkjm_template_programs WHERE is_active = 1")->fetchColumn();
 $total_all = (int)$pdo->query("SELECT COUNT(*) FROM rkjm_template_programs")->fetchColumn();
 
+function rkjm_tpl_val($v): string
+{
+    $v = trim((string)$v);
+    if ($v === '') return '<span class="text-muted">-</span>';
+    return nl2br(htmlspecialchars($v, ENT_QUOTES));
+}
+
 function rkjm_tpl_qs(array $override = []): string
 {
     $params = array_merge($_GET, $override);
@@ -66,11 +73,41 @@ include '../templates/header.php';
 include '../templates/sidebar.php';
 ?>
 <style>
+.rkjm-table{width:100%}
 .rkjm-table th{font-size:.75rem;text-transform:uppercase;color:#6b7391;white-space:nowrap}
-.rkjm-table td{font-size:.86rem;vertical-align:middle}
+.rkjm-table td{font-size:.86rem;vertical-align:middle;word-break:break-word}
+.rkjm-table th:nth-child(1),.rkjm-table td:nth-child(1){width:34px}
+.rkjm-table th:nth-child(2),.rkjm-table td:nth-child(2){width:44px}
+.rkjm-table th:nth-child(3),.rkjm-table td:nth-child(3){width:38%}
+.rkjm-table th:nth-child(4),.rkjm-table td:nth-child(4){width:22%}
+.rkjm-table th:nth-child(5),.rkjm-table td:nth-child(5){width:104px}
+.rkjm-table th:nth-child(6),.rkjm-table td:nth-child(6){width:132px}
+@media(max-width:991.98px){
+    .rkjm-table th:nth-child(4),.rkjm-table td:nth-child(4){display:none}
+}
+@media(max-width:767.98px){
+    .rkjm-table th:nth-child(2),.rkjm-table td:nth-child(2){display:none}
+    .rkjm-table th:nth-child(5),.rkjm-table td:nth-child(5){width:92px}
+    .rkjm-table th:nth-child(6),.rkjm-table td:nth-child(6){width:122px}
+    .rkjm-table .btn-tpl-edit,.rkjm-table .btn-tpl-toggle,.rkjm-table .btn-tpl-delete{padding:6px!important;min-height:30px!important}
+}
 .rkjm-section-title{font-weight:700;color:#3b4266;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;margin:18px 0 10px;padding-bottom:6px;border-bottom:1px solid #eceff7}
 .rkjm-modal textarea{min-height:70px;resize:vertical}
-.rkjm-clip{max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rkjm-clip{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.35;max-height:2.9em}
+.rkjm-prog-name{font-weight:600;color:#2f3552;line-height:1.3}
+.rkjm-prog-sub{font-size:.76rem;color:#7b829c;line-height:1.35}
+.rkjm-prog-sub code{font-size:.74rem;color:#4e73df;background:transparent;padding:0}
+.rkjm-dot{margin:0 4px}
+.rkjm-plus{width:30px;height:30px;padding:0!important;min-height:30px!important;line-height:1;border-radius:9px!important;border:1px solid #dbe1ef!important;background:#f4f6fd!important;background-image:none!important;color:#4e73df!important;display:inline-flex;align-items:center;justify-content:center}
+.rkjm-plus i{font-size:11px;transition:transform .15s ease}
+.rkjm-plus.is-open{background:#4e73df!important;background-image:none!important;border-color:#4e73df!important;color:#fff!important;box-shadow:0 3px 8px rgba(78,115,223,.35)}
+.rkjm-plus.is-open i{transform:rotate(45deg)}
+.rkjm-detail-row>td{background:#f8faff!important;border-top:1px solid #e6ebf7}
+.rkjm-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;padding:6px 2px}
+.rkjm-detail-item span{display:block;font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;color:#8890a8;font-weight:700;margin-bottom:2px}
+.rkjm-detail-item div{font-size:.84rem;color:#333a52;line-height:1.45}
+.rkjm-detail-item.rkjm-span-2{grid-column:1/-1}
+@media(max-width:767.98px){.rkjm-detail-grid{grid-template-columns:1fr}}
 </style>
 <div class="main-content">
 <section class="section">
@@ -121,40 +158,73 @@ include '../templates/sidebar.php';
                 </form>
 
                 <div class="table-responsive">
-                    <table class="table table-hover rkjm-table">
+                    <table class="table table-hover rkjm-table align-middle">
                         <thead>
                             <tr>
-                                <th>No.</th>
-                                <th>Kode</th>
-                                <th>Bidang</th>
-                                <th>Nama Program</th>
-                                <th>Indikator Utama</th>
-                                <th>Dipakai</th>
-                                <th>Status</th>
-                                <th class="text-right">Aksi</th>
+                                <th style="width:36px"></th>
+                                <th style="width:60px">No.</th>
+                                <th>Program</th>
+                                <th class="d-none d-md-table-cell">Indikator</th>
+                                <th style="width:110px">Status</th>
+                                <th style="width:150px" class="text-right">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (!$rows): ?>
-                                <tr><td colspan="8" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>Tidak ada template pada filter ini.</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>Tidak ada template pada filter ini.</td></tr>
                             <?php endif; ?>
-                            <?php $no = $offset; foreach ($rows as $r): $no++; ?>
+                            <?php $no = $offset; foreach ($rows as $r): $no++; $rid = (int)$r['id']; ?>
                                 <tr>
-                                    <td><?= $no ?></td>
-                                    <td><code><?= htmlspecialchars($r['kode']) ?></code></td>
-                                    <td><span class="badge badge-light border"><?= htmlspecialchars($r['bidang_nama'] ?: '-') ?></span></td>
-                                    <td><div style="min-width:180px;font-weight:600"><?= htmlspecialchars($r['nama_program']) ?></div></td>
-                                    <td><div class="rkjm-clip" title="<?= htmlspecialchars((string)$r['indikator']) ?>"><?= htmlspecialchars($r['indikator'] ?: '-') ?></div></td>
-                                    <td><span class="badge badge-info"><?= (int)$r['used_count'] ?> program</span></td>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-sm rkjm-plus btn-tpl-detail" data-target="#rkjm-detail-<?= $rid ?>" aria-expanded="false" title="Lihat detail template"><i class="fas fa-plus"></i></button>
+                                    </td>
+                                    <td class="text-muted"><?= $no ?></td>
+                                    <td>
+                                        <div class="rkjm-prog-name"><?= htmlspecialchars($r['nama_program']) ?></div>
+                                        <div class="rkjm-prog-sub">
+                                            <code><?= htmlspecialchars($r['kode']) ?></code>
+                                            <span class="rkjm-dot">&middot;</span>
+                                            <span><?= htmlspecialchars($r['bidang_nama'] ?: 'Tanpa bidang') ?></span>
+                                        </div>
+                                    </td>
+                                    <td class="d-none d-md-table-cell"><div class="rkjm-clip" title="<?= htmlspecialchars((string)$r['indikator']) ?>"><?= htmlspecialchars($r['indikator'] ?: '-') ?></div></td>
                                     <td>
                                         <?php if ($r['is_active']): ?><span class="badge badge-success">Aktif</span><?php else: ?><span class="badge badge-secondary">Nonaktif</span><?php endif; ?>
+                                        <div class="rkjm-prog-sub"><i class="fas fa-link mr-1"></i><?= (int)$r['used_count'] ?> program</div>
                                     </td>
                                     <td class="text-right text-nowrap">
                                         <?php if ($is_editable): ?>
-                                            <button type="button" class="btn btn-warning btn-sm px-2 mr-1 btn-tpl-edit" data-id="<?= (int)$r['id'] ?>" title="Edit"><i class="fas fa-edit"></i></button>
-                                            <button type="button" class="btn btn-secondary btn-sm px-2 mr-1 btn-tpl-toggle" data-id="<?= (int)$r['id'] ?>" data-active="<?= (int)$r['is_active'] ?>" title="<?= $r['is_active'] ? 'Nonaktifkan' : 'Aktifkan' ?>"><i class="fas <?= $r['is_active'] ? 'fa-toggle-on text-success' : 'fa-toggle-off text-muted' ?>"></i></button>
-                                            <button type="button" class="btn btn-danger btn-sm px-2 btn-tpl-delete" data-id="<?= (int)$r['id'] ?>" data-name="<?= htmlspecialchars($r['nama_program'], ENT_QUOTES) ?>" data-used="<?= (int)$r['used_count'] ?>" title="Hapus"><i class="fas fa-trash"></i></button>
+                                            <button type="button" class="btn btn-warning btn-sm px-2 mr-1 btn-tpl-edit" data-id="<?= $rid ?>" title="Edit"><i class="fas fa-edit"></i></button>
+                                            <button type="button" class="btn btn-secondary btn-sm px-2 mr-1 btn-tpl-toggle" data-id="<?= $rid ?>" data-active="<?= (int)$r['is_active'] ?>" title="<?= $r['is_active'] ? 'Nonaktifkan' : 'Aktifkan' ?>"><i class="fas <?= $r['is_active'] ? 'fa-toggle-on text-success' : 'fa-toggle-off text-muted' ?>"></i></button>
+                                            <button type="button" class="btn btn-danger btn-sm px-2 btn-tpl-delete" data-id="<?= $rid ?>" data-name="<?= htmlspecialchars($r['nama_program'], ENT_QUOTES) ?>" data-used="<?= (int)$r['used_count'] ?>" title="Hapus"><i class="fas fa-trash"></i></button>
                                         <?php endif; ?>
+                                    </td>
+                                </tr>
+                                <tr class="rkjm-detail-row d-none" id="rkjm-detail-<?= $rid ?>">
+                                    <td colspan="6">
+                                        <div class="rkjm-detail-grid">
+                                            <div class="rkjm-detail-item"><span>Bidang Pengembangan</span><div><?= rkjm_tpl_val($r['bidang_nama']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Kode Template</span><div><code><?= htmlspecialchars($r['kode']) ?></code></div></div>
+                                            <div class="rkjm-detail-item"><span>Latar Belakang / Kondisi Awal</span><div><?= rkjm_tpl_val($r['latar_belakang']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Permasalahan</span><div><?= rkjm_tpl_val($r['permasalahan']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Tujuan</span><div><?= rkjm_tpl_val($r['tujuan']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Sasaran</span><div><?= rkjm_tpl_val($r['sasaran']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Indikator Keberhasilan</span><div><?= rkjm_tpl_val($r['indikator']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Target Akhir Periode</span><div><?= rkjm_tpl_val($r['target_akhir']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Target Tahun 1</span><div><?= rkjm_tpl_val($r['target_tahun1']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Target Tahun 2</span><div><?= rkjm_tpl_val($r['target_tahun2']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Target Tahun 3</span><div><?= rkjm_tpl_val($r['target_tahun3']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Target Tahun 4</span><div><?= rkjm_tpl_val($r['target_tahun4']) ?></div></div>
+                                            <div class="rkjm-detail-item rkjm-span-2"><span>Rincian Kegiatan Utama</span><div><?= rkjm_tpl_val($r['kegiatan_utama']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Estimasi Anggaran</span><div><?= $r['estimasi_anggaran'] > 0 ? 'Rp ' . number_format((float)$r['estimasi_anggaran'], 0, ',', '.') : '-' ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Sumber Dana</span><div><?= rkjm_tpl_val($r['sumber_dana']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Penanggung Jawab</span><div><?= rkjm_tpl_val($r['penanggung_jawab']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Dokumen / Bukti</span><div><?= rkjm_tpl_val($r['dokumen_bukti']) ?></div></div>
+                                            <div class="rkjm-detail-item rkjm-span-2"><span>Monitoring dan Evaluasi</span><div><?= rkjm_tpl_val($r['monitoring_evaluasi']) ?></div></div>
+                                            <div class="rkjm-detail-item rkjm-span-2"><span>Catatan Tambahan</span><div><?= rkjm_tpl_val($r['catatan']) ?></div></div>
+                                            <div class="rkjm-detail-item"><span>Dipakai pada Program RKJM</span><div><?= (int)$r['used_count'] ?> program</div></div>
+                                            <div class="rkjm-detail-item"><span>Status Template</span><div><?= $r['is_active'] ? 'Aktif' : 'Nonaktif' ?></div></div>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -259,6 +329,22 @@ include '../templates/sidebar.php';
     function fmtRupiah(v){ var s=(v+'').replace(/\D/g,'').replace(/^0+(?=\d)/,''); return s ? s.replace(/\B(?=(\d{3})+(?!\d))/g,'.') : ''; }
 
     $(document).on('input', 'input.rkjm-rupiah', function(){ this.value = fmtRupiah(this.value); });
+
+    // Detail template: baris + memakai satu baris tambahan (tanpa scroll horizontal).
+    $(document).on('click', '.btn-tpl-detail', function(){
+        var b = this, $t = $($(b).data('target'));
+        var open = !$t.hasClass('d-none');
+        $t.toggleClass('d-none', open);
+        $(b).toggleClass('is-open', !open).attr('aria-expanded', open ? 'false' : 'true');
+        if (!open) {
+            b.style.setProperty('background-color', '#4e73df', 'important');
+            b.style.setProperty('background-image', 'none', 'important');
+            b.style.setProperty('border-color', '#4e73df', 'important');
+            b.style.setProperty('color', '#fff', 'important');
+        } else {
+            ['background-color', 'background-image', 'border-color', 'color'].forEach(function(p){ b.style.removeProperty(p); });
+        }
+    });
 
     function fillTemplate(t){
         var f = $('#templateForm');

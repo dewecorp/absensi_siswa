@@ -76,3 +76,7 @@ config/runtime_settings.php
 /backups/**/*.zip
 /backups/updates/
 /backups/database/
+
+# Ekspor isian evaluasi/tindak lanjut program kerja (berisi teks data)
+/backups/evaluasi_tindak_lanjut_*.json
+/backups/evaluasi_tindak_lanjut_*.sql

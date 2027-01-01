@@ -69,7 +69,7 @@ $redirect=$_SERVER['PHP_SELF'].(!empty($_GET['session_type'])?'?session_type='.u
 // Keterkaitan RKJM: hitung di luar blok POST agar tersedia di GET.
 $rkjm_docs = prokerRkjmDocuments($pdo);
 $rkjm_doc_id=(int)($_GET['rkjm_doc']??0);
-if($rkjm_doc_id<=0) $rkjm_doc_id=prokerRkjmDefaultDocumentId($pdo,$tahun_ajaran);
+if($rkjm_doc_id<=0) $rkjm_doc_id=function_exists('prokerRkjmBestDocumentId')?prokerRkjmBestDocumentId($pdo,$tahun_ajaran):prokerRkjmDefaultDocumentId($pdo,$tahun_ajaran);
 $rkjm_coverage=prokerRkjmCoverage($pdo,$rkjm_doc_id,$tahun_ajaran);
 $rkjm_bad=prokerRkjmValidasiSemua($pdo);
 $tahun_awal_ta=(int)substr($tahun_ajaran,0,4);
@@ -238,9 +238,14 @@ if($_SERVER['REQUEST_METHOD']=='POST' && $is_editable){
   header("Location: $redirect"); exit;
  }
   if(isset($_POST['sync_rkjm'])){
-   $sync=prokerRkjmSync($pdo,$rkjm_doc_id,$tahun_ajaran,$komponen_list,['update'=>!empty($_POST['sync_update'])]);
-   if(!empty($sync['error'])){ $_SESSION['flash_message']=['type'=>'danger','text'=>$sync['error']]; }
-   else { $_SESSION['flash_message']=['type'=>'success','text'=>'Sinkron RKJM: '.$sync['inserted'].' program masuk ke Komponen, '.$sync['updated'].' diperbarui, '.$sync['skipped'].' sudah tertaut.']; logActivity($pdo,$_SESSION['username']??'system','Sinkron Komponen dari RKJM',"Doc $rkjm_doc_id: +{$sync['inserted']} ~{$sync['updated']}"); }
+   $syncDocId=(int)($_POST['rkjm_document_id']??0); if($syncDocId<=0) $syncDocId=$rkjm_doc_id;
+   $sync=prokerRkjmSync($pdo,$syncDocId,$tahun_ajaran,$komponen_list,['update'=>!empty($_POST['sync_update'])]);
+   $_SESSION['rkjm_sync_result']=$sync;
+   $msg='Sinkron RKJM: '.$sync['inserted'].' program masuk ke Komponen, '.$sync['updated'].' diperbarui, '.$sync['skipped'].' sudah tertaut.';
+   if($sync['failed']) $msg.=' '.count($sync['failed']).' program GAGAL (lihat Diagnostik Sinkron).';
+   if(!empty($sync['error'])){ $_SESSION['flash_message']=['type'=>$sync['failed']?'warning':'danger','text'=>$sync['error'].' '.$msg]; }
+   else { $_SESSION['flash_message']=['type'=>'success','text'=>$msg]; }
+   logActivity($pdo,$_SESSION['username']??'system','Sinkron Komponen dari RKJM',"Doc $syncDocId: +{$sync['inserted']} ~{$sync['updated']} !".count($sync['failed']));
    header("Location: $redirect"); exit;
   }
   elseif(isset($_POST['repair_rkjm'])){
@@ -360,6 +365,7 @@ $cov_color=$cov['persen']>=100?'#47c363':($cov['persen']>=60?'#ffa426':'#fc544b'
     </div>
     <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
       <a href="program_kerja.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-clipboard-list"></i> Program Kerja</a>
+      <a href="rkjm_sinkron_diagnostik.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-stethoscope"></i> Diagnostik Sinkron</a>
       <?php if($is_editable):?>
       <form method="POST" class="d-inline-flex align-items-center" style="gap:6px;" id="proker-sync-form">
         <input type="hidden" name="rkjm_document_id" value="<?=(int)$rkjm_doc_id?>">

@@ -55,6 +55,25 @@ $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 $total_active = (int)$pdo->query("SELECT COUNT(*) FROM rkt_template_programs WHERE is_active = 1")->fetchColumn();
 $total_all = (int)$pdo->query("SELECT COUNT(*) FROM rkt_template_programs")->fetchColumn();
 
+// Kegiatan template untuk baris yang tampil (dipakai pada baris detail).
+$tpl_acts = [];
+$tpl_ids = array_map(static fn($r) => (int)$r['id'], $rows);
+if ($tpl_ids) {
+    try {
+        $in = implode(',', array_fill(0, count($tpl_ids), '?'));
+        $st = $pdo->prepare("SELECT * FROM rkt_template_activities WHERE template_program_id IN ($in) ORDER BY urutan ASC, id ASC");
+        $st->execute($tpl_ids);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $a) {
+            $tpl_acts[(int)$a['template_program_id']][] = $a;
+        }
+    } catch (Throwable $e) {
+        $tpl_acts = [];
+    }
+}
+
+$bulan_nama = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun',
+    7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+
 function rkt_tpl_excerpt(?string $text, int $len = 60): string
 {
     $text = trim(preg_replace('/\s+/', ' ', (string)$text));
@@ -63,6 +82,13 @@ function rkt_tpl_excerpt(?string $text, int $len = 60): string
         return mb_substr($text, 0, $len) . '...';
     }
     return strlen($text) > $len ? substr($text, 0, $len) . '...' : $text;
+}
+
+function rkt_tpl_val($v): string
+{
+    $v = trim((string)$v);
+    if ($v === '') return '<span class="text-muted">-</span>';
+    return nl2br(htmlspecialchars($v, ENT_QUOTES));
 }
 
 function rkt_tpl_qs(array $override = []): string
@@ -77,13 +103,42 @@ include '../templates/header.php';
 include '../templates/sidebar.php';
 ?>
 <style>
+.rkt-table{width:100%}
 .rkt-table th{font-size:.73rem;text-transform:uppercase;color:#6b7391;white-space:nowrap}
-.rkt-table td{font-size:.84rem;vertical-align:middle}
+.rkt-table td{font-size:.84rem;vertical-align:middle;word-break:break-word}
+.rkt-table th:nth-child(1),.rkt-table td:nth-child(1){width:34px}
+.rkt-table th:nth-child(2),.rkt-table td:nth-child(2){width:44px}
+.rkt-table th:nth-child(3),.rkt-table td:nth-child(3){width:46%}
+.rkt-table th:nth-child(4),.rkt-table td:nth-child(4){width:84px}
+.rkt-table th:nth-child(5),.rkt-table td:nth-child(5){width:100px}
+.rkt-table th:nth-child(6),.rkt-table td:nth-child(6){width:132px}
+@media(max-width:767.98px){
+    .rkt-table th:nth-child(2),.rkt-table td:nth-child(2){display:none}
+    .rkt-table th:nth-child(5),.rkt-table td:nth-child(5){width:92px}
+    .rkt-table th:nth-child(6),.rkt-table td:nth-child(6){width:122px}
+    .rkt-table .btn-tpl-edit,.rkt-table .btn-tpl-toggle,.rkt-table .btn-tpl-delete{padding:6px!important;min-height:30px!important}
+}
 .rkt-section-title{font-weight:700;color:#3b4266;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;margin:18px 0 10px;padding-bottom:6px;border-bottom:1px solid #eceff7}
 .rkt-modal textarea{min-height:64px;resize:vertical}
-.rkt-clip{max-width:320px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rkt-clip{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rkt-act-card{border:1px solid #e2e6f0;border-radius:10px;padding:12px;margin-bottom:10px;background:#fbfcff}
 .rkt-act-card .rkt-act-head{font-weight:700;color:#3b4266;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+.rkt-prog-name{font-weight:600;color:#2f3552;line-height:1.3}
+.rkt-prog-sub{font-size:.76rem;color:#7b829c;line-height:1.35}
+.rkt-prog-sub code{font-size:.74rem;color:#4e73df;background:transparent;padding:0}
+.rkt-dot{margin:0 4px}
+.rkt-plus{width:30px;height:30px;padding:0!important;min-height:30px!important;line-height:1;border-radius:9px!important;border:1px solid #dbe1ef!important;background:#f4f6fd!important;background-image:none!important;color:#4e73df!important;display:inline-flex;align-items:center;justify-content:center}
+.rkt-plus i{font-size:11px;transition:transform .15s ease}
+.rkt-plus.is-open{background:#4e73df!important;background-image:none!important;border-color:#4e73df!important;color:#fff!important;box-shadow:0 3px 8px rgba(78,115,223,.35)}
+.rkt-plus.is-open i{transform:rotate(45deg)}
+.rkt-detail-row>td{background:#f8faff!important;border-top:1px solid #e6ebf7}
+.rkt-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px;padding:6px 2px}
+.rkt-detail-item span{display:block;font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;color:#8890a8;font-weight:700;margin-bottom:2px}
+.rkt-detail-item div{font-size:.84rem;color:#333a52;line-height:1.45}
+.rkt-detail-item.rkt-span-2{grid-column:1/-1}
+.rkt-act-table th{font-size:.68rem;text-transform:uppercase;color:#8890a8}
+.rkt-act-table td{font-size:.8rem;vertical-align:top}
+@media(max-width:767.98px){.rkt-detail-grid{grid-template-columns:1fr}}
 </style>
 <div class="main-content">
 <section class="section">
@@ -134,51 +189,107 @@ include '../templates/sidebar.php';
                 </form>
 
                 <div class="table-responsive">
-                    <table class="table table-hover rkt-table">
+                    <table class="table table-hover rkt-table align-middle">
                         <thead>
                             <tr>
-                                <th>No.</th>
-                                <th>Kode</th>
-                                <th>Bidang</th>
-                                <th>Nama Program</th>
-                                <th>Kegiatan</th>
-                                <th>Indikator Utama</th>
-                                <th>Digunakan</th>
-                                <th>Status</th>
-                                <th class="text-right">Aksi</th>
+                                <th style="width:36px"></th>
+                                <th style="width:60px">No.</th>
+                                <th>Program</th>
+                                <th style="width:96px" class="text-center d-none d-md-table-cell">Kegiatan</th>
+                                <th style="width:110px">Status</th>
+                                <th style="width:150px" class="text-right">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php if (!$rows): ?>
-                                <tr><td colspan="9" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>Tidak ada template pada filter ini.</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted py-4"><i class="fas fa-inbox fa-2x d-block mb-2"></i>Tidak ada template pada filter ini.</td></tr>
                             <?php endif; ?>
-                            <?php $no = ($page - 1) * $per_page; foreach ($rows as $r): $no++; ?>
+                            <?php $no = ($page - 1) * $per_page; foreach ($rows as $r): $no++; $tid = (int)$r['id']; $acts = $tpl_acts[$tid] ?? []; ?>
                                 <tr>
-                                    <td><?= $no ?></td>
-                                    <td><code><?= htmlspecialchars($r['kode']) ?></code></td>
-                                    <td><small><?= htmlspecialchars(rkt_tpl_excerpt($r['bidang_nama'], 32)) ?></small></td>
-                                    <td>
-                                        <div class="font-weight-bold"><?= htmlspecialchars($r['nama_program']) ?></div>
-                                        <small class="text-muted">Target: <?= htmlspecialchars(rkt_tpl_excerpt($r['target'], 48)) ?></small>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-sm rkt-plus btn-tpl-detail" data-target="#rkt-detail-<?= $tid ?>" aria-expanded="false" title="Lihat detail template"><i class="fas fa-plus"></i></button>
                                     </td>
-                                    <td class="text-center"><span class="badge badge-light border"><?= (int)$r['activity_count'] ?></span></td>
-                                    <td><div class="rkt-clip" title="<?= htmlspecialchars((string)$r['indikator']) ?>"><?= htmlspecialchars(rkt_tpl_excerpt($r['indikator'], 60)) ?></div></td>
-                                    <td class="text-center"><span class="badge badge-light border"><?= (int)$r['used_count'] ?></span></td>
+                                    <td class="text-muted"><?= $no ?></td>
+                                    <td>
+                                        <div class="rkt-prog-name"><?= htmlspecialchars($r['nama_program']) ?></div>
+                                        <div class="rkt-prog-sub">
+                                            <code><?= htmlspecialchars($r['kode']) ?></code>
+                                            <span class="rkt-dot">&middot;</span>
+                                            <span><?= htmlspecialchars(rkt_tpl_excerpt($r['bidang_nama'], 40)) ?></span>
+                                        </div>
+                                    </td>
+                                    <td class="text-center d-none d-md-table-cell"><span class="badge badge-light border"><?= count($acts) ?></span></td>
                                     <td>
                                         <?php if ((int)$r['is_active'] === 1): ?>
                                             <span class="badge badge-success">Aktif</span>
                                         <?php else: ?>
                                             <span class="badge badge-secondary">Nonaktif</span>
                                         <?php endif; ?>
+                                        <div class="rkt-prog-sub"><i class="fas fa-link mr-1"></i><?= (int)$r['used_count'] ?> RKT</div>
                                     </td>
                                     <td class="text-right text-nowrap">
-                                        <button type="button" class="btn btn-warning btn-sm px-2 mr-1 btn-tpl-edit" data-id="<?= (int)$r['id'] ?>" title="Edit"><i class="fas fa-edit"></i></button>
+                                        <button type="button" class="btn btn-warning btn-sm px-2 mr-1 btn-tpl-edit" data-id="<?= $tid ?>" title="Edit"><i class="fas fa-edit"></i></button>
                                         <?php if ($is_editable): ?>
-                                            <button type="button" class="btn btn-secondary btn-sm px-2 mr-1 btn-tpl-toggle" data-id="<?= (int)$r['id'] ?>" data-active="<?= (int)$r['is_active'] ?>" title="<?= (int)$r['is_active'] === 1 ? 'Nonaktifkan' : 'Aktifkan' ?>">
+                                            <button type="button" class="btn btn-secondary btn-sm px-2 mr-1 btn-tpl-toggle" data-id="<?= $tid ?>" data-active="<?= (int)$r['is_active'] ?>" title="<?= (int)$r['is_active'] === 1 ? 'Nonaktifkan' : 'Aktifkan' ?>">
                                                 <i class="fas <?= (int)$r['is_active'] === 1 ? 'fa-toggle-on text-success' : 'fa-toggle-off text-muted' ?>"></i>
                                             </button>
-                                            <button type="button" class="btn btn-danger btn-sm px-2 btn-tpl-delete" data-id="<?= (int)$r['id'] ?>" data-name="<?= htmlspecialchars($r['nama_program'], ENT_QUOTES) ?>" data-used="<?= (int)$r['used_count'] ?>" title="Hapus"><i class="fas fa-trash"></i></button>
+                                            <button type="button" class="btn btn-danger btn-sm px-2 btn-tpl-delete" data-id="<?= $tid ?>" data-name="<?= htmlspecialchars($r['nama_program'], ENT_QUOTES) ?>" data-used="<?= (int)$r['used_count'] ?>" title="Hapus"><i class="fas fa-trash"></i></button>
                                         <?php endif; ?>
+                                    </td>
+                                </tr>
+                                <tr class="rkt-detail-row d-none" id="rkt-detail-<?= $tid ?>">
+                                    <td colspan="6">
+                                        <div class="rkt-detail-grid">
+                                            <div class="rkt-detail-item"><span>Kode Template</span><div><code><?= htmlspecialchars($r['kode']) ?></code></div></div>
+                                            <div class="rkt-detail-item"><span>Bidang Pengembangan</span><div><?= rkt_tpl_val($r['bidang_nama']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Target</span><div><?= rkt_tpl_val($r['target']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Indikator</span><div><?= rkt_tpl_val($r['indikator']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Latar Belakang</span><div><?= rkt_tpl_val($r['latar_belakang']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Tujuan</span><div><?= rkt_tpl_val($r['tujuan']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Sasaran</span><div><?= rkt_tpl_val($r['sasaran']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Penanggung Jawab</span><div><?= rkt_tpl_val($r['penanggung_jawab']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Sumber Dana</span><div><?= rkt_tpl_val($r['sumber_dana']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Output</span><div><?= rkt_tpl_val($r['output']) ?></div></div>
+                                            <div class="rkt-detail-item rkt-span-2"><span>Monitoring dan Evaluasi</span><div><?= rkt_tpl_val($r['monitoring_evaluasi']) ?></div></div>
+                                            <div class="rkt-detail-item rkt-span-2"><span>Catatan</span><div><?= rkt_tpl_val($r['catatan']) ?></div></div>
+                                            <div class="rkt-detail-item"><span>Dipakai pada RKT</span><div><?= (int)$r['used_count'] ?> program</div></div>
+                                            <div class="rkt-detail-item"><span>Status Template</span><div><?= (int)$r['is_active'] === 1 ? 'Aktif' : 'Nonaktif' ?></div></div>
+                                            <div class="rkt-detail-item rkt-span-2">
+                                                <span>Kegiatan Template (<?= count($acts) ?>)</span>
+                                                <?php if (!$acts): ?>
+                                                    <div class="text-muted">Belum ada kegiatan.</div>
+                                                <?php else: ?>
+                                                    <div class="table-responsive">
+                                                        <table class="table table-sm mb-0 rkt-act-table">
+                                                            <thead><tr><th>Kegiatan</th><th style="width:110px">Volume</th><th style="width:110px">Jadwal</th><th style="width:120px">Biaya</th></tr></thead>
+                                                            <tbody>
+                                                            <?php foreach ($acts as $a): ?>
+                                                                <tr>
+                                                                    <td>
+                                                                        <div class="font-weight-bold" style="font-size:.82rem"><?= htmlspecialchars($a['nama_kegiatan']) ?></div>
+                                                                        <?php if (trim((string)$a['output']) !== ''): ?><div class="text-muted" style="font-size:.74rem">Output: <?= htmlspecialchars(rkt_tpl_excerpt($a['output'], 70)) ?></div><?php endif; ?>
+                                                                    </td>
+                                                                    <td style="font-size:.8rem"><?= htmlspecialchars(trim((string)$a['target_volume']) !== '' ? (string)$a['target_volume'] . ' ' . (string)$a['satuan'] : '-') ?></td>
+                                                                    <td style="font-size:.8rem">
+                                                                        <?php
+                                                                        $bm = (int)($a['bulan_mulai'] ?? 0);
+                                                                        $bs = (int)($a['bulan_selesai'] ?? 0);
+                                                                        if ($bm > 0 || $bs > 0) {
+                                                                            echo htmlspecialchars(($bulan_nama[$bm] ?? '-') . ' - ' . ($bulan_nama[$bs] ?? '-'));
+                                                                        } else {
+                                                                            echo '-';
+                                                                        }
+                                                                        ?>
+                                                                    </td>
+                                                                    <td style="font-size:.8rem"><?= (float)$a['estimasi_biaya'] > 0 ? 'Rp ' . number_format((float)$a['estimasi_biaya'], 0, ',', '.') : '-' ?></td>
+                                                                </tr>
+                                                            <?php endforeach; ?>
+                                                            </tbody>
+                                                        </table>
+                                                    </div>
+                                                <?php endif; ?>
+                                            </div>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
@@ -457,6 +568,22 @@ include '../templates/sidebar.php';
         $('#templateForm')[0].reset();
         fillTemplate({is_active: 1, bulan_mulai: 7, bulan_selesai: 12});
         $('#templateModal').modal('show');
+    });
+
+    // Detail template: baris + membuka satu baris tambahan (tanpa scroll horizontal).
+    $(document).on('click', '.btn-tpl-detail', function(){
+        var b = this, $t = $($(b).data('target'));
+        var open = !$t.hasClass('d-none');
+        $t.toggleClass('d-none', open);
+        $(b).toggleClass('is-open', !open).attr('aria-expanded', open ? 'false' : 'true');
+        if (!open) {
+            b.style.setProperty('background-color', '#4e73df', 'important');
+            b.style.setProperty('background-image', 'none', 'important');
+            b.style.setProperty('border-color', '#4e73df', 'important');
+            b.style.setProperty('color', '#fff', 'important');
+        } else {
+            ['background-color', 'background-image', 'border-color', 'color'].forEach(function(p){ b.style.removeProperty(p); });
+        }
     });
 
     $(document).on('click', '.btn-tpl-edit', function(){
