@@ -33,6 +33,10 @@ if ($docId > 0) {
 $docs = rktDocuments($pdo);
 $activeYear = $doc ? (int)$doc['tahun'] : ($tahunFilter > 0 ? $tahunFilter : (int)date('Y'));
 
+// Status mengikuti waktu pelaksanaan (otomatis, bukan manual).
+require_once '../config/status_otomatis.php';
+statusAutoSyncSemua($pdo, $doc ? (int)$doc['id'] : 0);
+
 $yearsList = [];
 foreach ($docs as $d) $yearsList[(int)$d['tahun']] = (int)$d['tahun'];
 $yearsList[(int)date('Y')] = (int)date('Y');
@@ -136,6 +140,7 @@ if ($doc) {
     $rabBatas = $rabInfo['available'] ? ($rabInfo['sumber'] > 0 ? $rabInfo['sumber'] : $rabInfo['rencana']) : 0.0;
     $rabOk = $rabInfo['available'] && $rabBatas > 0 && $rktTotalAnggaran <= $rabBatas + 0.005;
     $rkjmMismatchNames = array_column($rkjmMismatch, 'nama_program');
+    $prokerCoverage = rktProkerCoverage($pdo, $doc);
     $rkjmProgramNames = [];
     foreach ($rkjmOptions as $rp) $rkjmProgramNames[(int)$rp['id']] = (string)$rp['nama_program'];
     $rkjmProgramRefs = [];
@@ -311,6 +316,8 @@ include '../templates/sidebar.php';
                 <?php if ($doc): ?>
                     <button type="button" class="btn btn-warning" id="btn-add-program"><i class="fas fa-plus"></i>Tambah Program</button>
                     <button type="button" class="btn btn-success" id="btn-use-template"><i class="fas fa-copy"></i>Gunakan Template</button>
+                    <button type="button" class="btn btn-info" id="btn-import-proker" title="Tarik program dari Komponen Program Kerja"><i class="fas fa-layer-group"></i>Tarik dari Proker</button>
+                    <button type="button" class="btn btn-light" id="btn-repair-proker" title="Perbaiki tautan RKT ke Komponen/PKM"><i class="fas fa-link"></i>Perbaiki Tautan</button>
                     <button type="button" class="btn btn-info" id="btn-import-rkjm"><i class="fas fa-project-diagram"></i>Ambil dari RKJM</button>
                     <button type="button" class="btn btn-light" id="btn-sync-anggaran" title="Sinkronkan anggaran program dengan RKJM"><i class="fas fa-sync-alt"></i>Sinkron Anggaran</button>
                     <button type="button" class="btn btn-light" id="btn-sync-kegiatan" title="Tarik kegiatan dari RKJM untuk program yang belum punya kegiatan"><i class="fas fa-list-check"></i>Sinkron Kegiatan</button>
@@ -437,6 +444,41 @@ include '../templates/sidebar.php';
                 <span class="badge badge-light border"><?= (int)count($rows) - count($unmapped) ?> dari <?= (int)count($rows) ?> program RKT terpetakan</span>
             </div>
             <?php endif; ?>
+            <?php $cov = $prokerCoverage; $cov_color = $cov['persen'] >= 100 ? '#15803d' : ($cov['persen'] >= 60 ? '#b45309' : '#b91c1c'); ?>
+            <div class="card mb-3 border-0 shadow-sm" style="border-radius:14px;">
+                <div class="card-body p-3">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between mb-2" style="gap:10px;">
+                        <div class="d-flex align-items-center flex-wrap" style="gap:8px;">
+                            <span class="badge badge-light border font-weight-bold" style="font-size:12px;border-radius:999px;">
+                                <i class="fas fa-layer-group text-primary mr-1"></i>Komponen Program Kerja
+                            </span>
+                            <span class="small text-muted">Program RKT ditarik dari <strong>Komponen Program Kerja</strong> (RKJM &#8594; Komponen &#8594; PKM &#8594; RKT).</span>
+                        </div>
+                        <div class="d-flex align-items-center flex-wrap" style="gap:6px;">
+                            <a href="komponen_program_kerja.php" class="btn btn-outline-primary btn-sm"><i class="fas fa-layer-group"></i> Kelola Komponen</a>
+                            <a href="program_kerja.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-clipboard-list"></i> Program Kerja</a>
+                        </div>
+                    </div>
+                    <div class="progress mb-2" style="height:8px;border-radius:999px;background:#eef1f8;">
+                        <div class="progress-bar" role="progressbar" style="width:<?= (int)$cov['persen'] ?>%;background:<?= $cov_color ?>;" aria-valuenow="<?= (int)$cov['persen'] ?>" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center" style="gap:8px;font-size:12px;">
+                        <span class="badge" style="background:#eef1ff;color:#3d4bb3;border-radius:999px;padding:6px 12px;">
+                            <strong><?= (int)$cov['tertaut'] ?>/<?= (int)$cov['total'] ?></strong> program RKT tertaut komponen (<?= (int)$cov['persen'] ?>%)
+                        </span>
+                        <?php if ((int)$cov['lepas'] > 0): ?>
+                        <span class="badge" style="background:#fff4e5;color:#a35a00;border-radius:999px;padding:6px 12px;">
+                            <i class="fas fa-unlink mr-1"></i><?= (int)$cov['lepas'] ?> belum tertaut
+                        </span>
+                        <?php endif; ?>
+                        <?php if ((int)$cov['tanpa_rkjm'] > 0): ?>
+                        <span class="badge" style="background:#f4f5f9;color:#5a6285;border-radius:999px;padding:6px 12px;">
+                            <i class="fas fa-book mr-1"></i><?= (int)$cov['tanpa_rkjm'] ?> tanpa tautan RKJM
+                        </span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
             <?php if ($rkjmMismatchNames): ?>
             <div class="alert alert-danger small">
                 <strong><i class="fas fa-triangle-exclamation mr-1"></i>Validasi RKJM:</strong>
@@ -485,10 +527,10 @@ include '../templates/sidebar.php';
                         <input type="hidden" name="doc" value="<?= (int)$doc['id'] ?>">
                         <div class="row">
                             <div class="col-12 col-md-4 mb-2">
-                                <input type="search" name="q" class="form-control" placeholder="Cari program, kode, indikator, referensi..." value="<?= htmlspecialchars($q) ?>">
+                                <input type="search" name="q" class="form-control simad-filter" placeholder="Cari program, kode, indikator, referensi..." value="<?= htmlspecialchars($q) ?>">
                             </div>
                             <div class="col-6 col-md-2 mb-2">
-                                <select name="bidang" class="form-control">
+                                <select name="bidang" class="form-control simad-filter">
                                     <option value="">Semua Bidang</option>
                                     <?php foreach ($fields as $f): ?>
                                         <option value="<?= (int)$f['id'] ?>" <?= $f_field === (int)$f['id'] ? 'selected' : '' ?>><?= htmlspecialchars($f['nama']) ?></option>
@@ -496,7 +538,7 @@ include '../templates/sidebar.php';
                                 </select>
                             </div>
                             <div class="col-6 col-md-2 mb-2">
-                                <select name="status" class="form-control">
+                                <select name="status" class="form-control simad-filter">
                                     <option value="">Semua Status</option>
                                     <?php foreach ($prog_status_opts as $k => $v): ?>
                                         <option value="<?= htmlspecialchars($k) ?>" <?= $f_status === $k ? 'selected' : '' ?>><?= htmlspecialchars($v) ?></option>
@@ -504,7 +546,7 @@ include '../templates/sidebar.php';
                                 </select>
                             </div>
                             <div class="col-6 col-md-3 mb-2">
-                                <select name="pj" class="form-control">
+                                <select name="pj" class="form-control simad-filter">
                                     <option value="">Semua PJ</option>
                                     <?php foreach ($pj_options as $pj): ?>
                                         <option value="<?= htmlspecialchars($pj) ?>" <?= $f_pj === $pj ? 'selected' : '' ?>><?= htmlspecialchars(rkt_excerpt($pj, 28)) ?></option>
@@ -543,6 +585,9 @@ include '../templates/sidebar.php';
                                     <span class="rkt-src-chip"><i class="fas fa-link mr-1"></i><?= htmlspecialchars(rkt_excerpt($r['rkjm_referensi'], 46)) ?></span>
                                 <?php else: ?>
                                     <span class="rkt-unlinked"><i class="fas fa-unlink mr-1"></i>Belum Terhubung ke RKJM</span>
+                                <?php endif; ?>
+                                <?php if (!empty($r['proker_detail_id']) || !empty($r['proker_kerja_id'])): ?>
+                                    <span class="rkt-src-chip" style="background:#eaf8f2;border-color:#c9ecdc;color:#1f6f5c;"><i class="fas fa-layer-group mr-1"></i>Proker</span>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -772,11 +817,10 @@ include '../templates/sidebar.php';
                         </div>
                         <div class="col-md-6 form-group">
                             <label>Status Pelaksanaan</label>
-                            <select name="status" class="form-control">
-                                <?php foreach ($prog_status_opts as $k => $v): ?>
-                                    <option value="<?= htmlspecialchars($k) ?>"><?= htmlspecialchars($v) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="form-control-plaintext small text-muted" style="min-height:38px;padding-top:0;">
+                                Otomatis mengikuti jadwal: kosong = Belum Dimulai, ada jadwal = Berjalan, lewat tanggal selesai = Selesai.
+                            </div>
+                            <input type="hidden" name="status" value="belum_dimulai">
                         </div>
                     </div>
                     <div class="row">
@@ -902,11 +946,10 @@ include '../templates/sidebar.php';
                         </div>
                         <div class="col-md-4 form-group">
                             <label>Status</label>
-                            <select name="status" class="form-control">
-                                <?php foreach ($prog_status_opts as $k => $v): ?>
-                                    <option value="<?= htmlspecialchars($k) ?>"><?= htmlspecialchars($v) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="form-control-plaintext small text-muted" style="min-height:38px;padding-top:0;">
+                                Otomatis dari jadwal kegiatan.
+                            </div>
+                            <input type="hidden" name="status" value="belum_dimulai">
                         </div>
                     </div>
                     <div class="row">
@@ -970,11 +1013,10 @@ include '../templates/sidebar.php';
                         </div>
                         <div class="col-md-6 form-group">
                             <label>Status Pelaksanaan</label>
-                            <select name="status_pelaksanaan" class="form-control">
-                                <?php foreach ($prog_status_opts as $k => $v): ?>
-                                    <option value="<?= htmlspecialchars($k) ?>"><?= htmlspecialchars($v) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="form-control-plaintext small text-muted" style="min-height:38px;padding-top:0;">
+                                Mengikuti status otomatis program/kegiatan (dari jadwal).
+                            </div>
+                            <input type="hidden" name="status_pelaksanaan" value="belum_dimulai">
                         </div>
                     </div>
                     <div class="form-group">
@@ -1105,6 +1147,46 @@ include '../templates/sidebar.php';
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
                 <button type="button" class="btn btn-success" id="tpl-apply"><i class="fas fa-copy mr-1"></i>Terapkan ke RKT</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Komponen Program Kerja -->
+<div class="modal fade" id="prokerModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Tarik Program dari Komponen Program Kerja</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-light border py-2">
+                    Program ditarik dari <strong>Komponen Program Kerja</strong> (master RKJM ke-2) tahun ajaran
+                    <strong><?= htmlspecialchars(rktProkerTahunAjaran((int)$doc['tahun'])) ?></strong> dan tetap menyimpan tautan RKJM.
+                    Data RKT yang sudah ada tidak ditimpa.
+                </div>
+                <div class="row mb-2">
+                    <div class="col-md-8 mb-2"><input type="search" id="proker-search" class="form-control" placeholder="Cari komponen, program, atau kegiatan..."></div>
+                    <div class="col-md-4 mb-2">
+                        <select id="proker-filter" class="form-control">
+                            <option value="">Semua Komponen</option>
+                            <option value="belum">Belum masuk RKT</option>
+                            <option value="sudah">Sudah masuk RKT</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="table-responsive" id="rkt-proker-list">
+                    <div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat komponen...</div>
+                </div>
+                <div class="alert alert-secondary py-2 mt-3 mb-0 d-flex flex-wrap justify-content-between align-items-center">
+                    <span>Dipilih: <strong id="proker-selected-count">0</strong> program</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary mt-1" id="proker-clear"><i class="fas fa-eraser mr-1"></i>Bersihkan Pilihan</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="button" class="btn btn-success" id="proker-apply"><i class="fas fa-layer-group mr-1"></i>Tarik ke RKT</button>
             </div>
         </div>
     </div>
@@ -1452,14 +1534,6 @@ include '../templates/sidebar.php';
         });
     });
 
-    $(document).on('change', '.rkt-status-sel', function(){
-        var $s = $(this);
-        post('update_status', {id: $s.data('id'), status: $s.val()}).done(function(res){
-            if (res.success) { swalOk('Status diperbarui'); reload(); }
-            else { swalErr(res.message); reload(); }
-        }).fail(function(){ swalErr('Gagal memperbarui status'); });
-    });
-
     $(document).on('click', '.btn-rkt-delete', function(){
         var id = $(this).data('id'), nm = $(this).data('name');
         Swal.fire({title:'Hapus program?', text:'Program "'+nm+'" beserta kegiatan dan monitoringnya akan dihapus.', icon:'warning', showCancelButton:true, confirmButtonColor:'#d33', confirmButtonText:'Ya, Hapus', cancelButtonText:'Batal'}).then(function(r){
@@ -1505,10 +1579,13 @@ include '../templates/sidebar.php';
         html += row('Monitoring dan Evaluasi', d.monitoring_evaluasi);
         html += row('Catatan', d.catatan);
         html += row('Status', d.status_label);
+        html += row('Sumber Program Kerja', (d.proker_detail_id || d.proker_kerja_id)
+            ? ('Komponen #' + (d.proker_detail_id || '-') + (d.proker_kerja_id ? ' / PKM #' + d.proker_kerja_id : ' / PKM tahun ini belum dibuat'))
+            : 'Belum tertaut komponen Program Kerja');
         if (d.rkjm_program_id) {
             html += row('Target Tahunan RKJM', d.rkjm_target || '-');
             var rkjmSt = d.rkjm_status === 'berjalan' ? 'Berjalan' : (d.rkjm_status === 'tercapai' ? 'Tercapai' : (d.rkjm_status || 'Belum Dimulai'));
-            html += row('Status Program RKJM', rkjmSt + (d.can_run ? '' : ' (program RKT belum dapat berstatus Berjalan)'));
+            html += row('Status Program RKJM', rkjmSt + ' (periode otomatis)');
         }
         html += '</table></div>';
 
@@ -1876,6 +1953,103 @@ include '../templates/sidebar.php';
                 if (res.success) { $('#rkjmModal').modal('hide'); swalOk(res.message || 'Program RKJM ditambahkan'); reload(); }
                 else swalErr(res.message);
             }).fail(function(xhr){ $btn.prop('disabled', false); swalErr((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal mengambil program RKJM'); });
+        });
+    });
+    // Komponen Program Kerja (sumber RKT)
+    var PROKER_ROWS = [];
+    function renderProkerRows(rows){
+        PROKER_ROWS = rows || [];
+        var html = '<table class="table table-sm table-hover"><thead><tr>'
+            + '<th style="width:34px"></th><th>Komponen</th><th>Program</th><th>Kegiatan</th><th>PJ</th><th>Anggaran</th><th>Status</th>'
+            + '</tr></thead><tbody>';
+        if (!PROKER_ROWS.length) {
+            html += '<tr><td colspan="7" class="text-center text-muted py-4">Belum ada komponen Program Kerja yang tertaut RKJM. Sinkronkan dulu di halaman Komponen Program Kerja.</td></tr>';
+        }
+        PROKER_ROWS.forEach(function(r){
+            var sudah = !!r.imported;
+            var keg = (r.kegiatan || []).slice(0, 3).join('; ');
+            html += '<tr class="rkt-proker-row' + (sudah ? ' table-light' : '') + '" data-sudah="' + (sudah ? '1' : '0') + '" data-search="'
+                + esc(((r.komponen + ' ' + (r.komponen_nama || '') + ' ' + (r.nama_program || '') + ' ' + (r.kegiatan_text || ''))).toLowerCase()) + '">';
+            html += '<td><input type="checkbox" class="proker-check" value="' + r.detail_id + '"' + (sudah ? ' disabled' : '') + '></td>';
+            html += '<td><small>' + esc((r.komponen || '') + '. ' + (r.komponen_nama || '')) + '</small></td>';
+            html += '<td><div class="font-weight-bold">' + esc(r.nama_program) + '</div>'
+                + '<small class="text-muted">' + esc(r.rkjm_kode || '-') + '</small></td>';
+            html += '<td><small>' + esc(keg || '-') + ((r.kegiatan || []).length > 3 ? ' ...' : '') + '</small></td>';
+            html += '<td><small>' + esc(r.penanggung_jawab || '-') + '</small></td>';
+            html += '<td class="text-nowrap"><small>' + esc(r.estimasi_anggaran_fmt || '-') + '</small></td>';
+            html += '<td>' + (sudah
+                ? '<span class="badge badge-light border">Sudah di RKT</span>'
+                : '<span class="badge badge-success">Tersedia</span>') + '</td>';
+            html += '</tr>';
+        });
+        html += '</tbody></table>';
+        $('#rkt-proker-list').html(html);
+        filterProkerRows();
+        updateProkerCount();
+    }
+    function filterProkerRows(){
+        var q = ($('#proker-search').val() || '').toLowerCase().trim();
+        var f = $('#proker-filter').val() || '';
+        $('.rkt-proker-row').each(function(){
+            var $r = $(this);
+            var okQ = !q || ($r.data('search') || '').indexOf(q) >= 0;
+            var sudah = String($r.data('sudah')) === '1';
+            var okF = !f || (f === 'sudah' ? sudah : !sudah);
+            $r.toggle(okQ && okF);
+        });
+        updateProkerCount();
+    }
+    function updateProkerCount(){
+        $('#proker-selected-count').text($('.proker-check:checked').length);
+    }
+    function loadProkerOptions(){
+        $('#rkt-proker-list').html('<div class="text-center text-muted py-4"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat komponen...</div>');
+        post('proker_options', {}).done(function(res){
+            if (!res.success) {
+                $('#rkt-proker-list').html('<div class="text-danger">' + esc(res.message || 'Gagal memuat komponen') + '</div>');
+                return;
+            }
+            renderProkerRows(res.data || []);
+        }).fail(function(xhr){
+            $('#rkt-proker-list').html('<div class="text-danger">' + esc((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal memuat komponen') + '</div>');
+        });
+    }
+    $('#btn-import-proker').on('click', function(){ $('#prokerModal').modal('show'); loadProkerOptions(); });
+    $('#proker-search, #proker-filter').on('input change', filterProkerRows);
+    $(document).on('change', '.proker-check', updateProkerCount);
+    $('#proker-clear').on('click', function(){ $('.proker-check').prop('checked', false); updateProkerCount(); });
+    $('#proker-apply').on('click', function(){
+        var ids = $('.proker-check:checked').map(function(){ return $(this).val(); }).get();
+        if (!ids.length) { swalWarn('Belum ada pilihan', 'Pilih minimal satu komponen Program Kerja.'); return; }
+        Swal.fire({title:'Tarik komponen ke RKT?', text:ids.length + ' program ditarik dari Komponen Program Kerja ke RKT tahun ' + RKT.tahun + ' beserta kegiatannya.', icon:'question', showCancelButton:true, confirmButtonText:'Ya, Tarik', cancelButtonText:'Batal'}).then(function(r){
+            if (!r.isConfirmed) return;
+            var $btn = $('#proker-apply').prop('disabled', true);
+            post('apply_proker', {detail_ids: ids}).done(function(res){
+                $btn.prop('disabled', false);
+                if (res.success) { $('#prokerModal').modal('hide'); swalOk(res.message || 'Komponen ditarik'); reload(); }
+                else swalErr(res.message);
+            }).fail(function(xhr){ $btn.prop('disabled', false); swalErr((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal menarik komponen'); });
+        });
+    });
+    $('#btn-repair-proker').on('click', function(){
+        Swal.fire({
+            title: 'Perbaiki tautan RKT?',
+            text: 'Program RKT yang belum tertaut akan dicocokkan ke Komponen Program Kerja dan PKM tahun berjalan berdasarkan kode RKJM atau nama program.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Perbaiki',
+            cancelButtonText: 'Batal'
+        }).then(function(r){
+            if (!r.isConfirmed) return;
+            var $btn = $('#btn-repair-proker').prop('disabled', true);
+            post('repair_proker_links', {}).done(function(res){
+                $btn.prop('disabled', false);
+                if (res.success) { swalOk(res.message || 'Tautan diperbaiki'); reload(); }
+                else swalErr(res.message);
+            }).fail(function(xhr){
+                $btn.prop('disabled', false);
+                swalErr((xhr.responseJSON && xhr.responseJSON.message) || 'Gagal memperbaiki tautan');
+            });
         });
     });
 })();

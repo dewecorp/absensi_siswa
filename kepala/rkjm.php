@@ -62,6 +62,9 @@ if (trim((string)($doc['dasar_penyusunan'] ?? '')) === '') {
 
 $docId = (int)($_GET['doc'] ?? 0);
 $doc = rkjmGetDocument($pdo, $docId);
+require_once '../config/status_otomatis.php';
+// Status program RKJM mengikuti periode dokumen (otomatis, bukan manual).
+statusAutoSyncRkjm($pdo);
 $docs = $pdo->query("SELECT id, tahun_awal, tahun_akhir, status FROM rkjm_documents ORDER BY tahun_awal DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
 $years = $doc ? rkjmYears($doc) : [];
 $summary = $doc ? rkjmSummary($pdo, (int)$doc['id']) : ['total' => 0, 'terlaksana' => 0, 'berjalan' => 0, 'belum' => 0, 'tidak_tercapai' => 0, 'ditunda' => 0, 'anggaran' => 0, 'per_bidang' => []];
@@ -384,10 +387,10 @@ include '../templates/sidebar.php';
                         <input type="hidden" name="doc" value="<?= (int)$doc['id'] ?>">
                         <div class="row">
                             <div class="col-12 col-md-4 mb-2">
-                                <input type="search" name="q" class="form-control" placeholder="Cari program, kode, indikator..." value="<?= htmlspecialchars($q) ?>">
+                                <input type="search" name="q" class="form-control simad-filter" placeholder="Cari program, kode, indikator..." value="<?= htmlspecialchars($q) ?>">
                             </div>
                             <div class="col-6 col-md-2 mb-2">
-                                <select name="bidang" class="form-control">
+                                <select name="bidang" class="form-control simad-filter">
                                     <option value="">Semua Bidang</option>
                                     <?php foreach ($fields as $f): ?>
                                         <option value="<?= (int)$f['id'] ?>" <?= $f_field === (int)$f['id'] ? 'selected' : '' ?>><?= htmlspecialchars($f['nama']) ?></option>
@@ -395,7 +398,7 @@ include '../templates/sidebar.php';
                                 </select>
                             </div>
                             <div class="col-6 col-md-2 mb-2">
-                                <select name="tahun" class="form-control">
+                                <select name="tahun" class="form-control simad-filter">
                                     <option value="">Semua Tahun</option>
                                     <?php foreach ($years as $tk => $th): ?>
                                         <option value="<?= (int)$th ?>" <?= $f_tahun === (int)$th ? 'selected' : '' ?>>Tahun <?= (int)$tk ?> (<?= (int)$th ?>)</option>
@@ -403,7 +406,7 @@ include '../templates/sidebar.php';
                                 </select>
                             </div>
                             <div class="col-6 col-md-3 mb-2">
-                                <select name="status" class="form-control">
+                                <select name="status" class="form-control simad-filter">
                                     <option value="">Semua Status</option>
                                     <?php foreach ($prog_status_opts as $k => $v): ?>
                                         <option value="<?= htmlspecialchars($k) ?>" <?= $f_status === $k ? 'selected' : '' ?>><?= htmlspecialchars($v) ?></option>
@@ -629,11 +632,10 @@ include '../templates/sidebar.php';
                         <div class="col-md-2 mb-2"><label>Kode</label><input type="text" class="form-control" name="kode_program" placeholder="Contoh: KUR-01"></div>
                         <div class="col-md-6 mb-2"><label>Nama Program</label><input type="text" class="form-control" name="nama_program" required></div>
                         <div class="col-md-4 mb-2"><label>Status Pelaksanaan</label>
-                            <select class="form-control" name="status">
-                                <?php foreach ($prog_status_opts as $k => $v): ?>
-                                    <option value="<?= htmlspecialchars($k) ?>"><?= htmlspecialchars($v) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="form-control-plaintext small text-muted" style="padding-top:0;">
+                                Otomatis mengikuti periode RKJM: sebelum periode = Belum Dimulai, dalam periode = Berjalan, setelah periode = Tercapai.
+                            </div>
+                            <input type="hidden" name="status" value="belum_dimulai">
                         </div>
                         <div class="col-md-4 mb-2"><label>Penanggung Jawab</label><input type="text" class="form-control" name="penanggung_jawab"></div>
                         <div class="col-md-4 mb-2"><label>Urutan Tampil</label><input type="number" class="form-control" name="urutan" value="0" min="0"></div>
@@ -724,11 +726,10 @@ include '../templates/sidebar.php';
                         </div>
                         <div class="col-md-4 mb-2"><label>Tanggal Pelaksanaan</label><input type="date" class="form-control" name="tanggal_pelaksanaan"></div>
                         <div class="col-md-4 mb-2"><label>Status Pelaksanaan</label>
-                            <select class="form-control" name="status_pelaksanaan">
-                                <?php foreach ($prog_status_opts as $k => $v): ?>
-                                    <option value="<?= htmlspecialchars($k) ?>"><?= htmlspecialchars($v) ?></option>
-                                <?php endforeach; ?>
-                            </select>
+                            <div class="form-control-plaintext small text-muted" style="padding-top:0;">
+                                Mengikuti status otomatis program RKJM (periode dokumen).
+                            </div>
+                            <input type="hidden" name="status_pelaksanaan" value="belum_dimulai">
                         </div>
                         <div class="col-md-6 mb-2"><label>Target Tahun Berjalan</label><textarea class="form-control" name="target_tahun_berjalan" rows="2"></textarea></div>
                         <div class="col-md-6 mb-2"><label>Realisasi</label><textarea class="form-control" name="realisasi" rows="2"></textarea></div>
@@ -1009,14 +1010,6 @@ include '../templates/sidebar.php';
                 if (res.success) { fillProgram(res.data); $('#programModal').modal('show'); }
                 else swalErr(res.message);
             }).fail(function(){ swalErr('Gagal memuat program'); });
-        });
-
-        $(document).on('change', '.rkjm-status-sel', function(){
-            var $s = $(this);
-            post('update_status', {id: $s.data('id'), status: $s.val()}).done(function(res){
-                if (res.success) { swalOk('Status diperbarui'); reload(); }
-                else { swalErr(res.message); reload(); }
-            }).fail(function(){ swalErr('Gagal memperbarui status'); });
         });
 
         $(document).on('click', '.btn-rkjm-delete', function(){

@@ -40,10 +40,10 @@ if (!function_exists('prokerGetMatriks')) {
 function prokerGetMatriks(PDO $pdo): array {
  $m=[];
  try {
-  $rows=$pdo->query("SELECT id,komponen,program,kegiatan,tujuan,indikator,target,evaluasi,tindak_lanjut FROM tb_program_kerja_master_detail ORDER BY komponen ASC, urutan ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
+  $rows=$pdo->query("SELECT id,komponen,program,kegiatan,tujuan,indikator,target,penanggung_jawab,anggaran,sumber_dana,evaluasi,tindak_lanjut,rkjm_document_id,rkjm_program_id,rkjm_kode FROM tb_program_kerja_master_detail ORDER BY komponen ASC, urutan ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);
   foreach($rows as $r){
    $k=(int)$r['komponen'];
-   $m[$k][]=['id'=>(int)$r['id'],'program'=>$r['program'],'kegiatan'=>$r['kegiatan'],'tujuan'=>$r['tujuan'],'indikator'=>$r['indikator'],'target'=>$r['target']??'','evaluasi'=>$r['evaluasi'],'tindak'=>$r['tindak_lanjut']];
+   $m[$k][]=['id'=>(int)$r['id'],'program'=>$r['program'],'kegiatan'=>$r['kegiatan'],'tujuan'=>$r['tujuan'],'indikator'=>$r['indikator'],'target'=>$r['target']??'','evaluasi'=>$r['evaluasi'],'tindak'=>$r['tindak_lanjut'],'penanggung_jawab'=>$r['penanggung_jawab']??'','anggaran'=>(float)($r['anggaran']??0),'sumber_dana'=>$r['sumber_dana']??'','rkjm_document_id'=>(int)($r['rkjm_document_id']??0),'rkjm_program_id'=>(int)($r['rkjm_program_id']??0),'rkjm_kode'=>$r['rkjm_kode']??''];
   }
  } catch(Throwable $e){}
  return $m;

@@ -3,6 +3,8 @@ require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/program_kerja_master.php';
 if (!isAuthorized(['admin','kepala_madrasah'])) die('Unauthorized');
+require_once '../config/status_otomatis.php';
+statusAutoSyncProker($pdo);
 $school_profile=getSchoolProfile($pdo);
 $school_name=strtoupper($school_profile['nama_madrasah']??'Sistem Informasi Madrasah');
 $foundation_name=strtoupper($school_profile['nama_yayasan']??'');

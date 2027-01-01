@@ -7,6 +7,8 @@ if (session_status() == PHP_SESSION_NONE) session_start();
 if (!isAuthorized(['admin', 'kepala_madrasah'])) redirect('../login.php');
 
 rktEnsureSchema($pdo);
+require_once '../config/status_otomatis.php';
+statusAutoSyncSemua($pdo);
 
 $docId = (int)($_GET['doc'] ?? 0);
 $tahun = (int)($_GET['tahun'] ?? 0);

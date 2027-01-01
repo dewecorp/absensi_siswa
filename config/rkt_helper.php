@@ -6,6 +6,7 @@
  */
 
 require_once __DIR__ . '/rkjm_helper.php';
+require_once __DIR__ . '/status_otomatis.php';
 
 if (!function_exists('rktEnsureSchema')) {
 
@@ -213,6 +214,33 @@ if (!function_exists('rktEnsureSchema')) {
             } catch (PDOException $e) {
                 error_log('RKT column skip (' . $col . '): ' . $e->getMessage());
             }
+        }
+
+        // Tautan RKT ke Komponen Program Kerja (master detail) dan PKM tahunan.
+        // Alur: RKJM -> Komponen -> PKM (tb_program_kerja) -> RKT.
+        $progCols = [
+            ['proker_detail_id', 'INT NULL AFTER `rkjm_referensi`'],
+            ['proker_kerja_id', 'INT NULL AFTER `proker_detail_id`'],
+        ];
+        foreach ($progCols as [$col, $def]) {
+            try {
+                $check = $pdo->prepare("SELECT COUNT(*) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rkt_programs' AND COLUMN_NAME = ?");
+                $check->execute([$col]);
+                if ((int)$check->fetchColumn() === 0) {
+                    $pdo->exec("ALTER TABLE `rkt_programs` ADD COLUMN `$col` $def");
+                }
+            } catch (PDOException $e) {
+                error_log('RKT proker column skip (' . $col . '): ' . $e->getMessage());
+            }
+        }
+        try {
+            $idx = $pdo->query("SHOW INDEX FROM rkt_programs WHERE Key_name='idx_rkt_prog_proker'")->fetchAll(PDO::FETCH_ASSOC);
+            if (!$idx) {
+                $pdo->exec("ALTER TABLE `rkt_programs` ADD INDEX idx_rkt_prog_proker (proker_detail_id, proker_kerja_id)");
+            }
+        } catch (PDOException $e) {
+            error_log('RKT proker index skip: ' . $e->getMessage());
         }
     }
 
@@ -609,12 +637,29 @@ if (!function_exists('rktEnsureSchema')) {
         $minMulai = !empty($row['min_mulai']) ? $row['min_mulai'] : null;
         $maxSelesai = !empty($row['max_selesai']) ? $row['max_selesai'] : null;
 
-        if ($totalAct > 0) {
-            $upd = $pdo->prepare("UPDATE rkt_programs SET jadwal_mulai = ?, jadwal_selesai = ? WHERE id = ?");
-            $upd->execute([$minMulai, $maxSelesai, $programId]);
+        // Jadwal program sendiri tidak dihapus saat kegiatan belum berjadwal.
+        // Rentang kegiatan digabung dengan jadwal program yang sudah ada.
+        $own = $pdo->prepare("SELECT jadwal_mulai, jadwal_selesai FROM rkt_programs WHERE id = ?");
+        $own->execute([$programId]);
+        $ownRow = $own->fetch(PDO::FETCH_ASSOC) ?: [];
+        $progMulai = !empty($ownRow['jadwal_mulai']) ? $ownRow['jadwal_mulai'] : null;
+        $progSelesai = !empty($ownRow['jadwal_selesai']) ? $ownRow['jadwal_selesai'] : null;
+
+        $newMulai = $progMulai;
+        $newSelesai = $progSelesai;
+        if ($minMulai !== null && ($newMulai === null || $minMulai < $newMulai)) {
+            $newMulai = $minMulai;
+        }
+        if ($maxSelesai !== null && ($newSelesai === null || $maxSelesai > $newSelesai)) {
+            $newSelesai = $maxSelesai;
         }
 
-        return ['jadwal_mulai' => $minMulai, 'jadwal_selesai' => $maxSelesai];
+        if ($totalAct > 0 && ($newMulai !== $progMulai || $newSelesai !== $progSelesai)) {
+            $upd = $pdo->prepare("UPDATE rkt_programs SET jadwal_mulai = ?, jadwal_selesai = ? WHERE id = ?");
+            $upd->execute([$newMulai, $newSelesai, $programId]);
+        }
+
+        return ['jadwal_mulai' => $newMulai, 'jadwal_selesai' => $newSelesai];
     }
 
     /**
@@ -1077,5 +1122,351 @@ if (!function_exists('rktEnsureSchema')) {
             $res['warnings'][] = 'Target tahunan RKT berbeda dari target RKJM (' . $rkjm['target_tahunan'] . ').';
         }
         return $res;
+    }
+
+    /** Tahun ajaran PKM yang sepadan dengan tahun pelaksanaan RKT. */
+    function rktProkerTahunAjaran(int $tahun): string
+    {
+        return $tahun > 0 ? $tahun . '/' . ($tahun + 1) : '';
+    }
+
+    /**
+     * Baris Komponen Program Kerja (master detail) yang tertaut dokumen RKJM tertentu.
+     * Komponen adalah master; PKM tahunan dan RKT ditarik dari sini.
+     */
+    function rktProkerDetails(PDO $pdo, int $rkjmDocId): array
+    {
+        if ($rkjmDocId <= 0) {
+            return [];
+        }
+        try {
+            $st = $pdo->prepare("SELECT id, komponen, program, kegiatan, tujuan, indikator, target,
+                    penanggung_jawab, anggaran, sumber_dana, rkjm_document_id, rkjm_program_id, rkjm_kode
+                FROM tb_program_kerja_master_detail
+                WHERE rkjm_document_id = ?
+                ORDER BY komponen ASC, urutan ASC, id ASC");
+            $st->execute([$rkjmDocId]);
+            return $st->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Opsi penarikan RKT dari Komponen/PKM beserta status sudah/belum masuk RKT.
+     */
+    function rktProkerOptions(PDO $pdo, array $doc): array
+    {
+        $out = [];
+        $tahun = (int)($doc['tahun'] ?? 0);
+        if ($tahun <= 0) {
+            return $out;
+        }
+        $rkjmDoc = rktLinkedRkjmDocument($pdo, $doc);
+        $rkjmDocId = $rkjmDoc ? (int)$rkjmDoc['id'] : 0;
+
+        $imported = [];
+        try {
+            $st = $pdo->prepare("SELECT proker_detail_id, proker_kerja_id, LOWER(TRIM(nama_program)) AS nama
+                FROM rkt_programs WHERE document_id = ?");
+            $st->execute([(int)($doc['id'] ?? 0)]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                if (!empty($r['proker_detail_id'])) $imported['d:' . (int)$r['proker_detail_id']] = true;
+                if (!empty($r['proker_kerja_id'])) $imported['k:' . (int)$r['proker_kerja_id']] = true;
+                $imported['n:' . (string)$r['nama']] = true;
+            }
+        } catch (Throwable $e) {
+            // abaikan
+        }
+
+        // PKM tahunan pada tahun ajaran yang sama (induk dari RKT tahun ini).
+        $pkMap = [];
+        try {
+            $st = $pdo->prepare("SELECT id, program, rkjm_program_id, rkjm_document_id, waktu_mulai, waktu_selesai
+                FROM tb_program_kerja WHERE tahun_ajaran = ? ORDER BY komponen ASC, id ASC");
+            $st->execute([rktProkerTahunAjaran($tahun)]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $k = $r['rkjm_program_id'] ? 'r:' . (int)$r['rkjm_program_id'] : 'n:' . mb_strtolower(trim((string)$r['program']));
+                if (!isset($pkMap[$k])) $pkMap[$k] = $r;
+            }
+        } catch (Throwable $e) {
+            // abaikan
+        }
+
+        foreach (rktProkerDetails($pdo, $rkjmDocId) as $d) {
+            $id = (int)$d['id'];
+            $kegiatan = rktParseKegiatanUtama($d['kegiatan'] ?? '');
+            $nama = trim((string)$d['program']);
+            $rkjmPid = (int)($d['rkjm_program_id'] ?? 0);
+            $pakaiPk = $rkjmPid > 0 ? ($pkMap['r:' . $rkjmPid] ?? null) : ($pkMap['n:' . mb_strtolower($nama)] ?? null);
+
+            $anggaran = (float)($d['anggaran'] ?? 0);
+            if ($rkjmPid > 0) {
+                $anggaran = rktCalcAnnualBudget($pdo, $rkjmPid, $anggaran);
+            }
+
+            $out[$id] = [
+                'detail_id' => $id,
+                'proker_kerja_id' => $pakaiPk ? (int)$pakaiPk['id'] : null,
+                'komponen' => (int)$d['komponen'],
+                'rkjm_program_id' => $rkjmPid ?: null,
+                'rkjm_document_id' => (int)($d['rkjm_document_id'] ?? $rkjmDocId),
+                'rkjm_kode' => (string)($d['rkjm_kode'] ?? ''),
+                'nama_program' => $nama,
+                'kegiatan' => $kegiatan,
+                'tujuan' => (string)($d['tujuan'] ?? ''),
+                'indikator' => (string)($d['indikator'] ?? ''),
+                'target_tahunan' => (string)($d['target'] ?? ''),
+                'penanggung_jawab' => (string)($d['penanggung_jawab'] ?? ''),
+                'estimasi_anggaran' => $anggaran,
+                'sumber_dana' => (string)($d['sumber_dana'] ?? ''),
+                'jadwal_mulai' => $pakaiPk ? (string)($pakaiPk['waktu_mulai'] ?? '') : '',
+                'jadwal_selesai' => $pakaiPk ? (string)($pakaiPk['waktu_selesai'] ?? '') : '',
+                'imported' => isset($imported['d:' . $id])
+                    || ($pakaiPk && isset($imported['k:' . (int)$pakaiPk['id']]))
+                    || isset($imported['n:' . mb_strtolower($nama)]),
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Tarik baris Komponen Program Kerja menjadi program RKT.
+     * Idempoten: detail yang sudah tertaut tidak ditambahkan ulang.
+     *
+     * @return array{added:int,skipped:int,message:string,error:?string}
+     */
+    function rktApplyProker(PDO $pdo, array $doc, array $detailIds, string $userId = 'system'): array
+    {
+        $res = ['added' => 0, 'skipped' => 0, 'message' => '', 'error' => null];
+        $docId = (int)($doc['id'] ?? 0);
+        $tahun = (int)($doc['tahun'] ?? 0);
+        $ids = [];
+        foreach ($detailIds as $v) {
+            $n = (int)$v;
+            if ($n > 0) $ids[$n] = $n;
+        }
+        if ($docId <= 0 || !$ids) {
+            $res['error'] = 'Tidak ada komponen Program Kerja yang dipilih.';
+            return $res;
+        }
+
+        $options = rktProkerOptions($pdo, $doc);
+        $urutan = (int)$pdo->query("SELECT COALESCE(MAX(urutan),0) FROM rkt_programs WHERE document_id = " . $docId)->fetchColumn();
+
+        $ownTx = !$pdo->inTransaction();
+        try {
+            if ($ownTx) $pdo->beginTransaction();
+            $ins = $pdo->prepare("INSERT INTO rkt_programs
+                (document_id, rkjm_program_id, rkjm_document_id, rkjm_referensi, proker_detail_id, proker_kerja_id,
+                 field_id, bidang_nama, kode_program, nama_program, kondisi_awal, tujuan, sasaran, indikator,
+                 target_tahunan, jadwal_mulai, jadwal_selesai, penanggung_jawab, estimasi_anggaran, sumber_dana, output, monitoring_evaluasi,
+                 catatan, status, urutan)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+            $insAct = $pdo->prepare("INSERT INTO rkt_activities
+                (program_id, nama_kegiatan, jadwal_mulai, jadwal_selesai, penanggung_jawab, sumber_dana, status, urutan)
+                VALUES (?,?,?,?,?,?,?,?)");
+
+            foreach ($ids as $id) {
+                $o = $options[$id] ?? null;
+                if (!$o || !empty($o['imported'])) {
+                    $res['skipped']++;
+                    continue;
+                }
+                $urutan++;
+                $ref = trim((string)$o['rkjm_kode']);
+                if ($ref !== '') {
+                    $ref = $ref . ' - ' . $o['nama_program'];
+                } else {
+                    $ref = $o['nama_program'];
+                }
+                $ins->execute([
+                    $docId,
+                    $o['rkjm_program_id'] ?: null,
+                    $o['rkjm_document_id'] ?: null,
+                    $ref,
+                    $id,
+                    $o['proker_kerja_id'] ?: null,
+                    null,
+                    null,
+                    $o['rkjm_kode'] !== '' ? $o['rkjm_kode'] : null,
+                    $o['nama_program'],
+                    '',
+                    $o['tujuan'],
+                    '',
+                    $o['indikator'],
+                    $o['target_tahunan'],
+                    ($o['jadwal_mulai'] ?? '') !== '' ? $o['jadwal_mulai'] : null,
+                    ($o['jadwal_selesai'] ?? '') !== '' ? $o['jadwal_selesai'] : null,
+                    $o['penanggung_jawab'],
+                    (float)$o['estimasi_anggaran'],
+                    $o['sumber_dana'],
+                    implode('; ', $o['kegiatan']),
+                    '',
+                    'Ditarik dari Komponen Program Kerja.',
+                    statusAutoDariJadwal($o['jadwal_mulai'] ?? '', $o['jadwal_selesai'] ?? '', 'rkt'),
+                    $urutan,
+                ]);
+                $newId = (int)$pdo->lastInsertId();
+                $i = 0;
+                $statusAct = statusAutoDariJadwal($o['jadwal_mulai'] ?? '', $o['jadwal_selesai'] ?? '', 'rkt');
+                foreach ($o['kegiatan'] as $keg) {
+                    $i++;
+                    $insAct->execute([
+                        $newId,
+                        $keg,
+                        ($o['jadwal_mulai'] ?? '') !== '' ? $o['jadwal_mulai'] : null,
+                        ($o['jadwal_selesai'] ?? '') !== '' ? $o['jadwal_selesai'] : null,
+                        $o['penanggung_jawab'],
+                        $o['sumber_dana'],
+                        $statusAct,
+                        $i,
+                    ]);
+                }
+                $res['added']++;
+            }
+            if ($ownTx) $pdo->commit();
+        } catch (Throwable $e) {
+            if ($ownTx && $pdo->inTransaction()) $pdo->rollBack();
+            $res['error'] = 'Gagal menarik komponen: ' . $e->getMessage();
+            return $res;
+        }
+
+        $res['message'] = $res['added'] . ' program ditarik dari Komponen Program Kerja.'
+            . ($res['skipped'] > 0 ? ' ' . $res['skipped'] . ' dilewati karena sudah ada.' : '');
+        return $res;
+    }
+
+    /**
+     * Ringkasan sinkron RKT terhadap Komponen Program Kerja.
+     * @return array{total:int,tertaut:int,lepas:int,tanpa_rkjm:int,persen:int,missing:array}
+     */
+    function rktProkerCoverage(PDO $pdo, array $doc): array
+    {
+        $out = ['total' => 0, 'tertaut' => 0, 'lepas' => 0, 'tanpa_rkjm' => 0, 'persen' => 0, 'missing' => []];
+        $docId = (int)($doc['id'] ?? 0);
+        if ($docId <= 0) {
+            return $out;
+        }
+        try {
+            $st = $pdo->prepare("SELECT id, nama_program, proker_detail_id, proker_kerja_id, rkjm_program_id
+                FROM rkt_programs WHERE document_id = ? ORDER BY urutan ASC, id ASC");
+            $st->execute([$docId]);
+            $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return $out;
+        }
+        $out['total'] = count($rows);
+        foreach ($rows as $r) {
+            $linked = !empty($r['proker_detail_id']) || !empty($r['proker_kerja_id']);
+            if ($linked) {
+                $out['tertaut']++;
+            } else {
+                $out['lepas']++;
+                $out['missing'][] = $r;
+            }
+            if (empty($r['rkjm_program_id'])) {
+                $out['tanpa_rkjm']++;
+            }
+        }
+        $out['persen'] = $out['total'] > 0 ? (int)round(($out['tertaut'] / $out['total']) * 100) : 0;
+        return $out;
+    }
+
+    /**
+     * Lengkapi tautan RKT <-> PKM/komponen untuk baris yang masih lepas
+     * (cocok berdasarkan rkjm_program_id atau nama program pada komponen).
+     * @return array{pk:int,g:?string}
+     */
+    function rktProkerRepairLinks(PDO $pdo, array $doc): array
+    {
+        $out = ['ok' => 0, 'error' => null];
+        $docId = (int)($doc['id'] ?? 0);
+        if ($docId <= 0) {
+            return $out;
+        }
+        $rkjmDoc = rktLinkedRkjmDocument($pdo, $doc);
+        $rkjmDocId = $rkjmDoc ? (int)$rkjmDoc['id'] : 0;
+        $details = rktProkerDetails($pdo, $rkjmDocId);
+        if (!$details) {
+            return $out;
+        }
+        $byRkjm = [];
+        $byName = [];
+        foreach ($details as $d) {
+            if (!empty($d['rkjm_program_id'])) $byRkjm[(int)$d['rkjm_program_id']] = (int)$d['id'];
+            $byName[mb_strtolower(trim((string)$d['program']))] = (int)$d['id'];
+        }
+        $pkMap = [];
+        try {
+            $st = $pdo->prepare("SELECT id, program, rkjm_program_id, waktu_mulai, waktu_selesai
+                FROM tb_program_kerja WHERE tahun_ajaran = ?");
+            $st->execute([rktProkerTahunAjaran((int)($doc['tahun'] ?? 0))]);
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $k = $r['rkjm_program_id'] ? 'r:' . (int)$r['rkjm_program_id'] : 'n:' . mb_strtolower(trim((string)$r['program']));
+                if (!isset($pkMap[$k])) $pkMap[$k] = $r;
+            }
+        } catch (Throwable $e) {
+            // abaikan
+        }
+        // Detail komponen -> baris PKM (sumber tautan kerja + tanggal pelaksanaan).
+        $detailPk = [];
+        foreach ($details as $d) {
+            $rkjmPid = (int)($d['rkjm_program_id'] ?? 0);
+            $nama = mb_strtolower(trim((string)$d['program']));
+            $pkRow = $rkjmPid > 0 ? ($pkMap['r:' . $rkjmPid] ?? null) : ($pkMap['n:' . $nama] ?? null);
+            if ($pkRow) $detailPk[(int)$d['id']] = $pkRow;
+        }
+        try {
+            $st = $pdo->prepare("SELECT id, nama_program, rkjm_program_id, proker_detail_id, proker_kerja_id,
+                    jadwal_mulai, jadwal_selesai
+                FROM rkt_programs WHERE document_id = ?");
+            $st->execute([$docId]);
+            $upd = $pdo->prepare("UPDATE rkt_programs SET proker_detail_id = ?, proker_kerja_id = ?,
+                    jadwal_mulai = ?, jadwal_selesai = ? WHERE id = ?");
+            foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                $rkjmPid = (int)($r['rkjm_program_id'] ?? 0);
+                $nama = mb_strtolower(trim((string)$r['nama_program']));
+                $detailId = (int)($r['proker_detail_id'] ?? 0);
+                if ($detailId <= 0) {
+                    $detailId = $rkjmPid > 0 ? ($byRkjm[$rkjmPid] ?? 0) : 0;
+                    if ($detailId <= 0) $detailId = $byName[$nama] ?? 0;
+                }
+                $pkRow = $detailId > 0 ? ($detailPk[$detailId] ?? null) : null;
+                $kerjaId = (int)($r['proker_kerja_id'] ?? 0);
+                if ($kerjaId <= 0 && $pkRow) $kerjaId = (int)$pkRow['id'];
+                $mulai = substr((string)($r['jadwal_mulai'] ?? ''), 0, 10);
+                $selesai = substr((string)($r['jadwal_selesai'] ?? ''), 0, 10);
+                if ($mulai === '' && $pkRow && !empty($pkRow['waktu_mulai'])) {
+                    $mulai = substr((string)$pkRow['waktu_mulai'], 0, 10);
+                }
+                if ($selesai === '' && $pkRow && !empty($pkRow['waktu_selesai'])) {
+                    $selesai = substr((string)$pkRow['waktu_selesai'], 0, 10);
+                }
+                $newDetail = $detailId > 0 ? $detailId : null;
+                $newKerja = $kerjaId > 0 ? $kerjaId : null;
+                $oldDetail = !empty($r['proker_detail_id']) ? (int)$r['proker_detail_id'] : null;
+                $oldKerja = !empty($r['proker_kerja_id']) ? (int)$r['proker_kerja_id'] : null;
+                $oldMulai = substr((string)($r['jadwal_mulai'] ?? ''), 0, 10);
+                $oldSelesai = substr((string)($r['jadwal_selesai'] ?? ''), 0, 10);
+                if ($newDetail === $oldDetail && $newKerja === $oldKerja
+                    && $mulai === $oldMulai && $selesai === $oldSelesai) {
+                    continue;
+                }
+                $upd->execute([
+                    $newDetail,
+                    $newKerja,
+                    $mulai !== '' ? $mulai : null,
+                    $selesai !== '' ? $selesai : null,
+                    (int)$r['id'],
+                ]);
+                $out['ok']++;
+            }
+        } catch (Throwable $e) {
+            $out['error'] = $e->getMessage();
+        }
+        // Status mengikuti jadwal setelah tautan & tanggal diperbaiki.
+        statusAutoSyncRkt($pdo, $docId);
+        return $out;
     }
 }

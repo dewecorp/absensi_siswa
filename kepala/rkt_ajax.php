@@ -27,6 +27,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 rktEnsureSchema($pdo);
+require_once '../config/status_otomatis.php';
+// Status otomatis dari jadwal (RKJM, PKM, RKT) sebelum aksi diproses.
+statusAutoSyncSemua($pdo);
 
 $action = (string)($_POST['action'] ?? '');
 $docId = (int)($_POST['document_id'] ?? 0);
@@ -206,9 +209,6 @@ try {
             }
 
             [$fieldId, $bidangNama] = rktFieldData($pdo, (int)($_POST['field_id'] ?? 0));
-            $statusOpts = rktProgramStatusOptions();
-            $status = (string)($_POST['status'] ?? 'belum_dimulai');
-            if (!isset($statusOpts[$status])) $status = 'belum_dimulai';
 
             // Mapping program RKT ke program RKJM (sinkron, bukan berdiri sendiri).
             $rkjmPid = (int)($_POST['rkjm_program_id'] ?? 0);
@@ -251,15 +251,9 @@ try {
             if ($mulai && $selesai && $selesai < $mulai) {
                 rktJson(['success' => false, 'message' => 'Jadwal selesai tidak boleh lebih awal dari jadwal mulai.']);
             }
-            if ($status === 'berjalan' && (!$mulai || !$selesai)) {
-                rktJson(['success' => false, 'message' => 'Status "Berjalan" wajib mengisi tanggal mulai dan tanggal selesai program.']);
-            }
-            if ($status === 'berjalan') {
-                $gate = rktRkjmStatusGate($pdo, $id);
-                if (!$gate['ok']) {
-                    rktJson(['success' => false, 'message' => $gate['message']]);
-                }
-            }
+            // Status otomatis dari jadwal (bukan isian manual).
+            require_once '../config/status_otomatis.php';
+            $status = statusAutoDariJadwal($mulai, $selesai, 'rkt');
 
             // Pagu RKT hanya menghitung estimasi anggaran program; biaya kegiatan ikut
             // pagu hanya bila program belum memiliki estimasi anggaran.
@@ -296,9 +290,30 @@ try {
                 }
             }
 
+            // Tautan ke Komponen Program Kerja (master) dan PKM tahunan.
+            $prokerDetailId = null;
+            $prokerKerjaId = null;
+            if ($rkjmPid > 0) {
+                try {
+                    $stD = $pdo->prepare("SELECT id FROM tb_program_kerja_master_detail
+                        WHERE rkjm_program_id = ? ORDER BY id ASC LIMIT 1");
+                    $stD->execute([$rkjmPid]);
+                    $prokerDetailId = (int)$stD->fetchColumn() ?: null;
+
+                    $stK = $pdo->prepare("SELECT id FROM tb_program_kerja
+                        WHERE tahun_ajaran = ? AND rkjm_program_id = ? ORDER BY id ASC LIMIT 1");
+                    $stK->execute([rktProkerTahunAjaran((int)$doc['tahun']), $rkjmPid]);
+                    $prokerKerjaId = (int)$stK->fetchColumn() ?: null;
+                } catch (Throwable $e) {
+                    // Tabel Program Kerja belum tersedia pada instalasi ini.
+                }
+            }
+
             $data = [
                 'rkjm_program_id' => $rkjmPid > 0 ? $rkjmPid : null,
                 'rkjm_document_id' => $rkjmDocId,
+                'proker_detail_id' => $prokerDetailId,
+                'proker_kerja_id' => $prokerKerjaId,
                 'rkjm_referensi' => $rkjmPid > 0 ? $rkjmReferensi : '',
                 'field_id' => $fieldId,
                 'bidang_nama' => $bidangNama,
@@ -360,6 +375,7 @@ try {
             }
 
             logActivity($pdo, $userId, 'Simpan Program RKT', $nama);
+            statusAutoSyncRkt($pdo, $docId);
             rktJson(['success' => true, 'message' => $msg, 'id' => $id, 'warning' => $warning]);
         }
 
@@ -445,6 +461,8 @@ try {
             $newRow['rkjm_document_id'] = null;
             $newRow['rkjm_referensi'] = '';
             $newRow['kode_program'] = null;
+            $newRow['proker_detail_id'] = null;
+            $newRow['proker_kerja_id'] = null;
             $cols = array_keys($newRow);
             $place = implode(',', array_fill(0, count($cols), '?'));
             $pdo->prepare("INSERT INTO rkt_programs (`" . implode('`,`', $cols) . "`) VALUES ($place)")->execute(array_values($newRow));
@@ -469,33 +487,6 @@ try {
             rktJson(['success' => true, 'message' => 'Program diduplikasi beserta kegiatannya.', 'id' => $newId]);
         }
 
-        case 'update_status': {
-            $id = (int)($_POST['id'] ?? 0);
-            $status = (string)($_POST['status'] ?? '');
-            $opts = rktProgramStatusOptions();
-            if (!isset($opts[$status])) rktJson(['success' => false, 'message' => 'Status tidak valid.']);
-
-            // Status berjalan wajib memiliki tanggal mulai & selesai.
-            $cur = $pdo->prepare("SELECT jadwal_mulai, jadwal_selesai FROM rkt_programs WHERE id = ? AND document_id = ?");
-            $cur->execute([$id, $docId]);
-            $row = $cur->fetch(PDO::FETCH_ASSOC);
-            if (!$row) rktJson(['success' => false, 'message' => 'Program tidak ditemukan.'], 404);
-            if ($status === 'berjalan' && (empty($row['jadwal_mulai']) || empty($row['jadwal_selesai']))) {
-                rktJson(['success' => false, 'message' => 'Status "Berjalan" wajib mengisi tanggal mulai dan tanggal selesai program terlebih dahulu.']);
-            }
-            if ($status === 'berjalan') {
-                $gate = rktRkjmStatusGate($pdo, $id);
-                if (!$gate['ok']) {
-                    rktJson(['success' => false, 'message' => $gate['message']]);
-                }
-            }
-
-            $stmt = $pdo->prepare("UPDATE rkt_programs SET status = ? WHERE id = ? AND document_id = ?");
-            $stmt->execute([$status, $id, $docId]);
-            logActivity($pdo, $userId, 'Update Status Program RKT', 'Program #' . $id . ' => ' . $status);
-            rktJson(['success' => true, 'message' => 'Status program diperbarui.']);
-        }
-
         case 'save_activity': {
             $doc = rktDocOrFail($pdo, $docId);
             $programId = (int)($_POST['program_id'] ?? 0);
@@ -514,18 +505,9 @@ try {
                 rktJson(['success' => false, 'message' => 'Jadwal selesai kegiatan tidak boleh lebih awal dari jadwal mulai.']);
             }
 
-            $statusOpts = rktProgramStatusOptions();
-            $status = (string)($_POST['status'] ?? 'belum_dimulai');
-            if (!isset($statusOpts[$status])) $status = 'belum_dimulai';
-            if ($status === 'berjalan' && (!$mulai || !$selesai)) {
-                rktJson(['success' => false, 'message' => 'Status "Berjalan" wajib mengisi tanggal mulai dan tanggal selesai kegiatan.']);
-            }
-            if ($status === 'berjalan') {
-                $gate = rktRkjmStatusGate($pdo, $programId);
-                if (!$gate['ok']) {
-                    rktJson(['success' => false, 'message' => $gate['message']]);
-                }
-            }
+            // Status otomatis dari jadwal kegiatan (bukan isian manual).
+            require_once '../config/status_otomatis.php';
+            $status = statusAutoDariJadwal($mulai, $selesai, 'rkt');
 
             // Pagu RKT hanya menghitung estimasi anggaran program; biaya kegiatan
             // ikut pagu hanya bila program belum memiliki estimasi anggaran.
@@ -592,6 +574,7 @@ try {
 
             logActivity($pdo, $userId, 'Simpan Kegiatan RKT', $program['nama_program'] . ' - ' . $nama);
             rktSyncProgramSchedule($pdo, $programId);
+            statusAutoSyncRkt($pdo, $docId);
             rktJson(['success' => true, 'message' => $msg, 'id' => $id]);
         }
 
@@ -621,6 +604,7 @@ try {
             $pdo->prepare("DELETE FROM rkt_activities WHERE id = ?")->execute([$id]);
             $pdo->commit();
             rktSyncProgramSchedule($pdo, $progId);
+            statusAutoSyncRkt($pdo, $docId);
             logActivity($pdo, $userId, 'Hapus Kegiatan RKT', (string)$nama);
             rktJson(['success' => true, 'message' => 'Kegiatan beserta monitoringnya dihapus.']);
         }
@@ -643,15 +627,12 @@ try {
                 }
             }
 
+            // Status monitoring mengikuti status otomatis program/kegiatan (dari jadwal).
             $statusOpts = rktProgramStatusOptions();
-            $status = (string)($_POST['status_pelaksanaan'] ?? 'belum_dimulai');
+            $status = $activityId
+                ? (string)$pdo->query("SELECT status FROM rkt_activities WHERE id = " . (int)$activityId)->fetchColumn()
+                : (string)$pdo->query("SELECT status FROM rkt_programs WHERE id = " . (int)$programId)->fetchColumn();
             if (!isset($statusOpts[$status])) $status = 'belum_dimulai';
-            if ($status === 'berjalan') {
-                $gate = rktRkjmStatusGate($pdo, $programId);
-                if (!$gate['ok']) {
-                    rktJson(['success' => false, 'message' => $gate['message']]);
-                }
-            }
 
             $pctRaw = trim((string)($_POST['persentase_capaian'] ?? ''));
             $pct = null;
@@ -701,11 +682,8 @@ try {
                 $id = (int)$pdo->lastInsertId();
             }
 
-            if ($activityId) {
-                $pdo->prepare("UPDATE rkt_activities SET status = ? WHERE id = ?")->execute([$status, $activityId]);
-            } else {
-                $pdo->prepare("UPDATE rkt_programs SET status = ? WHERE id = ?")->execute([$status, $programId]);
-            }
+            // Status program/kegiatan TIDAK diubah dari monitoring: status otomatis
+            // mengikuti jadwal pelaksanaan (lihat config/status_otomatis.php).
             $pdo->commit();
 
             logActivity($pdo, $userId, 'Simpan Monitoring RKT', $program['nama_program']);
@@ -765,6 +743,7 @@ try {
                 $progCount++;
             }
             $pdo->commit();
+            statusAutoSyncRkt($pdo, $docId);
             rktJson(['success' => true, 'message' => $addedTotal . ' kegiatan ditambahkan ke ' . $progCount . ' program dari RKJM.']);
         }
 
@@ -1022,6 +1001,7 @@ try {
                 rktJson(['success' => false, 'message' => 'Semua program yang dipilih sudah ada di RKT ini (' . $skipped . ' duplikat).']);
             }
             logActivity($pdo, $userId, 'Impor Program RKJM ke RKT', $added . ' program ditambahkan');
+            statusAutoSyncRkt($pdo, $docId);
             rktJson(['success' => true, 'message' => $added . ' program RKJM ditambahkan ke RKT. ' . ($skipped ? $skipped . ' duplikat dilewati.' : ''), 'added' => $added, 'skipped' => $skipped]);
         }
 
@@ -1171,6 +1151,7 @@ try {
                 rktJson(['success' => false, 'message' => 'Semua template yang dipilih sudah ada di RKT ini (' . $skipped . ' duplikat).']);
             }
             logActivity($pdo, $userId, 'Terapkan Template RKT', $added . ' program ditambahkan');
+            statusAutoSyncRkt($pdo, $docId);
             rktJson(['success' => true, 'message' => $added . ' program template ditambahkan.' . ($skipped ? ' ' . $skipped . ' duplikat dilewati.' : ''), 'added' => $added, 'skipped' => $skipped]);
         }
 
@@ -1373,6 +1354,80 @@ try {
                 'success' => true,
                 'message' => 'Template dihapus.' . ($usedCount > 0 ? ' ' . $usedCount . ' program RKT hasil salinan tetap tersimpan tanpa perubahan.' : ''),
                 'used_count' => $usedCount,
+            ]);
+        }
+
+        case 'proker_options': {
+            $doc = rktDocOrFail($pdo, $docId);
+            if (is_file(__DIR__ . '/../config/program_kerja_master.php')) {
+                require_once '../config/program_kerja_master.php';
+            }
+            $komponenList = function_exists('prokerGetKomponenList') ? prokerGetKomponenList($pdo) : [];
+            $options = rktProkerOptions($pdo, $doc);
+            $data = [];
+            foreach ($options as $o) {
+                $no = (int)$o['komponen'];
+                $o['komponen_nama'] = $komponenList[$no]['nama'] ?? '';
+                $o['kegiatan_text'] = implode("\n", $o['kegiatan']);
+                $o['estimasi_anggaran_fmt'] = rktRupiah($o['estimasi_anggaran']);
+                $data[] = $o;
+            }
+            $cov = rktProkerCoverage($pdo, $doc);
+            rktJson([
+                'success' => true,
+                'data' => $data,
+                'coverage' => $cov,
+                'tahun' => (int)$doc['tahun'],
+                'tahun_ajaran' => rktProkerTahunAjaran((int)$doc['tahun']),
+            ]);
+        }
+
+        case 'apply_proker': {
+            $doc = rktDocOrFail($pdo, $docId);
+            $ids = rktIntList($_POST['detail_ids'] ?? []);
+
+            // Pagu RAB: hitung tambahan anggaran dari komponen yang belum masuk RKT.
+            $options = rktProkerOptions($pdo, $doc);
+            $tambahan = 0.0;
+            foreach ($ids as $id) {
+                if (!empty($options[$id]) && empty($options[$id]['imported'])) {
+                    $tambahan += (float)$options[$id]['estimasi_anggaran'];
+                }
+            }
+            if ($tambahan > 0) {
+                $rabCheck = rktValidateRab($pdo, $docId, $tambahan);
+                if (!$rabCheck['ok']) {
+                    rktJson(['success' => false, 'message' => $rabCheck['message']]);
+                }
+            }
+
+            $res = rktApplyProker($pdo, $doc, $ids, $userId);
+            if ($res['error'] !== null) {
+                rktJson(['success' => false, 'message' => $res['error']]);
+            }
+            if ($res['added'] === 0) {
+                rktJson(['success' => false, 'message' => 'Semua komponen yang dipilih sudah ada di RKT ini.']);
+            }
+            logActivity($pdo, $userId, 'Tarik Komponen ke RKT', $res['added'] . ' program ditambahkan');
+            statusAutoSyncRkt($pdo, $docId);
+            rktJson(['success' => true, 'message' => $res['message'], 'added' => $res['added'], 'skipped' => $res['skipped']]);
+        }
+
+        case 'repair_proker_links': {
+            $doc = rktDocOrFail($pdo, $docId);
+            $res = rktProkerRepairLinks($pdo, $doc);
+            if ($res['error'] !== null) {
+                rktJson(['success' => false, 'message' => 'Gagal memperbaiki tautan: ' . $res['error']]);
+            }
+            $cov = rktProkerCoverage($pdo, $doc);
+            logActivity($pdo, $userId, 'Perbaiki Tautan RKT-Komponen', $res['ok'] . ' baris ditautkan');
+            rktJson([
+                'success' => true,
+                'message' => $res['ok'] > 0
+                    ? $res['ok'] . ' program RKT ditautkan ke Komponen/PKM.'
+                    : 'Tidak ada tautan yang dapat diperbaiki otomatis.',
+                'fixed' => $res['ok'],
+                'coverage' => $cov,
             ]);
         }
 

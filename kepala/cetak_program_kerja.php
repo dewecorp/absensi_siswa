@@ -2,7 +2,11 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/program_kerja_master.php';
+require_once '../config/program_kerja_rkjm.php';
 if (!isAuthorized(['admin','kepala_madrasah'])) die('Unauthorized');
+prokerRkjmEnsureSchema($pdo);
+require_once '../config/status_otomatis.php';
+statusAutoSyncProker($pdo);
 $school_profile=getSchoolProfile($pdo);
 $school_name=strtoupper($school_profile['nama_madrasah']??'Sistem Informasi Madrasah');
 $foundation_name=strtoupper($school_profile['nama_yayasan']??'');
@@ -63,7 +67,7 @@ th{background:#f0f0f0;text-align:center;font-weight:bold}
 <tr>
 <td class="text-center"><?=$no++?></td>
 <td><?=$r['komponen']?>. <?=htmlspecialchars($komponen_list[(int)$r['komponen']]??'-')?></td>
-<td><?=htmlspecialchars($r['program'])?></td>
+<td><?=htmlspecialchars($r['program'])?><?php if(!empty($r['rkjm_program_id'])):?><br><span class="small">RKJM: <?=htmlspecialchars($r['rkjm_kode']?:'-')?></span><?php endif;?></td>
 <td><?=htmlspecialchars($r['kegiatan'])?></td>
 <td><?=htmlspecialchars($r['tujuan']??'-')?></td>
 <td><?=htmlspecialchars($r['indikator']??'-')?></td>

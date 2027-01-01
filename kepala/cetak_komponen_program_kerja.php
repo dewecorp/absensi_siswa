@@ -56,18 +56,19 @@ th{background:#f0f0f0;text-align:center;font-weight:bold}
 <div class="title">KOMPONEN &amp; PROGRAM KERJA MADRASAH</div>
 <?php if($komp):?><p class="text-center" style="font-size:10px">Filter: Komponen: <?=htmlspecialchars($komponen_list[$komp]['nama']??'-')?></p><?php endif;?>
 <table>
-<thead><tr><th style="width:30px">No</th><th>Program</th><th>Kegiatan</th><th>Tujuan</th><th>Indikator Keberhasilan</th><th>Evaluasi</th><th>Tindak Lanjut</th></tr></thead>
+<thead><tr><th style="width:30px">No</th><th>Program</th><th style="width:70px">Kode RKJM</th><th>Kegiatan</th><th>Tujuan</th><th>Indikator Keberhasilan</th><th>Evaluasi</th><th>Tindak Lanjut</th></tr></thead>
 <tbody>
 <?php $total=0; if(empty($komponen_list)):?>
-<tr><td colspan="7" class="text-center">Tidak ada data</td></tr>
+<tr><td colspan="8" class="text-center">Tidak ada data</td></tr>
 <?php else: foreach($komponen_list as $k=>$v): $m=$matriks[$k]??[];?>
-<tr><td colspan="7" class="grup">Komponen <?=htmlspecialchars($k)?>. <?=htmlspecialchars($v['nama'])?><?=trim((string)($v['ruang']??''))!==''?' — '.htmlspecialchars($v['ruang']):''?></td></tr>
+<tr><td colspan="8" class="grup">Komponen <?=htmlspecialchars($k)?>. <?=htmlspecialchars($v['nama'])?><?=trim((string)($v['ruang']??''))!==''?' — '.htmlspecialchars($v['ruang']):''?></td></tr>
 <?php if(empty($m)):?>
-<tr><td class="text-center">-</td><td colspan="6">Belum ada program</td></tr>
+<tr><td class="text-center">-</td><td colspan="7">Belum ada program</td></tr>
 <?php else: $no=1; foreach($m as $r): $total++;?>
 <tr>
 <td class="text-center"><?=$no++?></td>
 <td><?=htmlspecialchars($r['program'])?></td>
+<td class="text-center"><?=htmlspecialchars($r['rkjm_kode']??'-')?></td>
 <td><?=htmlspecialchars($r['kegiatan'])?></td>
 <td><?=htmlspecialchars($r['tujuan']??'')?></td>
 <td><?=htmlspecialchars($r['indikator']??'')?></td>

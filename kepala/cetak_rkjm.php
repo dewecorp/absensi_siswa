@@ -7,6 +7,8 @@ if (session_status() == PHP_SESSION_NONE) session_start();
 if (!isAuthorized(['admin', 'kepala_madrasah'])) redirect('../login.php');
 
 rkjmEnsureSchema($pdo);
+require_once '../config/status_otomatis.php';
+statusAutoSyncRkjm($pdo);
 
 $docId = (int)($_GET['doc'] ?? 0);
 $doc = rkjmGetDocument($pdo, $docId);

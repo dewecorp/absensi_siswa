@@ -27,6 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 rkjmEnsureSchema($pdo);
+require_once '../config/status_otomatis.php';
+statusAutoSyncRkjm($pdo);
 
 $action = (string)($_POST['action'] ?? '');
 $docId = (int)($_POST['document_id'] ?? 0);
@@ -184,9 +186,13 @@ try {
                 $bidangNama = $fs->fetchColumn() ?: null;
                 if ($bidangNama === null) $fieldId = null;
             }
-            $statusOpts = rkjmProgramStatusOptions();
-            $status = (string)($_POST['status'] ?? 'belum_dimulai');
-            if (!isset($statusOpts[$status])) $status = 'belum_dimulai';
+            // Status otomatis dari periode dokumen RKJM (bukan isian manual).
+            require_once '../config/status_otomatis.php';
+            $status = statusAutoDariJadwal(
+                (int)$doc['tahun_awal'] . '-01-01',
+                (int)$doc['tahun_akhir'] . '-12-31',
+                'rkjm'
+            );
 
             $anggaran = (float)preg_replace('/[^0-9]/', '', (string)($_POST['estimasi_anggaran'] ?? '0'));
             $fieldsData = [
@@ -370,18 +376,6 @@ try {
             rkjmJson(['success' => true, 'message' => 'Program diduplikasi.', 'id' => $newId]);
         }
 
-        case 'update_status': {
-            $id = (int)($_POST['id'] ?? 0);
-            $status = (string)($_POST['status'] ?? '');
-            $opts = rkjmProgramStatusOptions();
-            if (!isset($opts[$status])) rkjmJson(['success' => false, 'message' => 'Status tidak valid.']);
-            $stmt = $pdo->prepare("UPDATE rkjm_programs SET status = ? WHERE id = ? AND document_id = ?");
-            $stmt->execute([$status, $id, $docId]);
-            if ($stmt->rowCount() === 0) rkjmJson(['success' => false, 'message' => 'Program tidak ditemukan.']);
-            logActivity($pdo, $userId, 'Update Status Program RKJM', 'Program #' . $id . ' => ' . $status);
-            rkjmJson(['success' => true, 'message' => 'Status diperbarui.']);
-        }
-
         case 'apply_templates': {
             $doc = rkjmDocOrFail($pdo, $docId);
             $ids = rkjmIntList($_POST['template_ids'] ?? []);
@@ -460,8 +454,9 @@ try {
             $prog = $check->fetch(PDO::FETCH_ASSOC);
             if (!$prog) rkjmJson(['success' => false, 'message' => 'Program tidak ditemukan.'], 404);
 
+            // Status monitoring mengikuti status otomatis program RKJM.
             $statusOpts = rkjmProgramStatusOptions();
-            $status = (string)($_POST['status_pelaksanaan'] ?? 'belum_dimulai');
+            $status = (string)$pdo->query("SELECT status FROM rkjm_programs WHERE id = " . (int)$programId)->fetchColumn();
             if (!isset($statusOpts[$status])) $status = 'belum_dimulai';
             $pctRaw = trim((string)($_POST['persentase_capaian'] ?? ''));
             $pct = null;
@@ -509,8 +504,8 @@ try {
                 $pdo->prepare("INSERT INTO rkjm_monitoring (" . implode(',', $cols) . ") VALUES ($place)")->execute(array_values($data));
                 $id = (int)$pdo->lastInsertId();
             }
-            // Sinkronkan status program dengan status monitoring terbaru.
-            $pdo->prepare("UPDATE rkjm_programs SET status = ? WHERE id = ?")->execute([$status, $programId]);
+            // Status program TIDAK diubah dari monitoring: status otomatis mengikuti
+            // periode RKJM (lihat config/status_otomatis.php).
             $pdo->commit();
 
             logActivity($pdo, $userId, 'Simpan Monitoring RKJM', $prog['nama_program']);

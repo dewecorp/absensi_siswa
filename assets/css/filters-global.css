@@ -1,0 +1,238 @@
+/* ==========================================================================
+   Gaya filter global (satu sumber untuk seluruh sistem)
+   --------------------------------------------------------------------------
+   Semua kontrol filter (input cari, select, tombol dropdown filter, pencarian
+   DataTables) memakai bentuk yang sama: pill rounded penuh, tinggi 38px,
+   border tipis, dan ring fokus warna primer. Dimuat paling akhir setelah
+   buttons-global.css dan theme.css agar menang dari gaya halaman.
+
+   Hook yang dicakup:
+   - .simad-filter (kelas resmi untuk filter baru)
+   - .proker-filter (halaman laporan program kerja)
+   - .app-search / .app-select-btn / .gds-btn (toolbar aplikasi)
+   - input/select dengan id atau name berawalan "filter-" / "search-"
+   - pencarian & panjang DataTables
+   - filter card mobile (.mobile-filter-app-card), form filter absensi
+     (.att-filter-form), filter inline (.pu-filter-inline), filter nilai
+     (.nilai-filter-card), filter kelas pembayaran (.filter-kelas)
+   ========================================================================== */
+
+:root {
+    --simad-filter-radius: 999px;
+    --simad-filter-height: 38px;
+    --simad-filter-border: #dbe1ef;
+    --simad-filter-border-focus: #bac8f3;
+    --simad-filter-bg: #ffffff;
+    --simad-filter-text: #0f172a;
+    --simad-filter-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+    --simad-filter-ring: 0 0 0 .2rem rgba(78, 115, 223, .20);
+}
+
+/* --------------------------------------------------------------------------
+   1. Kontrol filter dasar
+   -------------------------------------------------------------------------- */
+.simad-filter,
+.proker-filter,
+.app-search,
+.app-select-btn,
+.gds-btn,
+input[id^="filter-"],
+select[id^="filter-"],
+input[id^="search-"],
+select[id^="search-"],
+input[name^="filter_"],
+select[name^="filter_"],
+.dataTables_wrapper .dataTables_filter input,
+.dataTables_wrapper .dataTables_filter input[type="search"],
+.dataTables_wrapper .dataTables_length select,
+.mobile-filter-app-card .form-control,
+.att-filter-form .form-control,
+.pu-filter-inline .form-control,
+.nilai-filter-card .form-control,
+.filter-kelas,
+.select2-filter-laporan,
+.select2-filter-siswa,
+form[method="GET"] select.form-control,
+form[method="GET"] input.form-control:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+form[method="get"] select.form-control,
+form[method="get"] input.form-control:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+form[id*="ilter"] select.form-control,
+form[id*="ilter"] input.form-control:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+#attendanceFilterForm select.form-control,
+#attendanceFilterForm input.form-control:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+    border-radius: var(--simad-filter-radius) !important;
+    min-height: var(--simad-filter-height) !important;
+    height: var(--simad-filter-height) !important;
+    padding: 7px 16px !important;
+    border: 1.5px solid var(--simad-filter-border) !important;
+    background-color: var(--simad-filter-bg) !important;
+    color: var(--simad-filter-text) !important;
+    font-size: 13px !important;
+    line-height: 1.35 !important;
+    box-shadow: var(--simad-filter-shadow) !important;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+/* Select butuh ruang panah di kanan */
+select.simad-filter,
+select.proker-filter,
+select[id^="filter-"],
+select[name^="filter_"],
+.dataTables_wrapper .dataTables_length select,
+.mobile-filter-app-card select.form-control,
+.att-filter-form select.form-control,
+.pu-filter-inline select.form-control,
+.nilai-filter-card select.form-control,
+.filter-kelas,
+form[method="GET"] select.form-control,
+form[method="get"] select.form-control,
+form[id*="ilter"] select.form-control,
+#attendanceFilterForm select.form-control {
+    padding-right: 36px !important;
+}
+
+/* Selectric (plugin pengganti <select>): hanya bentuknya yang disamakan */
+.selectric {
+    border-radius: var(--simad-filter-radius) !important;
+}
+
+/* Kotak pembungkus pencarian aplikasi: ikon + input menyatu */
+.app-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px !important;
+}
+.app-search input,
+.app-search input:focus {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    background: transparent !important;
+}
+
+.app-select-btn,
+.gds-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px !important;
+    font-weight: 700 !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. Fokus seragam
+   -------------------------------------------------------------------------- */
+.simad-filter:focus,
+.proker-filter:focus,
+.app-search:focus-within,
+.app-select-btn:focus,
+.gds-btn:focus,
+input[id^="filter-"]:focus,
+select[id^="filter-"]:focus,
+input[id^="search-"]:focus,
+select[id^="search-"]:focus,
+.dataTables_wrapper .dataTables_filter input:focus,
+.dataTables_wrapper .dataTables_length select:focus,
+.mobile-filter-app-card .form-control:focus,
+.att-filter-form .form-control:focus,
+.pu-filter-inline .form-control:focus,
+.nilai-filter-card .form-control:focus,
+.filter-kelas:focus,
+form[method="GET"] select.form-control:focus,
+form[method="GET"] input.form-control:focus,
+form[method="get"] select.form-control:focus,
+form[method="get"] input.form-control:focus,
+#attendanceFilterForm select.form-control:focus,
+#attendanceFilterForm input.form-control:focus {
+    border-color: var(--simad-filter-border-focus) !important;
+    box-shadow: var(--simad-filter-ring) !important;
+    outline: none !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Select2 mengikuti bentuk yang sama
+   -------------------------------------------------------------------------- */
+.select2-container--default .select2-selection--single {
+    border-radius: var(--simad-filter-radius) !important;
+    border: 1.5px solid var(--simad-filter-border) !important;
+    min-height: var(--simad-filter-height) !important;
+    height: var(--simad-filter-height) !important;
+    background: var(--simad-filter-bg) !important;
+    box-shadow: var(--simad-filter-shadow) !important;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__rendered {
+    line-height: 35px !important;
+    padding-left: 16px !important;
+    padding-right: 32px !important;
+    font-size: 13px !important;
+    color: var(--simad-filter-text) !important;
+}
+
+.select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 35px !important;
+    right: 10px !important;
+}
+
+.select2-container--default.select2-container--focus .select2-selection--single,
+.select2-container--default.select2-container--open .select2-selection--single {
+    border-color: var(--simad-filter-border-focus) !important;
+    box-shadow: var(--simad-filter-ring) !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. Chip filter status (badge yang bisa diklik)
+   -------------------------------------------------------------------------- */
+.btn-filter-pill-status {
+    border-radius: var(--simad-filter-radius) !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. Mobile: tetap pill, sedikit lebih ringkas
+   -------------------------------------------------------------------------- */
+@media (max-width: 767.98px) {
+    :root {
+        --simad-filter-height: 36px;
+    }
+
+    .simad-filter,
+    .proker-filter,
+    .app-search,
+    .app-select-btn,
+    .gds-btn,
+    input[id^="filter-"],
+    select[id^="filter-"],
+    input[id^="search-"],
+    select[id^="search-"],
+    .dataTables_wrapper .dataTables_filter input,
+    .mobile-filter-app-card .form-control,
+    .att-filter-form .form-control,
+    .pu-filter-inline .form-control,
+    .nilai-filter-card .form-control,
+    form[method="GET"] select.form-control,
+    form[method="GET"] input.form-control,
+    form[method="get"] select.form-control,
+    form[method="get"] input.form-control,
+    #attendanceFilterForm select.form-control,
+    #attendanceFilterForm input.form-control {
+        font-size: 12.5px !important;
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+
+    select.simad-filter,
+    select.proker-filter,
+    select[id^="filter-"],
+    .mobile-filter-app-card select.form-control,
+    .att-filter-form select.form-control,
+    .pu-filter-inline select.form-control,
+    .nilai-filter-card select.form-control,
+    form[method="GET"] select.form-control,
+    form[method="get"] select.form-control,
+    #attendanceFilterForm select.form-control {
+        padding-right: 32px !important;
+    }
+}

@@ -2,6 +2,7 @@
 require_once '../config/database.php';
 require_once '../config/functions.php';
 require_once '../config/program_kerja_master.php';
+require_once '../config/program_kerja_rkjm.php';
 
 if (session_status() == PHP_SESSION_NONE) session_start();
 if (!isAuthorized(['admin','kepala_madrasah'])) redirect('../login.php');
@@ -61,24 +62,22 @@ try {
  if(!in_array('status',$cols)) $pdo->exec("ALTER TABLE tb_program_kerja ADD COLUMN status VARCHAR(20) NOT NULL DEFAULT 'belum_terlaksana' AFTER tindak_lanjut");
  $pdo->exec("UPDATE tb_program_kerja SET status='belum_terlaksana' WHERE status IS NULL OR status=''");
 } catch(PDOException $e){ error_log($e->getMessage()); }
+prokerRkjmEnsureSchema($pdo);
 
 $message='';
 if(isset($_SESSION['flash_message'])){ $message=$_SESSION['flash_message']; unset($_SESSION['flash_message']); }
 
 if($_SERVER['REQUEST_METHOD']=='POST' && $is_editable){
  $redirect=$_SERVER['PHP_SELF'].(!empty($_GET['session_type'])?'?session_type='.urlencode($_GET['session_type']):'');
-  if(isset($_POST['update_status'])){
-   $id=(int)($_POST['id']??0); $st=trim($_POST['status']??'');
-   if(!isset($status_opts[$st])){ $_SESSION['flash_message']=['type'=>'danger','text'=>'Status tidak valid!']; header("Location: $redirect"); exit; }
-   $ok=$pdo->prepare("UPDATE tb_program_kerja SET status=? WHERE id=?")->execute([$st,$id]);
-   if(!empty($_SERVER['HTTP_X_REQUESTED_WITH'])){ header('Content-Type: application/json'); echo json_encode(['success'=>(bool)$ok]); exit; }
-   $_SESSION['flash_message']=$ok?['type'=>'success','text'=>'Status diupdate!']:['type'=>'danger','text'=>'Gagal update status!'];
-   if($ok) logActivity($pdo,$_SESSION['username']??'system','Update Status Program Kerja',"ID $id - $st");
-   header("Location: $redirect"); exit;
-  } elseif(isset($_POST['update_laporan'])){
+  if(isset($_POST['update_laporan'])){
    $id=(int)($_POST['id']??0);
    if($id<=0){ $_SESSION['flash_message']=['type'=>'danger','text'=>'Data tidak valid!']; header("Location: $redirect"); exit; }
-   $cur=$pdo->prepare("SELECT bukti FROM tb_program_kerja WHERE id=?"); $cur->execute([$id]); $old=$cur->fetchColumn();
+   $cur=$pdo->prepare("SELECT bukti,status,evaluasi,tindak_lanjut FROM tb_program_kerja WHERE id=?"); $cur->execute([$id]);
+   $rowLap=$cur->fetch(PDO::FETCH_ASSOC) ?: [];
+   $old=$rowLap['bukti']??null;
+   if(empty($rowLap)){
+    $_SESSION['flash_message']=['type'=>'danger','text'=>'Data tidak ditemukan!']; header("Location: $redirect"); exit;
+   }
    $bukti=$old;
    if(isset($_FILES['bukti'])&&$_FILES['bukti']['error']==0){
     $up=handleUploadProker('bukti');
@@ -86,18 +85,33 @@ if($_SERVER['REQUEST_METHOD']=='POST' && $is_editable){
     if($old && file_exists($upload_dir.$old)) @unlink($upload_dir.$old);
     $bukti=$up['file'];
    }
-   $ok=$pdo->prepare("UPDATE tb_program_kerja SET bukti=?, evaluasi=?, tindak_lanjut=? WHERE id=?")->execute([$bukti,trim($_POST['evaluasi']??''),trim($_POST['tindak_lanjut']??''),$id]);
+   // Evaluasi & tindak lanjut hanya untuk proker yang sudah terlaksana; selain itu nilai lama dipertahankan.
+   if(($rowLap['status']??'')==='terlaksana'){
+    $evalLap=trim($_POST['evaluasi']??'');
+    $tindakLap=trim($_POST['tindak_lanjut']??'');
+   } else {
+    $evalLap=(string)($rowLap['evaluasi']??'');
+    $tindakLap=(string)($rowLap['tindak_lanjut']??'');
+   }
+   $ok=$pdo->prepare("UPDATE tb_program_kerja SET bukti=?, evaluasi=?, tindak_lanjut=? WHERE id=?")->execute([$bukti,$evalLap,$tindakLap,$id]);
    $_SESSION['flash_message']=$ok?['type'=>'success','text'=>'Laporan diupdate!']:['type'=>'danger','text'=>'Gagal update laporan!'];
    if($ok) logActivity($pdo,$_SESSION['username']??'system','Update Laporan Program Kerja',"ID $id");
    header("Location: $redirect"); exit;
   }
 }
 
+// Status mengikuti waktu pelaksanaan (otomatis, bukan manual).
+require_once '../config/status_otomatis.php';
+statusAutoSyncProker($pdo);
+
 $filter_komponen=isset($_GET['komponen'])?(int)$_GET['komponen']:0;
 $filter_status=trim($_GET['status']??''); if(!isset($status_opts[$filter_status])) $filter_status='';
+$filter_sinkron=trim($_GET['sinkron']??''); if(!in_array($filter_sinkron,['terhubung','belum'],true)) $filter_sinkron='';
 $where=[]; $params=[];
 if($filter_komponen>=1){ $where[]="komponen=?"; $params[]=$filter_komponen; }
 if($filter_status!==''){ $where[]="status=?"; $params[]=$filter_status; }
+if($filter_sinkron==='terhubung'){ $where[]="rkjm_program_id IS NOT NULL AND rkjm_program_id > 0"; }
+if($filter_sinkron==='belum'){ $where[]="(rkjm_program_id IS NULL OR rkjm_program_id = 0)"; }
 if($where){
  $stmt=$pdo->prepare("SELECT * FROM tb_program_kerja WHERE ".implode(' AND ',$where)." ORDER BY komponen ASC, id ASC");
  $stmt->execute($params); $rows=$stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -284,18 +298,17 @@ include '../templates/sidebar.php';
 
 #table-laporan th{white-space:nowrap;font-size:.78rem}
 #table-laporan td{font-size:.8rem;vertical-align:top}
-#table-laporan th:last-child,#table-laporan td:last-child{white-space:nowrap;text-align:center}
-#table-laporan td:last-child .btn{margin:1px 2px}
+#table-laporan td:last-child{text-align:center}
+.proker-detail-wrap{background:#fbfcff;border-left:3px solid #6777ef;padding:10px 14px}
+.proker-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px 16px}
+.proker-detail-label{display:block;font-size:.68rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#7b839c;margin-bottom:2px}
+.proker-detail-val{font-size:.8rem;color:#333c5e;line-height:1.45}
+.btn-proker-expand{width:28px;height:28px;padding:0;border-radius:8px;border:1px solid #dbe1ef;background:#fff;color:#5a6285}
+.btn-proker-expand.is-open{background:#6777ef;border-color:#6777ef;color:#fff}
 .bukti-link{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block}
 .swal2-select{border:1px solid #e3e6f0 !important;border-radius:.5rem !important;box-shadow:0 .15rem 1.75rem 0 rgba(58,59,69,.15) !important;padding:.5rem .75rem !important;font-size:.9rem;color:#5a5c69;background-color:#fff}
 .swal2-select:focus{border-color:#bac8f3 !important;outline:0;box-shadow:0 0 0 .2rem rgba(78,115,223,.25) !important}
-/* Filter bar: input & tombol konsisten rounded + jarak rapi */
-.proker-filter{border-radius:999px !important;padding-left:.9rem;padding-right:.9rem;border-color:#dbe1ef;height:31px;padding-top:.25rem;padding-bottom:.25rem}
-.proker-filter:focus{border-color:#bac8f3 !important;box-shadow:0 0 0 .2rem rgba(78,115,223,.25) !important}
-/* Dropdown global (gds-btn) menggantikan <select>, jadi gaya harus kena ke tombolnya. */
-.gds-wrap:has(.proker-filter) .gds-btn{min-height:31px;height:31px;padding:.2rem .9rem;border-radius:999px !important;border-color:#dbe1ef;font-size:13px;line-height:1.2}
-.gds-wrap:has(.proker-filter) .gds-btn:focus,
-.gds-wrap:has(.proker-filter).open .gds-btn{border-color:#bac8f3;box-shadow:0 0 0 .2rem rgba(78,115,223,.25)}
+/* Filter bar: bentuk & fokus mengikuti assets/css/filters-global.css */
 .proker-actions{gap:10px;flex-wrap:wrap}
 .proker-view-toggle{display:inline-flex;gap:8px;flex-wrap:wrap}
 .proker-view-toggle .btn{border-radius:999px !important;white-space:nowrap}
@@ -312,7 +325,7 @@ include '../templates/sidebar.php';
 <div class="card mb-3 shadow-sm border-0">
 <div class="card-body p-3">
 <div class="row align-items-center">
-  <div class="col-md-4 mb-2 mb-md-0">
+  <div class="col-md-3 mb-2 mb-md-0">
     <label class="font-weight-bold small text-muted mb-1">Filter Komponen</label>
     <select id="filter-komponen" class="form-control form-control-sm proker-filter">
       <option value="0">Semua Komponen (<?=count($komponen_list)?>)</option>
@@ -321,7 +334,7 @@ include '../templates/sidebar.php';
       <?php endforeach;?>
     </select>
   </div>
-  <div class="col-md-3 mb-2 mb-md-0">
+  <div class="col-md-2 mb-2 mb-md-0">
     <label class="font-weight-bold small text-muted mb-1">Filter Status</label>
     <select id="filter-status" class="form-control form-control-sm proker-filter">
       <option value="">Semua Status</option>
@@ -330,7 +343,15 @@ include '../templates/sidebar.php';
       <?php endforeach;?>
     </select>
   </div>
-  <div class="col-md-5 mb-2 mb-md-0">
+  <div class="col-md-3 mb-2 mb-md-0">
+    <label class="font-weight-bold small text-muted mb-1">Sinkron RKJM</label>
+    <select id="filter-sinkron" class="form-control form-control-sm proker-filter">
+      <option value="">Semua Program Kerja</option>
+      <option value="terhubung" <?=$filter_sinkron==='terhubung'?'selected':''?>>Terhubung ke RKJM</option>
+      <option value="belum" <?=$filter_sinkron==='belum'?'selected':''?>>Belum terhubung RKJM</option>
+    </select>
+  </div>
+  <div class="col-md-4 mb-2 mb-md-0">
     <label class="font-weight-bold small text-muted mb-1">Cari Laporan</label>
     <input type="text" id="search-card-proker" class="form-control form-control-sm proker-filter" placeholder="Cari program/kegiatan...">
   </div>
@@ -357,6 +378,9 @@ include '../templates/sidebar.php';
   </a>
   <?php endforeach;?>
   <span class="badge badge-light border text-muted ml-auto font-weight-bold" style="font-size:11px; border-radius:999px;">
+    <i class="fas fa-clock mr-1"></i>Status otomatis mengikuti tanggal pelaksanaan
+  </span>
+  <span class="badge badge-light border text-muted font-weight-bold" style="font-size:11px; border-radius:999px;">
     Total: <span id="count-visible-cards"><?=count($rows)?></span> / <?=count($rows)?> data
   </span>
 </div>
@@ -390,7 +414,7 @@ include '../templates/sidebar.php';
     $ws=!empty($r['waktu_selesai'])?formatDateDMY($r['waktu_selesai']):'-';
     $anggaran_str = $r['anggaran']>0 ? 'Rp '.number_format($r['anggaran'],0,',','.') : '-';
     $search_str = strtolower(implode(' ', [
-      $r['komponen'], $kom['nama'], $r['program'], $r['kegiatan'], $r['tujuan']??'', $r['penanggung_jawab']??'', $sl
+      $r['komponen'], $kom['nama'], $r['program'], $r['kegiatan'], $r['tujuan']??'', $r['penanggung_jawab']??'', $sl, $r['rkjm_kode']??''
     ]));
   ?>
     <div class="proker-report-card" style="--card-color: <?=$card_color?>;" data-status="<?=$sv?>" data-komponen="<?=$r['komponen']?>" data-search="<?=htmlspecialchars($search_str, ENT_QUOTES, 'UTF-8')?>">
@@ -399,13 +423,20 @@ include '../templates/sidebar.php';
         <span class="proker-komponen-badge" title="<?=htmlspecialchars($kom['ruang']??'')?>">
           <i class="fas fa-layer-group"></i> <?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'])?>
         </span>
-        <span class="badge <?=$bc?> proker-status-badge btn-status-cycle" data-id="<?=$r['id']?>" data-status="<?=$sv?>" title="Klik untuk ubah status secara cepat">
+        <span class="badge <?=$bc?> proker-status-badge" title="Status otomatis mengikuti waktu pelaksanaan">
           <i class="fas <?=$ic?>"></i> <?=htmlspecialchars($sl)?>
         </span>
       </div>
 
       <!-- Judul Program -->
       <div class="proker-card-title"><?=htmlspecialchars($r['program'])?></div>
+      <div class="small mb-2" style="font-size:11px;">
+        <?php if(!empty($r['rkjm_program_id'])):?>
+        <span class="badge" style="background:#eef1ff;color:#3d4bb3;border-radius:999px;"><i class="fas fa-link mr-1"></i><?=htmlspecialchars($r['rkjm_kode']?:'Terhubung RKJM')?></span>
+        <?php else:?>
+        <span class="badge" style="background:#fff4e5;color:#a35a00;border-radius:999px;"><i class="fas fa-unlink mr-1"></i>Belum terhubung RKJM</span>
+        <?php endif;?>
+      </div>
 
       <!-- Uraian Kegiatan -->
       <div class="proker-card-kegiatan">
@@ -444,7 +475,8 @@ include '../templates/sidebar.php';
         <?php endif;?>
       </div>
 
-      <!-- Evaluasi & Tindak Lanjut -->
+      <!-- Evaluasi & Tindak Lanjut (aktif setelah proker selesai) -->
+      <?php if($sv==='terlaksana'):?>
       <div class="proker-report-section">
         <div class="proker-eval-box">
           <div class="proker-box-label"><i class="fas fa-clipboard-check"></i> Evaluasi Pelaksanaan</div>
@@ -455,17 +487,12 @@ include '../templates/sidebar.php';
           <p class="proker-box-content"><?=!empty($r['tindak_lanjut']) ? nl2br(htmlspecialchars($r['tindak_lanjut'])) : '<span class="text-muted font-italic">Belum diisi</span>'?></p>
         </div>
       </div>
+      <?php endif;?>
 
       <!-- Card Action Buttons -->
       <?php if($is_editable):?>
       <div class="proker-card-actions">
-        <button type="button" class="btn btn-outline-info btn-status-cycle" data-id="<?=$r['id']?>" data-status="<?=$sv?>" title="Siklus Status Cepat">
-          <i class="fas <?=$ic?> mr-1"></i>Status
-        </button>
-        <button type="button" class="btn btn-outline-secondary btn-status-pick" data-id="<?=$r['id']?>" data-status="<?=$sv?>" title="Pilih Status Langsung">
-          <i class="fas fa-list"></i>
-        </button>
-        <button type="button" class="btn btn-warning btn-edit-laporan ml-auto" data-id="<?=$r['id']?>" data-bukti="<?=htmlspecialchars($r['bukti']??'',ENT_QUOTES,'UTF-8')?>" data-evaluasi="<?=htmlspecialchars($r['evaluasi']??'',ENT_QUOTES,'UTF-8')?>" data-tindak="<?=htmlspecialchars($r['tindak_lanjut']??'',ENT_QUOTES,'UTF-8')?>" data-info="<?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'],ENT_QUOTES,'UTF-8')?> - <?=htmlspecialchars($r['program'],ENT_QUOTES,'UTF-8')?>">
+        <button type="button" class="btn btn-warning btn-edit-laporan ml-auto" data-id="<?=$r['id']?>" data-status="<?=$sv?>" data-bukti="<?=htmlspecialchars($r['bukti']??'',ENT_QUOTES,'UTF-8')?>" data-evaluasi="<?=htmlspecialchars($r['evaluasi']??'',ENT_QUOTES,'UTF-8')?>" data-tindak="<?=htmlspecialchars($r['tindak_lanjut']??'',ENT_QUOTES,'UTF-8')?>" data-info="<?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'],ENT_QUOTES,'UTF-8')?> - <?=htmlspecialchars($r['program'],ENT_QUOTES,'UTF-8')?>">
           <i class="fas fa-edit mr-1"></i> Edit Laporan
         </button>
       </div>
@@ -481,59 +508,58 @@ include '../templates/sidebar.php';
      ============================================================ -->
 <div id="proker-table-view" style="display: none;">
 <div class="card shadow-sm border-0">
-<div class="card-header bg-white"><h4>Tabel Laporan Program Kerja</h4></div>
+<div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between">
+<h4 class="mb-0">Tabel Laporan Program Kerja</h4>
+<input type="text" id="search-table-proker" class="form-control form-control-sm proker-filter" style="max-width:260px" placeholder="Cari program / kegiatan...">
+</div>
 <div class="card-body">
 <div class="table-responsive">
-<table class="table table-striped table-bordered" id="table-laporan" style="width:100%">
+<table class="table table-sm table-hover mb-0" id="table-laporan" style="width:100%">
 <thead>
 <tr>
-<th class="text-center" style="min-width:40px">No</th>
-<th style="min-width:140px">Komponen</th>
-<th style="min-width:160px">Program</th>
-<th style="min-width:160px">Kegiatan</th>
-<th style="min-width:140px">Tujuan</th>
-<th style="min-width:140px">Indikator Keberhasilan</th>
-<th style="min-width:100px">Target</th>
-<th style="min-width:110px">Waktu Mulai</th>
-<th style="min-width:110px">Waktu Selesai</th>
-<th style="min-width:130px">Penanggung Jawab</th>
-<th style="min-width:110px">Anggaran</th>
-<th style="min-width:110px">Sumber Dana</th>
-<th style="min-width:120px">Bukti / Dokumen</th>
-<th style="min-width:140px">Evaluasi</th>
-<th style="min-width:140px">Tindak Lanjut</th>
-<th class="text-center" style="min-width:150px">Status</th>
-<?php if($is_editable):?><th class="text-center" style="min-width:160px">Aksi</th><?php endif;?>
+<th class="text-center" style="width:44px">#</th>
+<th style="min-width:150px">Komponen</th>
+<th style="min-width:220px">Program</th>
+<th style="min-width:90px">Kode RKJM</th>
+<th class="text-center" style="min-width:120px">Status</th>
+<?php if($is_editable):?><th class="text-center" style="min-width:90px">Aksi</th><?php endif;?>
 </tr>
 </thead>
 <tbody>
-<?php $no=1; foreach($rows as $r): $kom=$komponen_list[(int)$r['komponen']]??['nama'=>'-','ruang'=>''];?>
-<tr>
-<td class="text-center"><?=$no++?></td>
-<td><span class="badge badge-primary"><?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'])?></span><br><small class="text-muted"><?=htmlspecialchars($kom['ruang'])?></small></td>
+<?php $no=1; foreach($rows as $r): $kom=$komponen_list[(int)$r['komponen']]??['nama'=>'-','ruang'=>''];
+ $sv=$r['status']??'belum_terlaksana'; if(!isset($status_opts[$sv])) $sv='belum_terlaksana'; $bc=$status_badge[$sv]; $ic=$status_icon[$sv]; $sl=$status_opts[$sv];
+?>
+<tr class="proker-main-row" data-search="<?=htmlspecialchars(strtolower(implode(' ', [$r['komponen'],$kom['nama'],$r['program'],$r['kegiatan'],$r['tujuan']??'',$r['indikator']??'',$r['penanggung_jawab']??'',$r['rkjm_kode']??'',(string)$sl])),ENT_QUOTES,'UTF-8')?>">
+<td class="text-center">
+<button type="button" class="btn btn-sm btn-light btn-proker-expand" data-target="proker-det-<?=$r['id']?>" title="Tampilkan rincian"><i class="fas fa-plus"></i></button>
+<span class="text-muted small"><?=$no++?></span>
+</td>
+<td><strong><?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'])?></strong><br><small class="text-muted"><?=htmlspecialchars($kom['ruang']??'')?></small></td>
 <td><?=htmlspecialchars($r['program'])?></td>
-<td><?=nl2br(htmlspecialchars($r['kegiatan']))?></td>
-<td><?=nl2br(htmlspecialchars($r['tujuan']??'-'))?></td>
-<td><?=nl2br(htmlspecialchars($r['indikator']??'-'))?></td>
-<td><?=htmlspecialchars($r['target']??'-')?></td>
-<td><?=!empty($r['waktu_mulai'])?formatDateDMY($r['waktu_mulai']):(!empty($r['waktu'])?htmlspecialchars($r['waktu']):'-')?></td>
-<td><?=!empty($r['waktu_selesai'])?formatDateDMY($r['waktu_selesai']):'-'?></td>
-<td><?=htmlspecialchars($r['penanggung_jawab']??'-')?></td>
-<td class="text-right"><?= $r['anggaran']>0?'Rp '.number_format($r['anggaran'],0,',','.'):'-' ?></td>
-<td><?=htmlspecialchars($r['sumber_dana']??'-')?></td>
-<td class="text-center"><?php if(!empty($r['bukti'])): ?><a href="../assets/dokumen/program_kerja/<?=htmlspecialchars($r['bukti'])?>" target="_blank" class="bukti-link btn btn-sm btn-outline-primary"><i class="fas fa-file"></i> <?=htmlspecialchars($r['bukti'])?></a><?php else: ?>-<?php endif;?></td>
-<td><?=nl2br(htmlspecialchars($r['evaluasi']??'-'))?></td>
-<td><?=nl2br(htmlspecialchars($r['tindak_lanjut']??'-'))?></td>
-<td class="text-center"><?php $sv=$r['status']??'belum_terlaksana'; if(!isset($status_opts[$sv])) $sv='belum_terlaksana'; $bc=$status_badge[$sv]; $ic=$status_icon[$sv]; $sl=$status_opts[$sv];?><span class="badge <?=$bc?>"><i class="fas <?=$ic?>"></i> <?=htmlspecialchars($sl)?></span></td>
+<td class="text-center"><?php if(!empty($r['rkjm_program_id'])):?><span class="badge badge-info"><?=htmlspecialchars($r['rkjm_kode']?:'RKJM')?></span><?php else:?><span class="badge badge-warning">Belum</span><?php endif;?></td>
+<td class="text-center"><span class="badge <?=$bc?>"><i class="fas <?=$ic?>"></i> <?=htmlspecialchars($sl)?></span></td>
 <?php if($is_editable):?>
 <td class="text-center" style="white-space:nowrap">
-<div class="d-inline-flex align-items-center">
-<button class="btn btn-info btn-sm btn-status-cycle mr-1" data-id="<?=$r['id']?>" data-status="<?=$sv?>" title="Ubah Status (siklus)"><i class="fas <?=$ic?>"></i></button>
-<button class="btn btn-outline-secondary btn-sm btn-status-pick mr-1" data-id="<?=$r['id']?>" data-status="<?=$sv?>" title="Pilih Status"><i class="fas fa-list"></i></button>
-<button class="btn btn-warning btn-sm btn-edit-laporan" data-id="<?=$r['id']?>" data-bukti="<?=htmlspecialchars($r['bukti']??'',ENT_QUOTES,'UTF-8')?>" data-evaluasi="<?=htmlspecialchars($r['evaluasi']??'',ENT_QUOTES,'UTF-8')?>" data-tindak="<?=htmlspecialchars($r['tindak_lanjut']??'',ENT_QUOTES,'UTF-8')?>" data-info="<?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'],ENT_QUOTES,'UTF-8')?> - <?=htmlspecialchars($r['program'],ENT_QUOTES,'UTF-8')?>" title="Edit Bukti / Evaluasi / Tindak Lanjut"><i class="fas fa-edit"></i></button>
-</div>
+<button class="btn btn-warning btn-sm btn-edit-laporan" data-id="<?=$r['id']?>" data-status="<?=$sv?>" data-bukti="<?=htmlspecialchars($r['bukti']??'',ENT_QUOTES,'UTF-8')?>" data-evaluasi="<?=htmlspecialchars($r['evaluasi']??'',ENT_QUOTES,'UTF-8')?>" data-tindak="<?=htmlspecialchars($r['tindak_lanjut']??'',ENT_QUOTES,'UTF-8')?>" data-info="<?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'],ENT_QUOTES,'UTF-8')?> - <?=htmlspecialchars($r['program'],ENT_QUOTES,'UTF-8')?>" title="Edit Bukti / Evaluasi / Tindak Lanjut"><i class="fas fa-edit"></i></button>
 </td>
 <?php endif;?>
+</tr>
+<tr class="proker-detail-row" id="proker-det-<?=$r['id']?>" style="display:none">
+<td colspan="<?=$is_editable?6:5?>" class="p-0">
+<div class="proker-detail-wrap">
+<div class="proker-detail-grid">
+<div class="proker-detail-item" style="grid-column:1/-1"><span class="proker-detail-label">Kegiatan</span><div class="proker-detail-val"><?=nl2br(htmlspecialchars($r['kegiatan']))?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Tujuan</span><div class="proker-detail-val"><?=nl2br(htmlspecialchars($r['tujuan']??'-'))?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Indikator Keberhasilan</span><div class="proker-detail-val"><?=nl2br(htmlspecialchars($r['indikator']??'-'))?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Target</span><div class="proker-detail-val"><?=htmlspecialchars($r['target']??'-')?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Waktu</span><div class="proker-detail-val"><?=!empty($r['waktu_mulai'])?formatDateDMY($r['waktu_mulai']):(!empty($r['waktu'])?htmlspecialchars($r['waktu']):'-')?><?=!empty($r['waktu_selesai'])?' s/d '.formatDateDMY($r['waktu_selesai']):''?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Penanggung Jawab</span><div class="proker-detail-val"><?=htmlspecialchars($r['penanggung_jawab']??'-')?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Anggaran / Sumber Dana</span><div class="proker-detail-val"><?= $r['anggaran']>0?'Rp '.number_format($r['anggaran'],0,',','.'):'-' ?><?=!empty($r['sumber_dana'])?' ('.htmlspecialchars($r['sumber_dana']).')':''?></div></div>
+<div class="proker-detail-item"><span class="proker-detail-label">Bukti / Dokumen</span><div class="proker-detail-val"><?php if(!empty($r['bukti'])): ?><a href="../assets/dokumen/program_kerja/<?=htmlspecialchars($r['bukti'])?>" target="_blank" class="bukti-link font-weight-bold text-primary"><i class="fas fa-file mr-1"></i><?=htmlspecialchars($r['bukti'])?></a><?php else: ?>-<?php endif;?></div></div>
+<div class="proker-detail-item" style="grid-column:1/-1"><span class="proker-detail-label">Evaluasi &amp; Tindak Lanjut</span><div class="proker-detail-val"><?php if($sv==='terlaksana'):?><strong>Evaluasi:</strong> <?=nl2br(htmlspecialchars($r['evaluasi']??'-'))?><br><strong>Tindak Lanjut:</strong> <?=nl2br(htmlspecialchars($r['tindak_lanjut']??'-'))?><?php endif;?></div></div>
+</div>
+</div>
+</td>
 </tr>
 <?php endforeach;?>
 </tbody>
@@ -557,8 +583,10 @@ include '../templates/sidebar.php';
 <div class="modal-body">
 <div class="alert alert-info py-2" id="lap_info"></div>
 <div class="form-group"><label>Bukti / Dokumen (kosongkan jika tidak ganti)</label><input type="file" name="bukti" class="form-control"><small id="lap_bukti_old" class="text-muted"></small></div>
+<div id="lap_eval_wrap">
 <div class="form-group"><label>Evaluasi</label><textarea name="evaluasi" id="lap_evaluasi" class="form-control" rows="4"></textarea></div>
 <div class="form-group"><label>Tindak Lanjut</label><textarea name="tindak_lanjut" id="lap_tindak" class="form-control" rows="4"></textarea></div>
+</div>
 </div>
 <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button><button type="submit" name="update_laporan" value="1" class="btn btn-primary">Simpan</button></div>
 </form>
@@ -569,10 +597,27 @@ include '../templates/sidebar.php';
 
 <?php include '../templates/footer.php'; ?>
 <script>
-function prokerBuildUrl(k,s){ var p=[]; if(k&&k!='0') p.push('komponen='+k); if(s) p.push('status='+encodeURIComponent(s)); return p.length?'?'+p.join('&'):location.pathname; }
+function prokerBuildUrl(k,s,sink){ var p=[]; if(k&&k!='0') p.push('komponen='+k); if(s) p.push('status='+encodeURIComponent(s)); if(sink) p.push('sinkron='+encodeURIComponent(sink)); return p.length?'?'+p.join('&'):location.pathname; }
 $(document).ready(function(){
-  // DataTable untuk view tabel cadangan
-  var t=$('#table-laporan').DataTable({scrollX:true, autoWidth:false, paging:true, pageLength:10, language:{search:"Cari:", lengthMenu:"Tampilkan _MENU_", zeroRecords:"Tidak ada data", info:"Menampilkan _START_ - _END_ dari _TOTAL_", paginate:{first:"Awal",last:"Akhir",next:"Next",previous:"Prev"}}});
+  // Tabel ringkas: rincian tersembunyi di tombol + (tanpa scroll horizontal)
+  $(document).on('click', '.btn-proker-expand', function(){
+    var $b = $(this);
+    var $row = $('#' + $b.data('target'));
+    var open = $row.is(':visible');
+    $row.toggle(!open);
+    $b.toggleClass('is-open', !open);
+    $b.find('i').toggleClass('fa-plus', open).toggleClass('fa-minus', !open);
+  });
+
+  function filterWorkTable(){
+    var q = ($('#search-table-proker').val() || '').toLowerCase().trim();
+    $('#table-laporan .proker-main-row').each(function(){
+      var ok = !q || ($(this).data('search') || '').indexOf(q) !== -1;
+      $(this).toggle(ok);
+      if (!ok) $('#' + $(this).find('.btn-proker-expand').data('target')).hide();
+    });
+  }
+  $('#search-table-proker').on('input', filterWorkTable);
 
   // Switcher View: Kartu vs Tabel
   $('#btn-show-cards').on('click', function(){
@@ -586,11 +631,10 @@ $(document).ready(function(){
     $('#btn-show-cards').removeClass('active');
     $('#proker-card-view').hide();
     $('#proker-table-view').show();
-    t.columns.adjust().draw();
   });
 
   // Filter Server-side dropdowns
-  $('#filter-komponen,#filter-status').on('change',function(){ location.href=prokerBuildUrl($('#filter-komponen').val(), $('#filter-status').val()); });
+  $('#filter-komponen,#filter-status,#filter-sinkron').on('change',function(){ location.href=prokerBuildUrl($('#filter-komponen').val(), $('#filter-status').val(), $('#filter-sinkron').val()); });
 
   // Filter Pill Status Click
   $('.btn-filter-pill-status').on('click', function(){
@@ -616,37 +660,18 @@ $(document).ready(function(){
 
   <?php if($message):?>Swal.fire({icon:'<?= $message['type']=='success'?'success':'error'?>',title:'<?= addslashes($message['text'])?>', timer:2000, showConfirmButton:false});<?php endif;?>
 
-  $(document).on('click','.btn-status-cycle',function(){
-    var id=$(this).data('id'), cur=$(this).data('status');
-    var order=['belum_terlaksana','proses','terlaksana'], idx=order.indexOf(cur); var nxt=order[(idx+1)%3];
-    $.post('',{update_status:1,id:id,status:nxt},function(r){ if(r&&r.success) location.reload(); },'json');
-  });
-
   $(document).on('click','.btn-edit-laporan',function(){
     var b=$(this);
+    var selesai = String(b.data('status')||'') === 'terlaksana';
     $('#lap_id').val(b.data('id'));
     $('#lap_info').text(b.data('info'));
     $('#lap_bukti_old').text(b.data('bukti') ? 'File saat ini: '+b.data('bukti') : 'Belum ada file');
     $('#lap_evaluasi').val(b.data('evaluasi'));
     $('#lap_tindak').val(b.data('tindak'));
+    $('#lap_eval_wrap').toggleClass('d-none', !selesai);
+    $('#lap_evaluasi,#lap_tindak').prop('disabled', !selesai);
     $('#modalEditLaporan').modal('show');
   });
 
-  $(document).on('click','.btn-status-pick',function(){
-    var id=$(this).data('id'), cur=$(this).data('status')||'belum_terlaksana';
-    Swal.fire({
-      title:'Ubah Status',
-      input:'select',
-      inputValue:cur,
-      inputOptions:{belum_terlaksana:'Belum Terlaksana',proses:'Proses',terlaksana:'Terlaksana'},
-      showCancelButton:true,
-      confirmButtonText:'Simpan',
-      cancelButtonText:'Batal'
-    }).then(function(res){
-      if(res.isConfirmed && res.value){
-        $.post('',{update_status:1,id:id,status:res.value},function(r){ if(r&&r.success) location.reload(); },'json');
-      }
-    });
-  });
 });
 </script>
