@@ -22,18 +22,31 @@ try {
     error_log("Create table error: " . $e->getMessage());
 }
 
-$hari_list = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Ahad'];
+// Hari piket mengikuti hari libur mingguan madrasah (Profil Madrasah):
+// libur Jumat -> Sabtu..Kamis, libur Ahad/Minggu -> Senin..Sabtu.
+$hari_libur_mingguan = resolveHariLiburMingguanKode($pdo);
+$hari_list = getUrutanHariJadwalSekolah($pdo); // 6 hari efektif, hari libur tidak ikut
+
+// Samakan penulisan Ahad/Minggu agar cocok dengan daftar hari efektif.
+$normalisasi_hari = static function (string $hari): string {
+    $h = strtolower(trim($hari));
+    if ($h === 'minggu' || $h === 'ahad') return 'ahad';
+    return $h;
+};
+$hari_efektif_norm = array_map($normalisasi_hari, $hari_list);
 
 // Handle POST
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'add' || $action === 'edit') {
-        $hari = $_POST['hari'];
+        $hari = (string)($_POST['hari'] ?? '');
         $id_guru = isset($_POST['id_guru']) ? implode(',', array_map('intval', (array)$_POST['id_guru'])) : '';
 
         if (!$hari || !$id_guru) {
             $error = 'Data tidak lengkap.';
+        } elseif (!in_array($normalisasi_hari($hari), $hari_efektif_norm, true)) {
+            $error = 'Hari ' . htmlspecialchars($hari) . ' adalah hari libur mingguan madrasah. Pilih hari efektif: ' . implode(', ', $hari_list) . '.';
         } else {
             if ($action === 'add') {
                 $stmt = $pdo->prepare("INSERT INTO tb_jadwal_piket (hari, id_guru) VALUES (?, ?)");
@@ -66,6 +79,15 @@ unset($_SESSION['flash']);
 // Fetch data
 $stmt = $pdo->query("SELECT * FROM tb_jadwal_piket ORDER BY id ASC");
 $jadwal = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+// Hanya tampilkan hari efektif (hari libur mingguan tidak dipakai), urut sesuai profil.
+$urutan_hari = array_flip($hari_efektif_norm);
+$jadwal = array_values(array_filter($jadwal, static function ($j) use ($urutan_hari, $normalisasi_hari) {
+    return isset($urutan_hari[$normalisasi_hari((string)$j['hari'])]);
+}));
+usort($jadwal, static function ($a, $b) use ($urutan_hari, $normalisasi_hari) {
+    return $urutan_hari[$normalisasi_hari((string)$a['hari'])] <=> $urutan_hari[$normalisasi_hari((string)$b['hari'])];
+});
 
 $jadwal_by_hari = [];
 foreach ($jadwal as $j) {
