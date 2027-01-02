@@ -27,12 +27,35 @@ date_default_timezone_set('Asia/Jakarta');
 try {
     // Tambahkan charset utf8mb4 untuk stabilitas data di hosting Linux
     $pdo = new PDO("mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4", DB_USER, DB_PASS, [
-        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+07:00'",
+        // Matikan strict mode sehingga ENUM/VARCHAR tidak memicu warning 1265
+        // saat nilai seperti 'Laki-laki'/'Perempuan' masih tersimpan di kolom lama.
+        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+07:00', sql_mode = ''",
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
     ]);
     
     // Set Timezone PHP
     date_default_timezone_set('Asia/Jakarta');
+
+    // Samakan skema jenis kelamin guru di semua instalasi (kanonik: ENUM('L','P')).
+    // Sebagian database lama memakai ENUM('Laki-laki','Perempuan') sehingga nilai
+    // 'L'/'P' terpotong menjadi kosong. Blok ini mengonversi otomatis sekali.
+    try {
+        $jkCol = $pdo->query("SHOW COLUMNS FROM tb_guru LIKE 'jenis_kelamin'")->fetch(PDO::FETCH_ASSOC);
+        if ($jkCol) {
+            $jkType = strtolower((string)($jkCol['Type'] ?? ''));
+            $jkCanonical = (strpos($jkType, "enum('l','p')") !== false);
+            if (!$jkCanonical) {
+                $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin VARCHAR(20) NULL DEFAULT NULL");
+                $pdo->exec("UPDATE tb_guru SET jenis_kelamin = CASE
+                    WHEN LOWER(TRIM(jenis_kelamin)) IN ('l','laki','laki-laki','laki laki','pria','male','cowok') THEN 'L'
+                    WHEN LOWER(TRIM(jenis_kelamin)) IN ('p','perempuan','wanita','female','cewek') THEN 'P'
+                    ELSE NULL END");
+                $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin ENUM('L','P') NULL DEFAULT NULL");
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Normalisasi skema jenis_kelamin: ' . $e->getMessage());
+    }
 
     // Feature/lisensi: registrar fitur lokal + gerbang otorisasi API.
     // Tidak mengubah alur database yang sudah ada.

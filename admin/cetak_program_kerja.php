@@ -27,7 +27,9 @@ if($st!==''){ $where[]="status=?"; $params[]=$st; }
 if($where){$stmt=$pdo->prepare("SELECT * FROM tb_program_kerja WHERE ".implode(' AND ',$where)." ORDER BY komponen ASC, id ASC"); $stmt->execute($params); $rows=$stmt->fetchAll(PDO::FETCH_ASSOC);} else {$rows=$pdo->query("SELECT * FROM tb_program_kerja ORDER BY komponen ASC, id ASC")->fetchAll(PDO::FETCH_ASSOC);}
 $filename_tahun=str_replace('/','-', $tahun_ajaran);
 ?>
-<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Cetak Program Kerja - <?=htmlspecialchars($filename_tahun)?></title>
+<!DOCTYPE html><html lang="id"><head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?><meta charset="UTF-8"><title>Cetak Program Kerja - <?=htmlspecialchars($filename_tahun)?></title>
 <style>
 body{font-family:Arial,sans-serif;font-size:9px;margin:15px}
 @media print{.no-print{display:none} @page{margin:0.8cm; size:A4 landscape}}

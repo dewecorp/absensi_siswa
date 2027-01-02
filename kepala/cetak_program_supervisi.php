@@ -44,6 +44,8 @@ $qr_url = "https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=" . url
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)($school_profile['logo'] ?? $school['logo'] ?? '')); if ($favicon_logo !== ''): ?><link rel="icon" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo)) ?>">
+<?php endif; ?>
 <meta charset="UTF-8">
 <title>Cetak Program Supervisi - <?= htmlspecialchars(str_replace('/', '-', $filter_ta)) ?></title>
 <style>

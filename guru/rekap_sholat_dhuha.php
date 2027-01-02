@@ -474,7 +474,7 @@ echo "<script>
     var studentName = " . json_encode($student_info['nama_siswa'] ?? '') . ";
     var selectedDate = " . json_encode($selected_date) . ";
     var schoolLogo = " . json_encode($school_profile['logo'] ?? 'logo.png') . ";
-    var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang') . ";
+    var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah') . ";
     var classTeacherName = " . json_encode($class_info['wali_kelas'] ?? '') . ";
     var madrasahHeadName = " . json_encode($school_profile['kepala_madrasah'] ?? '') . ";
     var madrasahHeadSignature = " . json_encode($school_profile['ttd_kepala'] ?? '') . ";

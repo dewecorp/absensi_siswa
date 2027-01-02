@@ -413,7 +413,7 @@ echo "<script>
     var studentName = " . json_encode($student_info['nama_siswa'] ?? '') . ";
     var selectedDate = " . json_encode($selected_date) . ";
     var schoolLogo = " . json_encode($school_profile['logo'] ?? 'logo.png') . ";
-    var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang') . ";
+    var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah') . ";
     var classTeacherName = " . json_encode($teacher_name ?? '') . ";
     var madrasahHeadName = " . json_encode($school_profile['kepala_madrasah'] ?? 'Kepala Madrasah') . ";
     var madrasahHeadSignature = " . json_encode($school_profile['ttd_kepala'] ?? '') . ";
@@ -871,7 +871,7 @@ function exportDailyToExcel() {
     var container = document.createElement('div');
     var headerDiv = document.createElement('div');
     headerDiv.innerHTML = '<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>';
     headerDiv.innerHTML += '<p style="margin: 5px 0;">Tahun Ajaran: ' + academicYear + ' · ' + semesterLabel + '</p>';
     headerDiv.innerHTML += '<h4>Rekap Harian Sholat Berjamaah - ' + selectedDate.split('-').reverse().join('-') + '</h4></div><br style="clear: both;">';
     

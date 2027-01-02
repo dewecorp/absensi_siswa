@@ -195,15 +195,19 @@ function importStudentsFromExcel($filePath) {
  */
 function ensureGuruImportSchema(PDO $pdo): void {
     // Pastikan enum database sama dengan format template: hanya L/P.
+    // Skema kanonik biasanya sudah dibereskan otomatis oleh config/database.php,
+    // jadi blok ini hanya berjalan pada instalasi yang kolomnya belum seragam.
     try {
-        // Ubah sementara ke VARCHAR. Ini menangani instalasi lama yang memakai
-        // ENUM('laki-laki','perempuan') sebelum dikonversi ke format L/P.
-        $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin VARCHAR(20) DEFAULT NULL");
-        $pdo->exec("UPDATE tb_guru SET jenis_kelamin = CASE
-            WHEN LOWER(TRIM(jenis_kelamin)) IN ('laki-laki','laki','pria','l') THEN 'L'
-            WHEN LOWER(TRIM(jenis_kelamin)) IN ('perempuan','wanita','p') THEN 'P'
-            ELSE NULL END");
-        $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin ENUM('L','P') DEFAULT NULL");
+        $col = $pdo->query("SHOW COLUMNS FROM tb_guru LIKE 'jenis_kelamin'")->fetch(PDO::FETCH_ASSOC);
+        $type = strtolower((string)($col['Type'] ?? ''));
+        if ($col && strpos($type, "enum('l','p')") === false) {
+            $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin VARCHAR(20) DEFAULT NULL");
+            $pdo->exec("UPDATE tb_guru SET jenis_kelamin = CASE
+                WHEN LOWER(TRIM(jenis_kelamin)) IN ('laki-laki','laki','pria','l') THEN 'L'
+                WHEN LOWER(TRIM(jenis_kelamin)) IN ('perempuan','wanita','p') THEN 'P'
+                ELSE NULL END");
+            $pdo->exec("ALTER TABLE tb_guru MODIFY jenis_kelamin ENUM('L','P') DEFAULT NULL");
+        }
     } catch (PDOException $e) {
         error_log('ensureGuruImportSchema jenis_kelamin: ' . $e->getMessage());
     }

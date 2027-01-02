@@ -405,7 +405,7 @@ $legger = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
         <img src="<?php echo $logo_src; ?>" alt="Logo Madrasah" class="header-logo">
         <?php endif; ?>
         <div class="header-content">
-            <h2><?php echo strtoupper(htmlspecialchars($settings['nama_madrasah'] ?? 'MADRASAH IBTIDAIYAH')); ?></h2>
+            <h2><?php echo strtoupper(htmlspecialchars($settings['nama_madrasah'] ?? 'MADRASAH')); ?></h2>
             <p>Legger Honor Ekstrakurikuler</p>
         </div>
     </div>

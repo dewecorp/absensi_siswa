@@ -248,7 +248,7 @@ try {
         $row = 1;
         
         // Header row 1 (Title)
-        $sheet->setCellValue('A' . $row, strtoupper($settings['nama_madrasah'] ?? 'MADRASAH IBTIDAIYAH'));
+        $sheet->setCellValue('A' . $row, strtoupper($settings['nama_madrasah'] ?? 'MADRASAH'));
         $col_count = 3 + count($tunjangan) + 1 + count($potongan) + 3; // No, Nama, Gaji Pokok, Tunjangan cols, Total Tunjangan, Potongan cols, Total Potongan, Gaji Bersih, Tanda Tangan
         $sheet->mergeCells('A' . $row . ':' . Coordinate::stringFromColumnIndex($col_count) . $row);
         $sheet->getStyle('A' . $row)->applyFromArray([

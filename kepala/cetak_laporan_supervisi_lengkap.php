@@ -329,6 +329,8 @@ if ($nPelaksanaan === 0) {
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)($school_profile['logo'] ?? $school['logo'] ?? '')); if ($favicon_logo !== ''): ?><link rel="icon" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo)) ?>">
+<?php endif; ?>
 <meta charset="UTF-8">
 <title>Laporan Pelaksanaan Supervisi <?= h($judulTA) ?></title>
 <style>

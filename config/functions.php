@@ -862,28 +862,30 @@ function gatherTahunAjaranDariTabelDenganTanggal(PDO $pdo): array {
 
 // Function to get school profile
 function getSchoolProfile(PDO $pdo): array {
+    // Profil hanya berisi data yang benar-benar diisi. Tidak ada fallback:
+    // kolom/kosong → null, bukan nilai karangan.
     $defaults = [
         'id' => null,
-        'nama_yayasan' => '',
-        'nama_madrasah' => 'Madrasah',
-        'alamat' => '',
-        'email_madrasah' => '',
-        'website_madrasah' => '',
+        'nama_yayasan' => null,
+        'nama_madrasah' => null,
+        'alamat' => null,
+        'email_madrasah' => null,
+        'website_madrasah' => null,
         'id_kepala' => null,
-        'kepala_madrasah' => '',
-        'nama_kepala' => '',
-        'nip_kepala' => '',
-        'nsm' => '',
-        'npsn' => '',
+        'kepala_madrasah' => null,
+        'nama_kepala' => null,
+        'nip_kepala' => null,
+        'nsm' => null,
+        'npsn' => null,
         'id_bendahara' => null,
-        'logo' => '',
-        'ttd_kepala' => '',
-        'dashboard_hero_image' => '',
+        'logo' => null,
+        'ttd_kepala' => null,
+        'dashboard_hero_image' => null,
         'tahun_ajaran' => null,
         'semester' => null,
         'tanggal_jadwal' => null,
-        'tempat_jadwal' => '',
-        'hari_libur_mingguan' => 'jumat'
+        'tempat_jadwal' => null,
+        'hari_libur_mingguan' => null
     ];
 
     $profile = null;
@@ -896,70 +898,44 @@ function getSchoolProfile(PDO $pdo): array {
 
     $result = $profile ? array_merge($defaults, $profile) : $defaults;
 
-    if (!empty($result['semester'])) {
-        if ($result['semester'] === 'Ganjil') $result['semester'] = 'Semester 1';
-        if ($result['semester'] === 'Genap') $result['semester'] = 'Semester 2';
-    }
-
-    if (empty($result['tahun_ajaran']) || empty($result['semester'])) {
-        $period = null;
-
-        try {
-            $stmt = $pdo->query("SELECT tahun_ajaran, semester FROM tb_nilai_semester ORDER BY id_nilai DESC LIMIT 1");
-            $period = $stmt->fetch(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            $period = null;
-        }
-
-        if (!$period || empty($period['tahun_ajaran']) || empty($period['semester'])) {
-            try {
-                $stmt = $pdo->query("SELECT tahun_ajaran, semester FROM tb_nilai_harian_header ORDER BY id_header DESC LIMIT 1");
-                $period = $stmt->fetch(PDO::FETCH_ASSOC);
-            } catch (PDOException $e) {
-                $period = null;
-            }
-        }
-
-        if (!$period || empty($period['tahun_ajaran']) || empty($period['semester'])) {
-            try {
-                $stmt = $pdo->query("SELECT tahun_ajaran, semester FROM tb_nilai_kokurikuler_header ORDER BY id_header DESC LIMIT 1");
-                $period = $stmt->fetch(PDO::FETCH_ASSOC);
-            } catch (PDOException $e) {
-                $period = null;
-            }
-        }
-
-        if ($period && isTahunAjaranFormatValid($period['tahun_ajaran'] ?? null)) {
-            if (empty($result['tahun_ajaran']) && !empty($period['tahun_ajaran'])) {
-                $result['tahun_ajaran'] = trim((string)$period['tahun_ajaran']);
-            }
-            if (empty($result['semester']) && !empty($period['semester'])) {
-                $result['semester'] = $period['semester'];
-            }
-        }
-
-        if (empty($result['tahun_ajaran'])) {
-            $a = getTahunAjaranBerjalanStartYear();
-            $result['tahun_ajaran'] = $a . '/' . ($a + 1);
-        }
-
-        if (empty($result['semester'])) {
-            $result['semester'] = ((int)date('n') <= 6) ? 'Semester 2' : 'Semester 1';
+    // String kosong dianggap tidak diisi → null (bukan '').
+    foreach ($result as $key => $value) {
+        if (is_string($value) && trim($value) === '') {
+            $result[$key] = null;
         }
     }
 
-    if (!empty($result['tahun_ajaran'])) $result['tahun_ajaran'] = trim((string)$result['tahun_ajaran']);
-    if (!empty($result['semester'])) $result['semester'] = trim((string)$result['semester']);
+    // Kepala madrasah = guru dengan jabatan "Kepala Madrasah" (sumber kebenaran).
+    // Berlaku untuk semua sekolah: ganti jabatan di Data Guru → profil & cetak ikut berubah.
+    try {
+        $kepalaGuru = getKepalaMadrasahAktif($pdo);
 
-    // Jangan override periode dari profil dengan periode data nilai terakhir.
-    // Admin harus bisa memilih TA/Semester aktif meskipun data nilainya belum ada.
+        $kepalaId = $kepalaGuru ? (int)$kepalaGuru['id_guru'] : null;
+        $kepalaNama = $kepalaGuru ? trim((string)$kepalaGuru['nama_guru']) : null;
 
-    if (empty($result['nama_kepala']) && !empty($result['kepala_madrasah'])) {
-        $result['nama_kepala'] = $result['kepala_madrasah'];
+        $result['id_kepala'] = $kepalaId;
+        $result['nama_kepala'] = $kepalaNama;
+        $result['kepala_madrasah'] = $kepalaNama;
+
+        // Sinkronkan baris profil sekali per request agar tidak menyimpan kepala lama.
+        if ($profile && isset($result['id'])) {
+            $storedId = isset($profile['id_kepala']) && $profile['id_kepala'] !== null ? (int)$profile['id_kepala'] : null;
+            $storedNama = trim((string)($profile['kepala_madrasah'] ?? ''));
+            $storedNama = $storedNama === '' ? null : $storedNama;
+            if ($storedId !== $kepalaId || $storedNama !== $kepalaNama) {
+                $pdo->prepare('UPDATE tb_profil_madrasah SET id_kepala = ?, kepala_madrasah = ? WHERE id = ?')
+                    ->execute([$kepalaId, $kepalaNama, (int)$result['id']]);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('getSchoolProfile kepala: ' . $e->getMessage());
     }
 
-    $hlRaw = strtolower(trim((string)($result['hari_libur_mingguan'] ?? '')));
-    $result['hari_libur_mingguan'] = ($hlRaw === 'minggu' || $hlRaw === 'ahad') ? 'minggu' : 'jumat';
+    // Map nilai lama semester (bukan fallback): Ganjil/Genap → Semester 1/2.
+    if (($result['semester'] ?? null) === 'Ganjil') $result['semester'] = 'Semester 1';
+    if (($result['semester'] ?? null) === 'Genap') $result['semester'] = 'Semester 2';
+
+    // Tahun ajaran & semester tidak dicari dari tabel lain. Kosong tetap null.
 
     return $result;
 }
@@ -2857,6 +2833,86 @@ function getJabatanList(PDO $pdo): array
     } catch (PDOException $e) {
         return [];
     }
+}
+
+/**
+ * Guru aktif pemegang jabatan kepala madrasah.
+ * Menerima variasi penulisan: "Kepala Madrasah", "Kepala Sekolah", "Kamad", "KEPALA".
+ * Menolak jabatan wakil kepala.
+ */
+function getKepalaMadrasahAktif(PDO $pdo): ?array
+{
+    try {
+        $stmt = $pdo->query("SELECT id_guru, nama_guru FROM tb_guru
+            WHERE (
+                    LOWER(TRIM(COALESCE(jabatan, ''))) LIKE '%kepala%'
+                 OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE '%kamad%'
+                 OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE '%kepsek%'
+                 OR LOWER(TRIM(COALESCE(jabatan, ''))) LIKE '%kep.Madrasah%'
+            )
+              AND LOWER(TRIM(COALESCE(jabatan, ''))) NOT LIKE '%wakil%'
+              AND LOWER(TRIM(COALESCE(jabatan, ''))) NOT LIKE '%waka%'
+            ORDER BY id_guru ASC LIMIT 1");
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $e) {
+        error_log('getKepalaMadrasahAktif: ' . $e->getMessage());
+        return null;
+    }
+}
+
+/**
+ * Sinkronkan profil madrasah (kepala & bendahara) dari jabatan guru.
+ * Sumber kebenaran: tb_guru.jabatan. Bug/hardcode data kepala dicegah di sini.
+ * Tidak ada guru dengan jabatan kepala/bendahara → kolom laporan dikosongkan (null).
+ */
+function syncKepalaBendaharaDariJabatanGuru(PDO $pdo): array
+{
+    $stat = ['kepala' => false, 'bendahara' => false];
+    try {
+        $cols = [];
+        $stmtCols = $pdo->query('SHOW COLUMNS FROM tb_profil_madrasah');
+        while ($col = $stmtCols->fetch(PDO::FETCH_ASSOC)) {
+            $name = (string)($col['Field'] ?? '');
+            if ($name !== '') {
+                $cols[$name] = true;
+            }
+        }
+        if (empty($cols)) {
+            return $stat;
+        }
+
+        $kepala = getKepalaMadrasahAktif($pdo);
+        $bendahara = null;
+        try {
+            $stmt = $pdo->query("SELECT id_guru, nama_guru FROM tb_guru WHERE LOWER(TRIM(COALESCE(jabatan, ''))) LIKE '%bendahara%' ORDER BY id_guru ASC LIMIT 1");
+            $bendahara = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Throwable $e) {
+            error_log('sync bendahara: ' . $e->getMessage());
+        }
+
+        $set = [];
+        $params = [];
+        if (isset($cols['id_kepala'])) {
+            $set[] = 'id_kepala = ?';
+            $params[] = $kepala ? (int)$kepala['id_guru'] : null;
+        }
+        if (isset($cols['kepala_madrasah'])) {
+            $set[] = 'kepala_madrasah = ?';
+            $params[] = $kepala ? $kepala['nama_guru'] : null;
+        }
+        if (isset($cols['id_bendahara'])) {
+            $set[] = 'id_bendahara = ?';
+            $params[] = $bendahara ? (int)$bendahara['id_guru'] : null;
+        }
+        if (!empty($set)) {
+            $pdo->prepare('UPDATE tb_profil_madrasah SET ' . implode(', ', $set))->execute($params);
+            $stat['kepala'] = (bool)$kepala;
+            $stat['bendahara'] = (bool)$bendahara;
+        }
+    } catch (Throwable $e) {
+        error_log('syncKepalaBendaharaDariJabatanGuru: ' . $e->getMessage());
+    }
+    return $stat;
 }
 
 /**

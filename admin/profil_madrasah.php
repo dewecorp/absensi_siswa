@@ -63,28 +63,14 @@ $page_title = 'Profil Madrasah';
 // Get school profile
 $school_profile = getSchoolProfile($pdo);
 
-// Get kepala madrasah (guru dengan jabatan Kepala Madrasah)
-$kepalaMadrasah = null;
-try {
-    $stmt = $pdo->query("SELECT id_guru, nama_guru, nuptk FROM tb_guru WHERE jabatan = 'Kepala Madrasah' ORDER BY id_guru LIMIT 1");
-    $kepalaMadrasah = $stmt->fetch(PDO::FETCH_ASSOC);
-} catch (Exception $e) {
-    error_log('Error fetching kepala madrasah: ' . $e->getMessage());
-}
+// Kepala madrasah diturunkan dari jabatan guru (sumber kebenaran), bukan input profil.
+$kepalaMadrasah = getKepalaMadrasahAktif($pdo);
 
 // Get bendahara (dipilih dari Data Guru; kolom jabatan bisa berisi beberapa nilai dipisah koma)
 $bendahara = null;
 try {
-    $id_bendahara_tersimpan = (int)($school_profile['id_bendahara'] ?? 0);
-    if ($id_bendahara_tersimpan > 0) {
-        $stmt = $pdo->prepare("SELECT id_guru, nama_guru, nuptk, jabatan FROM tb_guru WHERE id_guru = ? LIMIT 1");
-        $stmt->execute([$id_bendahara_tersimpan]);
-        $bendahara = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-    }
-    if (!$bendahara) {
-        $stmt = $pdo->query("SELECT id_guru, nama_guru, nuptk, jabatan FROM tb_guru WHERE LOWER(COALESCE(jabatan, '')) LIKE '%bendahara%' ORDER BY id_guru LIMIT 1");
-        $bendahara = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-    }
+    $stmt = $pdo->query("SELECT id_guru, nama_guru, nuptk, jabatan FROM tb_guru WHERE LOWER(COALESCE(jabatan, '')) LIKE '%bendahara%' ORDER BY id_guru LIMIT 1");
+    $bendahara = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 } catch (Exception $e) {
     error_log('Error fetching bendahara: ' . $e->getMessage());
 }
@@ -346,31 +332,22 @@ rsort($tahun_untuk_opsi_profil, SORT_STRING);
                  }
              }
              
-             // Auto-fill id_kepala from auto-detected kepala madrasah if not manually set
-             $id_kepala = !empty($_POST['id_kepala']) ? (int)$_POST['id_kepala'] : null;
-             if (empty($id_kepala) && isset($kepalaMadrasah['id_guru'])) {
-                 $id_kepala = $kepalaMadrasah['id_guru'];
+                          // Kepala bukan input profil. Nilai diturunkan dari jabatan guru
+             // agar ganti kepala di Data Guru otomatis berlaku untuk semua sekolah.
+             $id_kepala = null;
+             $kepalaAktif = getKepalaMadrasahAktif($pdo);
+             if ($kepalaAktif) {
+                 $id_kepala = (int)$kepalaAktif['id_guru'];
              }
              
-             // Get nama from tb_guru based on id_kepala for backward compatibility
-             $kepala_madrasah = '';
-             if ($id_kepala) {
-                 $stmt = $pdo->prepare("SELECT nama_guru FROM tb_guru WHERE id_guru = ?");
-                 $stmt->execute([$id_kepala]);
-                 $guru = $stmt->fetch(PDO::FETCH_ASSOC);
-                 if ($guru) {
-                     $kepala_madrasah = $guru['nama_guru'];
-                 }
-             }
+             $kepala_madrasah = $kepalaAktif ? (string)$kepalaAktif['nama_guru'] : '';
              $nip_kepala = sanitizeInput($_POST['nip_kepala']);
              $nsm = sanitizeInput($_POST['nsm'] ?? '');
              $npsn = sanitizeInput($_POST['npsn'] ?? '');
              
              // Auto-fill id_bendahara from auto-detected bendahara if not manually set
-             $id_bendahara = !empty($_POST['id_bendahara']) ? (int)$_POST['id_bendahara'] : null;
-             if (empty($id_bendahara) && isset($bendahara['id_guru'])) {
-                 $id_bendahara = $bendahara['id_guru'];
-             }
+             // Bendahara juga diturunkan dari jabatan guru, bukan input profil.
+             $id_bendahara = isset($bendahara['id_guru']) ? (int)$bendahara['id_guru'] : null;
             $tahun_ajaran = sanitizeInput($_POST['tahun_ajaran']);
             $tahun_ajaran_allowed = buildTahunAjaranProfilOptions($school_profile['tahun_ajaran'] ?? null, $tahun_untuk_opsi_profil);
             if (empty($message) && !in_array($tahun_ajaran, $tahun_ajaran_allowed, true)) {
@@ -680,7 +657,7 @@ include '../templates/sidebar.php';
                                                 </div>
                                                   <div class="form-group">
                                                       <label>Kepala Madrasah</label>
-                                                      <input type="text" class="form-control" value="<?= htmlspecialchars($kepalaMadrasah['nama_guru'] ?? '-') ?>" readonly>
+                                                      <input type="text" class="form-control" value="<?= htmlspecialchars($kepalaMadrasah['nama_guru'] ?? '') ?>" readonly>
                                                       <input type="hidden" name="id_kepala" id="id_kepala" value="<?= htmlspecialchars((string)($kepalaMadrasah['id_guru'] ?? '')) ?>">
                                                       <input type="hidden" name="kepala_madrasah_name" id="kepala_madrasah_name" value="<?= htmlspecialchars($kepalaMadrasah['nama_guru'] ?? '') ?>">
                                                       <?php if (!empty($kepalaMadrasah['nama_guru'])): ?>
@@ -717,7 +694,7 @@ include '../templates/sidebar.php';
                                                 </div>
                                                    <div class="form-group">
                                                        <label>Bendahara</label>
-                                                       <input type="text" class="form-control" value="<?= htmlspecialchars($bendahara['nama_guru'] ?? '-') ?>" readonly>
+                                                       <input type="text" class="form-control" value="<?= htmlspecialchars($bendahara['nama_guru'] ?? '') ?>" readonly>
                                                        <input type="hidden" name="id_bendahara" id="id_bendahara" value="<?= htmlspecialchars((string)($bendahara['id_guru'] ?? '')) ?>">
                                                        <?php if (!empty($bendahara['nama_guru'])): ?>
                                                            <small class="text-muted">Diambil dari Data Guru: <?= htmlspecialchars($bendahara['nama_guru']) ?><?= !empty($bendahara['jabatan']) ? ' (' . htmlspecialchars($bendahara['jabatan']) . ')' : '' ?>.</small>

@@ -22,7 +22,9 @@ $komp=(int)($_GET['komponen']??0);
 if($komp>=1){ $komponen_list = isset($komponen_list[$komp]) ? [$komp=>$komponen_list[$komp]] : []; }
 $filename_tahun=str_replace('/','-', $tahun_ajaran);
 ?>
-<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Cetak Komponen Program Kerja - <?=htmlspecialchars($filename_tahun)?></title>
+<!DOCTYPE html><html lang="id"><head>
+<?php $favicon_logo = trim((string)($school_profile['logo'] ?? $school['logo'] ?? '')); if ($favicon_logo !== ''): ?><link rel="icon" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo)) ?>">
+<?php endif; ?><meta charset="UTF-8"><title>Cetak Komponen Program Kerja - <?=htmlspecialchars($filename_tahun)?></title>
 <style>
 body{font-family:Arial,sans-serif;font-size:11px;margin:15px}
 @media print{.no-print{display:none} @page{margin:0.8cm; size:330mm 215mm}}

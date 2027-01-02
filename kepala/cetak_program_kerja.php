@@ -20,14 +20,8 @@ $email_m       = trim((string)($school['email_madrasah'] ?? ''));
 $website_m     = trim((string)($school['website_madrasah'] ?? ''));
 $nsm           = trim((string)($school['nsm'] ?? ''));
 $npsn          = trim((string)($school['npsn'] ?? ''));
-$nama_kepala = '';
-if (!empty($school['id_kepala'])) {
-    try {
-        $kepala_stmt = $pdo->prepare('SELECT nama_guru FROM tb_guru WHERE id_guru = ? LIMIT 1');
-        $kepala_stmt->execute([(int)$school['id_kepala']]);
-        $nama_kepala = trim((string)$kepala_stmt->fetchColumn());
-    } catch (Throwable $e) {}
-}
+// Kepala madrasah diturunkan getSchoolProfile() dari jabatan guru (sinkron otomatis).
+$nama_kepala = trim((string)($school['nama_kepala'] ?? ($school['kepala_madrasah'] ?? '')));
 $nip_kepala    = trim((string)($school['nip_kepala'] ?? ''));
 $tahun_ajaran  = trim((string)($school['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))));
 $tahun_awal_berjalan = (int)preg_replace('/[^0-9].*/', '', $tahun_ajaran);
@@ -253,6 +247,8 @@ $qr_url_pengawas = qr_url_pk('Tanda Tangan Digital Pengawas Madrasah: ' . $qr_pe
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<?php if ($logo_path !== '' && is_file(__DIR__ . '/' . $logo_path)): ?><link rel="icon" type="image/png" href="<?= htmlspecialchars($logo_path) ?>">
+<link rel="shortcut icon" href="<?= htmlspecialchars($logo_path) ?>"><?php endif; ?>
 <title>Cetak Program Kerja Madrasah - <?= htmlspecialchars($nama_madrasah) ?> - <?= htmlspecialchars($tahun_ajaran) ?></title>
 <style>
 @page { size: A4 portrait; margin: 0; }

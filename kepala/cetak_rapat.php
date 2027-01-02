@@ -80,6 +80,8 @@ function h($v) { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)($school_profile['logo'] ?? $school['logo'] ?? '')); if ($favicon_logo !== ''): ?><link rel="icon" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo)) ?>">
+<?php endif; ?>
     <meta charset="UTF-8">
     <title>Cetak Daftar Agenda Rapat</title>
     <style>

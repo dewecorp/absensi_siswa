@@ -851,7 +851,7 @@ function exportToExcel() {
     var container = document.createElement('div');
     var headerDiv = document.createElement('div');
     headerDiv.innerHTML = '<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>';
     headerDiv.innerHTML += '<h4>Rekap Sholat Dhuha — <?php echo htmlspecialchars($js_month_name . " " . $js_month_year, ENT_QUOTES, "UTF-8"); ?></h4>';
     headerDiv.innerHTML += '<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p></div><br style="clear: both;">';
     
@@ -904,7 +904,7 @@ function legacyExportToPDF() {
     printWindow.document.write('<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 50px; vertical-align: middle; margin-right: 15px;">');
     printWindow.document.write('<div style="display: inline-block; vertical-align: middle;">');
     printWindow.document.write('<h2 style="margin: 0; font-size: 14px;">Sistem Informasi Madrasah</h2>');
-    printWindow.document.write('<h3 style="margin: 0; font-size: 12px;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>');
+    printWindow.document.write('<h3 style="margin: 0; font-size: 12px;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>');
     printWindow.document.write('<h4 style="margin: 2px 0 0; font-size: 11px;">Rekap Sholat Dhuha - <?php echo htmlspecialchars($js_month_name . " " . $js_month_year, ENT_QUOTES, "UTF-8"); ?></h4></div>');
     printWindow.document.write('</div>');
     
@@ -952,7 +952,7 @@ function exportSemesterToExcel() {
     var container = document.createElement('div');
     var headerDiv = document.createElement('div');
     headerDiv.innerHTML = '<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>';
     headerDiv.innerHTML += '<h4>Rekap Sholat Dhuha</h4>';
     headerDiv.innerHTML += '<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p></div><br style="clear: both;">';
     
@@ -1000,7 +1000,7 @@ function legacyExportSemesterToPDF() {
     printWindow.document.write('<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 80px; vertical-align: middle; margin-right: 15px;">');
     printWindow.document.write('<div style="display: inline-block; vertical-align: middle;">');
     printWindow.document.write('<h2 style="margin: 0;">Sistem Informasi Madrasah</h2>');
-    printWindow.document.write('<h3 style="margin: 5px 0;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>');
+    printWindow.document.write('<h3 style="margin: 5px 0;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>');
     printWindow.document.write('<h4 style="margin: 0;">Rekap Sholat Dhuha — Per Semester</h4>');
     printWindow.document.write('<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p></div>');
     printWindow.document.write('</div>');
@@ -1048,7 +1048,7 @@ function exportDailyToExcel() {
     var container = document.createElement('div');
     var headerDiv = document.createElement('div');
     headerDiv.innerHTML = '<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>';
     headerDiv.innerHTML += '<h4>Rekap Harian Sholat Dhuha — ' + selectedDate.split('-').reverse().join('-') + '</h4>';
     headerDiv.innerHTML += '<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p></div><br style="clear: both;">';
     
@@ -1103,7 +1103,7 @@ function legacyExportDailyToPDF() {
     printWindow.document.write('<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 80px; vertical-align: middle; margin-right: 15px;">');
     printWindow.document.write('<div style="display: inline-block; vertical-align: middle;">');
     printWindow.document.write('<h2 style="margin: 0;">Sistem Informasi Madrasah</h2>');
-    printWindow.document.write('<h3 style="margin: 5px 0;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>');
+    printWindow.document.write('<h3 style="margin: 5px 0;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>');
     printWindow.document.write('<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p>');
     printWindow.document.write('<h4 style="margin: 0;">Rekap Harian Sholat Dhuha - ' + selectedDate.split('-').reverse().join('-') + '</h4></div>');
     printWindow.document.write('</div>');
@@ -1159,7 +1159,7 @@ function exportStudentToExcel() {
     var headerDiv = document.createElement('div');
     
     headerDiv.innerHTML = '<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>';
     headerDiv.innerHTML += '<h4>Rekap Sholat Dhuha — ' + studentName + '</h4>';
     headerDiv.innerHTML += '<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p></div><br style="clear: both;">';
     
@@ -1214,7 +1214,7 @@ function legacyExportStudentToPDF() {
     printWindow.document.write('<img src="../assets/img/' + schoolLogo + '" alt="Logo" style="max-width: 80px; vertical-align: middle; margin-right: 15px;">');
     printWindow.document.write('<div style="display: inline-block; vertical-align: middle;">');
     printWindow.document.write('<h2 style="margin: 0;">Sistem Informasi Madrasah</h2>');
-    printWindow.document.write('<h3 style="margin: 5px 0;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah Ibtidaiyah Negeri Pembina Kota Padang", ENT_QUOTES, "UTF-8"); ?></h3>');
+    printWindow.document.write('<h3 style="margin: 5px 0;"><?php echo htmlspecialchars($school_profile["nama_madrasah"] ?? "Madrasah", ENT_QUOTES, "UTF-8"); ?></h3>');
     printWindow.document.write('<p style="margin: 5px 0;">Tahun Ajaran: <?php echo htmlspecialchars($school_profile["tahun_ajaran"] ?? "-", ENT_QUOTES, "UTF-8"); ?> · <?php echo htmlspecialchars($export_semester_label, ENT_QUOTES, "UTF-8"); ?></p>');
     printWindow.document.write('<h4 style="margin: 0;">Rekap Sholat Dhuha Siswa: ' + studentName + '</h4></div>');
     printWindow.document.write('</div>');

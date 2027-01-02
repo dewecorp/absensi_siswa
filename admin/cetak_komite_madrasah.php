@@ -38,6 +38,8 @@ $rows = $pdo->query("SELECT * FROM tb_komite_madrasah ORDER BY id ASC")->fetchAl
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?>
 <meta charset="UTF-8">
 <title>Pengurus Komite Madrasah – <?= htmlspecialchars($madrasah) ?></title>
 <style>

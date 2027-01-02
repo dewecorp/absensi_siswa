@@ -25,13 +25,13 @@ if (!function_exists('gaji_jenis_kelamin_modul')) {
     function gaji_jenis_kelamin_modul($jk): string
     {
         $jk = strtolower(trim((string)$jk));
-        if ($jk === 'l' || strpos($jk, 'laki') === 0) {
+        if ($jk === 'l' || strpos($jk, 'laki') === 0 || $jk === 'pria' || $jk === 'male' || $jk === 'cowok') {
             return 'L';
         }
-        if ($jk === 'p' || strpos($jk, 'perem') === 0) {
+        if ($jk === 'p' || strpos($jk, 'perem') === 0 || $jk === 'wanita' || $jk === 'female' || $jk === 'cewek') {
             return 'P';
         }
-        return 'L';
+        return '';
     }
 }
 

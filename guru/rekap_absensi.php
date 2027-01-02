@@ -988,7 +988,7 @@ echo "<script>
 var classTeacherName = " . json_encode($class_teacher_name) . ";
 var madrasahHeadName = " . json_encode($madrasah_head) . ";
 var madrasahHeadSignature = " . json_encode($school_profile['ttd_kepala'] ?? '') . ";
-var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang') . ";
+var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah') . ";
 var academicYear = " . json_encode($school_profile['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))) . ";
 var activeSemester = " . json_encode($active_semester) . ";
 var schoolCity = " . json_encode($school_city) . ";
@@ -1048,7 +1048,7 @@ function exportToExcel() {
     var container = document.createElement('div');
     var headerDiv = document.createElement('div');
     headerDiv.innerHTML = '<img src="../assets/img/logo_1782822263.png" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo addslashes($school_profile['nama_madrasah'] ?? 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang'); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo addslashes($school_profile['nama_madrasah'] ?? 'Madrasah'); ?></h3>';
     headerDiv.innerHTML += '<h4>Rekap Kehadiran Bulanan - <?php echo $month_names[(int)substr($selected_month, 5, 2)] . " " . substr($selected_month, 0, 4); ?></h4></div><br style="clear: both;">';
     
     var table = document.getElementById('monthlyTable');
@@ -1127,7 +1127,7 @@ function exportSemesterToExcel() {
     var container = document.createElement('div');
     var headerDiv = document.createElement('div');
     headerDiv.innerHTML = '<img src="../assets/img/logo_1782822263.png" alt="Logo" style="max-width: 100px; float: left; margin-right: 20px;"><div style="display: inline-block;"><h2>Sistem Informasi Madrasah</h2>';
-    headerDiv.innerHTML += '<h3><?php echo addslashes($school_profile['nama_madrasah'] ?? 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang'); ?></h3>';
+    headerDiv.innerHTML += '<h3><?php echo addslashes($school_profile['nama_madrasah'] ?? 'Madrasah'); ?></h3>';
     headerDiv.innerHTML += '<h4>Tahun Ajaran: ' + academicYear + ' | Semester: ' + activeSemester + '</h4>';
     headerDiv.innerHTML += '<h4>Rekap Kehadiran <?php echo $active_semester; ?> - Tahun <?php echo date('Y'); ?></h4></div><br style="clear: both;">';
     

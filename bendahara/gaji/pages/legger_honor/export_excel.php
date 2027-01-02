@@ -100,7 +100,7 @@ try {
     $sheet->setTitle('Legger Honor');
     
     // Set header row 1 (Title)
-    $sheet->setCellValue('A1', $settings['nama_madrasah'] ?? 'MADRASAH IBTIDAIYAH');
+    $sheet->setCellValue('A1', $settings['nama_madrasah'] ?? 'MADRASAH');
     $sheet->mergeCells('A1:G1');
     $sheet->getStyle('A1')->applyFromArray([
         'font' => [

@@ -78,7 +78,9 @@ if ($jadwal_raw !== null && $jadwal_raw !== '') {
 
 $tanggal_surat = trim((string) ($row['tanggal_surat_kelulusan'] ?? ''));
 if ($tanggal_surat === '') {
-    echo '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>Cetak</title></head><body style="font-family:sans-serif;padding:2rem;"><p>Pengurus belum menyimpan <strong>tanggal surat</strong> di menu Admin → Data Peserta Ujian untuk tahun ajaran ini.</p><p><a href="info_kelulusan.php">Kembali</a></p></body></html>';
+    echo '<!DOCTYPE html><html lang="id"><head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?><meta charset="UTF-8"><title>Cetak</title></head><body style="font-family:sans-serif;padding:2rem;"><p>Pengurus belum menyimpan <strong>tanggal surat</strong> di menu Admin → Data Peserta Ujian untuk tahun ajaran ini.</p><p><a href="info_kelulusan.php">Kembali</a></p></body></html>';
     exit;
 }
 
@@ -133,6 +135,8 @@ header('Content-Type: text/html; charset=utf-8');
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($page_title_surat) ?></title>

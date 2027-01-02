@@ -41,6 +41,13 @@ $js_libs[] = 'https://cdn.datatables.net/1.10.25/js/jquery.dataTables.min.js';
 $js_libs[] = 'https://cdn.datatables.net/1.10.25/js/dataTables.bootstrap4.min.js';
 
 // Function to fetch teachers with wali kelas information
+function normalizeJenisKelaminGuru($value): string {
+    $value = strtoupper(trim((string)$value));
+    if (in_array($value, ['L', 'LAKI', 'LAKI-LAKI', 'LAKI LAKI', 'PRIA', 'MALE'], true)) return 'L';
+    if (in_array($value, ['P', 'PEREMPUAN', 'WANITA', 'FEMALE'], true)) return 'P';
+    return '';
+}
+
 function fetchTeachersWithWaliKelas($pdo) {
     $stmt = $pdo->query("
         SELECT g.*, 
@@ -96,9 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_guru']) && isse
     $nuptk = sanitizeInput($_POST['nuptk']);
     $tempat_lahir = sanitizeInput($_POST['tempat_lahir']);
     $tanggal_lahir = !empty($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : null;
-    $jenis_kelamin = strtoupper(trim(sanitizeInput($_POST['jenis_kelamin'] ?? '')));
-    if (in_array($jenis_kelamin, ['LAKI-LAKI', 'LAKI', 'PRIA'], true)) $jenis_kelamin = 'L';
-    if (in_array($jenis_kelamin, ['PEREMPUAN', 'WANITA'], true)) $jenis_kelamin = 'P';
+    $jenis_kelamin = normalizeJenisKelaminGuru(sanitizeInput($_POST['jenis_kelamin'] ?? ''));
     $pendidikan = normalizeGuruPendidikan($_POST['pendidikan'] ?? '');
     $password = $_POST['password'] ?? '';
     $mengajar = isset($_POST['mengajar']) ? json_encode($_POST['mengajar']) : null;
@@ -205,19 +210,26 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_guru']) && isse
     $sql .= " WHERE id_guru=?";
     $params[] = $id_guru;
     
-    $stmt = $pdo->prepare($sql);
-    if ($stmt->execute($params)) {
+    try {
+        $stmt = $pdo->prepare($sql);
+        $updated = $stmt->execute($params);
+    } catch (Throwable $e) {
+        error_log('Update guru AJAX gagal: ' . $e->getMessage());
+        echo json_encode(['success' => false, 'message' => 'Gagal memperbarui data guru: ' . $e->getMessage()]);
+        exit;
+    }
+    if ($updated) {
         // Log activity - ensure session is available
         $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
-        $log_result = logActivity($pdo, $username, 'Update Guru', "Memperbarui data guru: $nama_guru");
-        
-        if (!$log_result) {
-            error_log("Failed to log activity for Update Guru: $nama_guru");
+        try {
+            $log_result = logActivity($pdo, $username, 'Update Guru', "Memperbarui data guru: $nama_guru");
+            if (!$log_result) error_log("Failed to log activity for Update Guru: $nama_guru");
+            gaji_sync_guru_modul($pdo);
+            // Ganti jabatan kepala/bendahara langsung sinkron ke profil madrasah.
+            syncKepalaBendaharaDariJabatanGuru($pdo);
+        } catch (Throwable $e) {
+            error_log('Sinkronisasi setelah update guru gagal: ' . $e->getMessage());
         }
-        
-        // Sinkronkan ke modul gaji (nama/NUPTK bisa berubah)
-        gaji_sync_guru_modul($pdo);
-        
         echo json_encode(['success' => true, 'message' => 'Data guru berhasil diperbarui!']);
     } else {
         echo json_encode(['success' => false, 'message' => 'Gagal memperbarui data guru!']);
@@ -243,7 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['bulk_edit_guru'])) {
                 $nama = sanitizeInput($names[$i] ?? '');
                 $kode_guru = sanitizeInput($kode_gurus[$i] ?? '');
                 $nuptk = sanitizeInput($nuptks[$i] ?? '');
-                $jenis_kelamin = sanitizeInput($jenis_kelamins[$i] ?? '');
+                $jenis_kelamin = normalizeJenisKelaminGuru(sanitizeInput($jenis_kelamins[$i] ?? ''));
                 
                 // Validate
                 if (empty($nama) || empty($nuptk) || empty($jenis_kelamin)) {
@@ -279,6 +291,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['bulk_edit_guru'])) {
             }
         }
         
+        if ($updatedCount > 0) {
+            try { syncKepalaBendaharaDariJabatanGuru($pdo); } catch (Throwable $e) { error_log('sync kepala bulk: ' . $e->getMessage()); }
+        }
         header('Content-Type: application/json');
         if ($updatedCount > 0) {
             $message = "Berhasil memperbarui $updatedCount data guru!";
@@ -346,7 +361,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 
                     'nuptk' => isset($nuptks[$i]) ? sanitizeInput($nuptks[$i]) : '',
                     'tempat_lahir' => isset($tempat_lahir[$i]) ? sanitizeInput($tempat_lahir[$i]) : '',
                     'tanggal_lahir' => isset($tanggal_lahir[$i]) ? sanitizeInput($tanggal_lahir[$i]) : '',
-                    'jenis_kelamin' => isset($jenis_kelamin[$i]) ? sanitizeInput($jenis_kelamin[$i]) : '',
+                    'jenis_kelamin' => normalizeJenisKelaminGuru(sanitizeInput($jenis_kelamin[$i] ?? '')),
                     'wali_kelas' => isset($wali_kelas[$i]) ? sanitizeInput($wali_kelas[$i]) : ''
                 ];
                 
@@ -503,9 +518,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_guru'])) {
     $nuptk = sanitizeInput($_POST['nuptk']);
     $tempat_lahir = sanitizeInput($_POST['tempat_lahir']);
     $tanggal_lahir = !empty($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : null;
-    $jenis_kelamin = strtoupper(trim(sanitizeInput($_POST['jenis_kelamin'] ?? '')));
-    if (in_array($jenis_kelamin, ['LAKI-LAKI', 'LAKI', 'PRIA'], true)) $jenis_kelamin = 'L';
-    if (in_array($jenis_kelamin, ['PEREMPUAN', 'WANITA'], true)) $jenis_kelamin = 'P';
+    $jenis_kelamin = normalizeJenisKelaminGuru(sanitizeInput($_POST['jenis_kelamin'] ?? ''));
     $pendidikan = normalizeGuruPendidikan($_POST['pendidikan'] ?? '');
     $password = $_POST['password'];
     $mengajar = isset($_POST['mengajar']) ? json_encode($_POST['mengajar']) : null;
@@ -604,9 +617,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_guru']) && !iss
     $nuptk = sanitizeInput($_POST['nuptk']);
     $tempat_lahir = sanitizeInput($_POST['tempat_lahir']);
     $tanggal_lahir = !empty($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : null;
-    $jenis_kelamin = strtoupper(trim(sanitizeInput($_POST['jenis_kelamin'] ?? '')));
-    if (in_array($jenis_kelamin, ['LAKI-LAKI', 'LAKI', 'PRIA'], true)) $jenis_kelamin = 'L';
-    if (in_array($jenis_kelamin, ['PEREMPUAN', 'WANITA'], true)) $jenis_kelamin = 'P';
+    $jenis_kelamin = normalizeJenisKelaminGuru(sanitizeInput($_POST['jenis_kelamin'] ?? ''));
     $pendidikan = normalizeGuruPendidikan($_POST['pendidikan'] ?? '');
     $password = $_POST['password'];
     $mengajar = isset($_POST['mengajar']) ? json_encode($_POST['mengajar']) : null;
@@ -850,7 +861,7 @@ $classes = $classes_stmt->fetchAll(PDO::FETCH_ASSOC);
 try {
     $school_profile = getSchoolProfile($pdo);
 } catch (Exception $e) {
-    $school_profile = ['nama_madrasah' => 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang'];
+    $school_profile = ['nama_madrasah' => 'Madrasah'];
     error_log('Failed to get school profile: ' . $e->getMessage());
 }
 
@@ -922,8 +933,13 @@ window.bulkEdit = function() {
             '<td><input type=\"text\" class=\"form-control form-control-sm\" name=\"bulk_edit_nuptk[]\" value=\"' + teacher.nuptk.replace(/\"/g, '&quot;') + '\" required></td>' +
             '<td>' +
             '<select class=\"form-control form-control-sm\" name=\"bulk_edit_jenis_kelamin[]\" required>' +
-            '<option value=\"Laki-laki\"' + (teacher.jenis_kelamin === 'Laki-laki' ? ' selected' : '') + '>Laki-laki</option>' +
-            '<option value=\"Perempuan\"' + (teacher.jenis_kelamin === 'Perempuan' ? ' selected' : '') + '>Perempuan</option>' +
+            (function () {
+                var jk = (teacher.jenis_kelamin || '').toLowerCase().trim();
+                var isL = jk === 'l' || jk.indexOf('laki') === 0 || jk === 'pria';
+                var isP = jk === 'p' || jk.indexOf('perem') === 0 || jk === 'wanita';
+                return '<option value=\"L\"' + (isL ? ' selected' : '') + '>Laki-laki</option>' +
+                    '<option value=\"P\"' + (isP ? ' selected' : '') + '>Perempuan</option>';
+            })() +
             '</select>' +
             '<input type=\"hidden\" name=\"bulk_edit_ids[]\" value=\"' + teacher.id + '\">' +
             '</td>' +
@@ -1463,7 +1479,10 @@ echo "<!-- DEBUG: After template inclusion -->\n";
                                                         <td data-label="Kode Guru"><?php echo htmlspecialchars($teacher['kode_guru'] ?? '-'); ?></td>
                                                         <td data-label="NUPTK"><?php echo htmlspecialchars($teacher['nuptk'] ?: '-'); ?></td>
                                                         <td data-label="TTL"><?php echo htmlspecialchars($teacher['tempat_lahir']); ?>, <?php echo $teacher['tanggal_lahir'] ? date('d-m-Y', strtotime($teacher['tanggal_lahir'])) : '-'; ?></td>
-                                                        <td data-label="Jenis Kelamin"><?php echo htmlspecialchars($teacher['jenis_kelamin']); ?></td>
+                                                        <td data-label="Jenis Kelamin"><?php
+                                                            $jkLabel = ['L' => 'Laki-laki', 'P' => 'Perempuan'][normalizeJenisKelaminGuru($teacher['jenis_kelamin'] ?? '')] ?? '-';
+                                                            echo htmlspecialchars($jkLabel);
+                                                        ?></td>
                                                         <td data-label="Pendidikan"><?php echo !empty($teacher['pendidikan']) ? htmlspecialchars($teacher['pendidikan']) : '-'; ?></td>
                                                         <td data-label="TMT"><?php echo !empty($teacher['tmt']) ? date('d-m-Y', strtotime($teacher['tmt'])) : '-'; ?></td>
                                                         <td data-label="Masa Bakti"><?php echo calculateMasaBakti($teacher['tmt'] ?? null); ?></td>
@@ -1659,8 +1678,8 @@ function setImportType(type) {
                                             <label>Jenis Kelamin</label>
                                             <select class="form-control" name="jenis_kelamin" required>
                                                 <option value="">Pilih Jenis Kelamin</option>
-                                                <option value="Laki-laki">Laki-laki</option>
-                                                <option value="Perempuan">Perempuan</option>
+                                                <option value="L">Laki-laki</option>
+                                                <option value="P">Perempuan</option>
                                             </select>
                                         </div>
                                     </div>
@@ -1821,8 +1840,8 @@ function setImportType(type) {
                                                 <label>Jenis Kelamin</label>
                                                 <select class="form-control" name="jenis_kelamin" required>
                                                     <option value="">Pilih Jenis Kelamin</option>
-                                                    <option value="Laki-laki" ' . (in_array(strtoupper(trim((string)$teacher['jenis_kelamin'])), ['L', 'LAKI-LAKI', 'LAKI', 'PRIA'], true) ? 'selected' : '') . '>Laki-laki</option>
-                                                    <option value="Perempuan" ' . (in_array(strtoupper(trim((string)$teacher['jenis_kelamin'])), ['P', 'PEREMPUAN', 'WANITA'], true) ? 'selected' : '') . '>Perempuan</option>
+                                                    <option value="L" ' . (normalizeJenisKelaminGuru($teacher['jenis_kelamin'] ?? '') === 'L' ? 'selected' : '') . '>Laki-laki</option>
+                                                    <option value="P" ' . (normalizeJenisKelaminGuru($teacher['jenis_kelamin'] ?? '') === 'P' ? 'selected' : '') . '>Perempuan</option>
                                                 </select>
                                             </div>
                                         </div>

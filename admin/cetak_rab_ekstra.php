@@ -59,6 +59,8 @@ $filename_tahun = str_replace('/', '-', $tahun_ajaran);
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?>
     <meta charset="UTF-8">
     <title>Cetak RAB Ekstrakurikuler - <?= htmlspecialchars($filename_tahun) ?></title>
     <style>

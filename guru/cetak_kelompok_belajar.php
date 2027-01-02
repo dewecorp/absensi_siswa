@@ -136,7 +136,7 @@ if (!empty($kelompok_list)) {
 // Profil madrasah
 $school = getSchoolProfile($pdo);
 $nama_yayasan    = $school['nama_yayasan'] ?? '';
-$nama_madrasah   = $school['nama_madrasah'] ?? 'MADRASAH IBTIDAIYAH';
+$nama_madrasah   = $school['nama_madrasah'] ?? 'MADRASAH';
 $alamat_madrasah = $school['alamat'] ?? '';
 $telepon         = $school['telepon'] ?? '';
 $tahun_ajaran    = $school['tahun_ajaran'] ?? date('Y') . '/' . (date('Y') + 1);
@@ -225,6 +225,8 @@ ob_start();
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?>
     <meta charset="utf-8">
     <title><?= htmlspecialchars($judul_dokumen) ?></title>
     <style>

@@ -545,7 +545,7 @@ $stmt->close();
         <img src="<?php echo $logo_src; ?>" alt="Logo Madrasah" class="header-logo">
         <?php endif; ?>
         <div class="header-content">
-            <h2><?php echo strtoupper(htmlspecialchars($settings['nama_madrasah'] ?? 'MADRASAH IBTIDAIYAH')); ?></h2>
+            <h2><?php echo strtoupper(htmlspecialchars($settings['nama_madrasah'] ?? 'MADRASAH')); ?></h2>
             <p>LEGGER GAJI</p>
             <?php if (!empty($settings['tahun_ajaran'])): ?>
                 <p>Tahun Ajaran <?php echo htmlspecialchars($settings['tahun_ajaran']); ?></p>

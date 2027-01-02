@@ -331,6 +331,8 @@ $total_cols = count($headers) + 1;
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)($school_profile['logo'] ?? $school['logo'] ?? '')); if ($favicon_logo !== ''): ?><link rel="icon" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo)) ?>">
+<?php endif; ?>
 <meta charset="UTF-8">
 <title>Cetak <?= h($title) ?></title>
 <style>

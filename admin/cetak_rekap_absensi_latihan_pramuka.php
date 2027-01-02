@@ -237,6 +237,8 @@ if ($filter_type === 'daily') {
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $favicon_logo = trim((string)(($school_profile["logo"] ?? ($school["logo"] ?? "")))); if ($favicon_logo !== ""): ?><link rel="icon" type="image/png" href="../assets/img/<?= htmlspecialchars(basename($favicon_logo), ENT_QUOTES, "UTF-8") ?>">
+<?php endif; ?>
     <meta charset="UTF-8">
     <title><?= htmlspecialchars($title) ?></title>
     <style>
@@ -264,7 +266,7 @@ if ($filter_type === 'daily') {
 </head>
 <body>
     <div class="header">
-        <img src="../assets/img/logo_1782822263.png" alt="Logo" class="logo">
+        <img src="../assets/img/<?php echo htmlspecialchars(basename($school_profile["logo"] ?? "logo.png"), ENT_QUOTES, "UTF-8"); ?>" alt="Logo" class="logo">
         <h2>Sistem Informasi Madrasah</h2>
         <h3><?= htmlspecialchars($school_name) ?></h3>
         <h4><?= htmlspecialchars($title) ?></h4>

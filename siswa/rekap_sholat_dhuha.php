@@ -143,7 +143,7 @@ include '../templates/sidebar.php';
 
 echo "<script>
     var schoolLogo = " . json_encode($school_profile['logo'] ?? 'logo.png') . ";
-    var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah Ibtidaiyah Negeri Pembina Kota Padang') . ";
+    var schoolName = " . json_encode($school_profile['nama_madrasah'] ?? 'Madrasah') . ";
     var studentName = " . json_encode($student_profile['nama_siswa'] ?? '') . ";
     var studentClass = " . json_encode($student_profile['nama_kelas'] ?? '') . ";
     var classTeacherName = " . json_encode($student_profile['wali_kelas'] ?? '') . ";
