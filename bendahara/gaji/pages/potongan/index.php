@@ -102,7 +102,7 @@ $all_guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
                                                             <button class="btn btn-sm btn-warning btn-edit-potongan" data-id="<?php echo $p['id']; ?>" onclick="if(typeof editPotongan==='function'){editPotongan(<?php echo $p['id']; ?>);}" data-toggle="tooltip" title="Edit">
                                                                 <i class="fas fa-edit"></i>
                                                             </button>
-                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/potongan/delete?id=<?php echo $p['id']; ?>')" data-toggle="tooltip" title="Hapus">
+                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/potongan/delete?id=<?php echo (int)$p['id']; ?>&amp;csrf_token=<?php echo urlencode(csrfToken()); ?>')" data-toggle="tooltip" title="Hapus">
                                                                 <i class="fas fa-trash"></i>
                                                             </button>
                                                         </div>

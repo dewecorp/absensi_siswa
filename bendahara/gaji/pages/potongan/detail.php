@@ -68,7 +68,7 @@ $guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
                                                             <button class="btn btn-sm btn-warning" onclick="editDetail(<?php echo $d['id']; ?>)">
                                                                 <i class="fas fa-edit"></i>
                                                             </button>
-                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/potongan/delete_detail?id=<?php echo $d['id']; ?>')">
+                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/potongan/delete_detail?id=<?php echo (int)$d['id']; ?>&amp;csrf_token=<?php echo urlencode(csrfToken()); ?>')">
                                                                 <i class="fas fa-trash"></i>
                                                             </button>
                                                         </div>

@@ -52,7 +52,7 @@ $ekstrakurikuler = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
                                                             <button class="btn btn-sm btn-warning btn-edit" data-id="<?php echo $e['id']; ?>" onclick="editEkstrakurikuler(<?php echo $e['id']; ?>)">
                                                                 <i class="fas fa-edit"></i>
                                                             </button>
-                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/ekstrakurikuler/delete?id=<?php echo $e['id']; ?>')">
+                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/ekstrakurikuler/delete?id=<?php echo (int)$e['id']; ?>&amp;csrf_token=<?php echo urlencode(csrfToken()); ?>')">
                                                                 <i class="fas fa-trash"></i>
                                                             </button>
                                                         </div>

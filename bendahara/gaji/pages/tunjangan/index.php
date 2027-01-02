@@ -94,7 +94,7 @@ $all_guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
                                                             <button class="btn btn-sm btn-warning btn-edit-tunjangan" data-id="<?php echo $t['id']; ?>" onclick="if(typeof editTunjangan==='function'){editTunjangan(<?php echo $t['id']; ?>);}" data-toggle="tooltip" title="Edit">
                                                                 <i class="fas fa-edit"></i>
                                                             </button>
-                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/tunjangan/delete?id=<?php echo $t['id']; ?>')" data-toggle="tooltip" title="Hapus">
+                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/tunjangan/delete?id=<?php echo (int)$t['id']; ?>&amp;csrf_token=<?php echo urlencode(csrfToken()); ?>')" data-toggle="tooltip" title="Hapus">
                                                                 <i class="fas fa-trash"></i>
                                                             </button>
                                                         </div>

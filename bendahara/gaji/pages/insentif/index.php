@@ -157,7 +157,7 @@ foreach ($legger_detail_rows as $row) {
                                                             <button class="btn btn-sm btn-warning btn-edit-insentif" data-id="<?php echo $i['id']; ?>" data-toggle="tooltip" title="Edit">
                                                                 <i class="fas fa-edit"></i>
                                                             </button>
-                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/insentif/delete?id=<?php echo $i['id']; ?>')" data-toggle="tooltip" title="Hapus">
+                                                            <button class="btn btn-sm btn-danger" onclick="confirmDelete('<?php echo BASE_URL; ?>pages/insentif/delete?id=<?php echo (int)$i['id']; ?>&amp;csrf_token=<?php echo urlencode(csrfToken()); ?>')" data-toggle="tooltip" title="Hapus">
                                                                 <i class="fas fa-trash"></i>
                                                             </button>
                                                         </div>
