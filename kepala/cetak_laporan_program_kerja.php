@@ -20,7 +20,14 @@ $email_m       = trim((string)($school['email_madrasah'] ?? ''));
 $website_m     = trim((string)($school['website_madrasah'] ?? ''));
 $nsm           = trim((string)($school['nsm'] ?? ''));
 $npsn          = trim((string)($school['npsn'] ?? ''));
-$nama_kepala   = trim((string)($school['nama_kepala'] ?: ($school['kepala_madrasah'] ?? '')));
+$nama_kepala = '';
+if (!empty($school['id_kepala'])) {
+    try {
+        $kepala_stmt = $pdo->prepare('SELECT nama_guru FROM tb_guru WHERE id_guru = ? LIMIT 1');
+        $kepala_stmt->execute([(int)$school['id_kepala']]);
+        $nama_kepala = trim((string)$kepala_stmt->fetchColumn());
+    } catch (Throwable $e) {}
+}
 $nip_kepala    = trim((string)($school['nip_kepala'] ?? ''));
 $tahun_ajaran_aktif = trim((string)($school['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))));
 $tahun_awal_aktif = (int)preg_replace('/[^0-9].*/', '', $tahun_ajaran_aktif);

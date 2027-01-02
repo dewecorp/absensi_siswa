@@ -421,6 +421,7 @@ $keg_cut=mb_strimwidth(strip_tags((string)($r['kegiatan']??'')),0,120,'...');
 <div class="proker-card" style="--tl-color: <?=$tl_color?>;">
 <div class="d-flex justify-content-between align-items-center flex-wrap mb-1" style="gap:6px;">
 <span class="badge badge-primary px-2 py-1 font-weight-bold" style="font-size:11px;border-radius:6px;"><?=$r['komponen']?>. <?=htmlspecialchars($kom['nama'])?></span>
+<span class="badge <?=$st_badge?> px-2 py-1 font-weight-bold" style="font-size:11px;border-radius:6px;"><i class="fas <?=$st_icon?> mr-1"></i><?=htmlspecialchars($status_opts[$st])?></span>
 
 </div>
 <h6 class="font-weight-bold text-dark mb-1" style="font-size:14.5px;"><?=htmlspecialchars($r['program'])?></h6>
