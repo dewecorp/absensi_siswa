@@ -13,6 +13,10 @@ $page_title = 'Laporan Program Kerja';
 
 $school_profile = getSchoolProfile($pdo);
 $tahun_ajaran = $school_profile['tahun_ajaran'] ?? date('Y').'/'.(date('Y')+1);
+$tahun_awal_berjalan = (int)preg_replace('/[^0-9].*/', '', $tahun_ajaran);
+$tahun_ajaran_sebelumnya = $tahun_awal_berjalan > 0 ? ($tahun_awal_berjalan - 1) . '/' . $tahun_awal_berjalan : $tahun_ajaran;
+$tahun_laporan = trim((string)($_GET['tahun_ajaran'] ?? $tahun_ajaran_sebelumnya));
+if (!preg_match('/^\d{4}\/\d{4}$/', $tahun_laporan)) $tahun_laporan = $tahun_ajaran_sebelumnya;
 ensureTbJabatanMaster($pdo);
 
 $upload_dir = __DIR__ . '/../assets/dokumen/program_kerja/';
@@ -357,6 +361,13 @@ include '../templates/sidebar.php';
   </div>
 </div>
 <div class="row mt-3">
+  <div class="col-12 mb-2">
+    <form method="get" class="d-flex align-items-center" style="gap:8px;">
+      <label class="mb-0 font-weight-bold small">Tahun Ajaran Laporan</label>
+      <input type="text" name="tahun_ajaran" value="<?=htmlspecialchars($tahun_laporan)?>" class="form-control form-control-sm" style="max-width:130px" placeholder="2025/2026">
+      <button type="submit" class="btn btn-outline-primary btn-sm">Tampilkan</button>
+    </form>
+  </div>
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-md-end flex-wrap proker-actions">
       <div class="proker-view-toggle">
@@ -365,7 +376,7 @@ include '../templates/sidebar.php';
       </div>
       <?php $q=http_build_query(array_filter(['komponen'=>$filter_komponen?:null,'status'=>$filter_status?:null])); $qs=$q?'?'.$q:''; ?>
       <a href="export_program_kerja_excel.php<?=$qs?>" class="btn btn-success btn-sm" title="Export Excel"><i class="fas fa-file-excel"></i> Excel</a>
-      <a href="cetak_laporan_program_kerja.php<?=$qs?>" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf"></i> PDF</a>
+      <a href="cetak_laporan_program_kerja.php?<?=http_build_query(array_filter(['tahun_ajaran'=>$tahun_laporan,'komponen'=>$filter_komponen?:null,'status'=>$filter_status?:null]))?>" target="_blank" class="btn btn-danger btn-sm" title="Cetak PDF"><i class="fas fa-file-pdf"></i> PDF</a>
     </div>
   </div>
 </div>

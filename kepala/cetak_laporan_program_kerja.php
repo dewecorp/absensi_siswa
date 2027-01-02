@@ -22,7 +22,10 @@ $nsm           = trim((string)($school['nsm'] ?? ''));
 $npsn          = trim((string)($school['npsn'] ?? ''));
 $nama_kepala   = trim((string)($school['nama_kepala'] ?: ($school['kepala_madrasah'] ?? '')));
 $nip_kepala    = trim((string)($school['nip_kepala'] ?? ''));
-$tahun_ajaran  = trim((string)($school['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))));
+$tahun_ajaran_aktif = trim((string)($school['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))));
+$tahun_awal_aktif = (int)preg_replace('/[^0-9].*/', '', $tahun_ajaran_aktif);
+$tahun_default_laporan = $tahun_awal_aktif > 0 ? ($tahun_awal_aktif - 1) . '/' . $tahun_awal_aktif : $tahun_ajaran_aktif;
+$tahun_ajaran = $tahun_ajaran_aktif;
 $semester      = trim((string)($school['semester'] ?? ''));
 $kota          = trim((string)($school['kota'] ?? ($school['tempat_jadwal'] ?? '')));
 $logo          = trim((string)($school['logo'] ?? ''));
@@ -227,7 +230,7 @@ $qr_url_pengawas = qr_url_pk('Tanda Tangan Digital Pengawas Madrasah: ' . $qr_pe
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cetak Laporan Program Kerja Madrasah - <?= htmlspecialchars($nama_madrasah) ?> - <?= htmlspecialchars($tahun_ajaran) ?></title>
+<title>Cetak Laporan Pelaksanaan Program Kerja - <?= htmlspecialchars($nama_madrasah) ?> - <?= htmlspecialchars($tahun_ajaran) ?></title>
 <style>
 @page { size: A4 portrait; margin: 0; }
 :root { --cx: 0.62cm; }
@@ -238,7 +241,10 @@ body { font-family: Arial, Helvetica, sans-serif; color:#111; font-size:12pt; li
 .sheet .pgnum { position:absolute; bottom:9mm; right:20mm; text-align:right; font-size:11pt; color:#333; }
 h1,h2,h3,h4 { font-family: Arial, Helvetica, sans-serif; margin:0 0 8px; }
 h1 { font-size:20pt; text-align:center; }
-h2 { font-size:14pt; font-weight:bold; text-align:center; text-transform:uppercase; letter-spacing:.4px; margin:26px 0 10px; }
+h2 { font-size:14pt; font-weight:bold; text-align:center; text-transform:uppercase; letter-spacing:.4px; margin:26px 0 20px; }
+h2 + p, h2 + table, h2 + .toc, h2 + .rich-text, h2 + h3 { margin-top:16px !important; padding-top:8px; }
+h3 + p, h3 + table, h3 + .toc, h3 + .rich-text { margin-top:12px !important; padding-top:6px; }
+.sheet > h2 + .toc { padding-top:12px; }
 h2[data-bab]::before { content: attr(data-bab); display:block; margin-bottom:6px; }
 .sheet > h2 { page-break-before:always; }
 .sheet > .cover + h2 { page-break-before:auto; }
@@ -287,6 +293,7 @@ tbody th { text-align:left; }
 .toc .lvl1 { font-weight:bold; }
 .toc .lvl2 { margin-left:22px; }
 .rich-text { margin-left:var(--cx); }
+h2 + .rich-text { padding-top:12px; }
 .rich-text p { margin:0 0 6px; text-indent:1.25cm; }
 .rich-text ol, .rich-text ul { margin:6px 0; padding:0; list-style:none; }
 .rich-text li { position:relative; padding-left:1.8em; margin:2px 0; text-align:justify; }
@@ -341,8 +348,8 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
     <!-- 1. Sampul -->
     <div class="cover">
         <div class="cover-head">
-            <h1>LAPORAN PROGRAM KERJA MADRASAH</h1>
-            <h2>(LAPORAN PKM)</h2>
+            <h1>LAPORAN PELAKSANAAN PROGRAM KERJA</h1>
+            <h2>MADRASAH <?= htmlspecialchars($nama_madrasah) ?></h2>
             <div class="periode">TAHUN AJARAN <?= htmlspecialchars($tahun_ajaran) ?></div>
         </div>
         <div class="cover-logo">
@@ -377,15 +384,17 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
     </table>
     <?php $pk_nomor = trim((string)($pkm_doc['nomor_dokumen'] ?? ''));
     if ($pk_nomor !== ''): ?>
-        <p class="note">Program Kerja Madrasah ini disusun dengan Nomor <?= htmlspecialchars($pk_nomor) ?> untuk Tahun Ajaran <?= htmlspecialchars($tahun_ajaran) ?>.</p>
+        <p class="note">Laporan Pelaksanaan Program Kerja <?= htmlspecialchars($nama_madrasah) ?> disusun untuk Tahun Ajaran <?= htmlspecialchars($tahun_ajaran) ?>.</p>
     <?php elseif ($rkjm_doc && !empty($rkjm_doc['nomor_dokumen'])): ?>
-        <p class="note">Program Kerja Madrasah ini disusun sebagai penjabaran RKJM Nomor <?= htmlspecialchars((string)$rkjm_doc['nomor_dokumen']) ?> (<?= (int)$rkjm_doc['tahun_awal'] ?>–<?= (int)$rkjm_doc['tahun_akhir'] ?>).</p>
+        <p class="note">Laporan ini memuat hasil pelaksanaan program, ketercapaian target, realisasi kegiatan dan anggaran, evaluasi, serta tindak lanjut Tahun Ajaran <?= htmlspecialchars($tahun_ajaran) ?>.</p>
     <?php endif; ?>
 
     <!-- 3. Lembar Pengesahan -->
     <?php $pk_kec = trim((string)($pkm_doc['kecamatan'] ?? '')); ?>
     <h2 data-sec="lembar-pengesahan">Lembar Pengesahan</h2>
-    <p>Setelah mendapat pertimbangan dan persetujuan dari Komite Madrasah dan Pengawas Madrasah Kecamatan <?= htmlspecialchars($pk_kec !== '' ? $pk_kec : '................................') ?>, maka Program Kerja Madrasah (PKM) ini mulai diberlakukan pada Tahun Ajaran <?= htmlspecialchars($tahun_ajaran) ?>.</p>
+    <p>Laporan Pelaksanaan Program Kerja <?= htmlspecialchars($nama_madrasah) ?> Tahun Ajaran <?= htmlspecialchars($tahun_ajaran) ?> ini telah disusun sebagai bentuk pertanggungjawaban atas pelaksanaan program dan kegiatan madrasah selama periode tersebut.</p>
+     <p>Laporan ini memuat hasil pelaksanaan program, tingkat ketercapaian target, realisasi kegiatan dan anggaran, serta evaluasi dan tindak lanjut sebagai bahan perbaikan dan pengembangan madrasah pada periode berikutnya.</p>
+     <p>Setelah dilakukan pemeriksaan dan pembahasan, laporan ini dinyatakan telah diketahui dan diterima sebagai dokumen pertanggungjawaban pelaksanaan Program Kerja <?= htmlspecialchars($nama_madrasah) ?>.</p>
     <?php $pk_tanggal = trim((string)($pkm_doc['tanggal_penyusunan'] ?? ''));
     $tanggal_pk = $pk_tanggal !== '' ? date('d F Y', strtotime($pk_tanggal)) : '........................'; ?>
     <p style="text-align:right;margin-top:14px"><?= htmlspecialchars($kota !== '' ? $kota : '....................') ?>, <?= htmlspecialchars($tanggal_pk) ?></p>
@@ -423,10 +432,10 @@ $logoPath = $logo !== '' ? '../assets/img/' . basename($logo) : '';
     </table>
 
     <!-- 4. Kata Pengantar -->
-    <h2 data-sec="kata-pengantar">Kata Pengantar</h2>
-    <div class="rich-text"><?php
-        $kp = pk_text($pkm_doc, $rkjm_doc, 'kata_pengantar', $school, $tahun_ajaran);
-        echo $kp !== '' ? cetak_pk_rich($kp) : '<p>Puji syukur ke hadirat Tuhan Yang Maha Esa atas terselesaikannya Program Kerja Madrasah (PKM) ' . htmlspecialchars($nama_madrasah) . ' Tahun Ajaran ' . htmlspecialchars($tahun_ajaran) . '. Dokumen ini disusun sebagai acuan pelaksanaan program dan kegiatan madrasah dalam satu tahun ajaran, sekaligus penjabaran dari Rencana Kerja Jangka Menengah (RKJM) madrasah.</p><p>Program Kerja Madrasah memuat arah pengembangan, prioritas program, jadwal pelaksanaan, penanggung jawab, kebutuhan anggaran, serta mekanisme monitoring dan evaluasi. Seluruh program disusun secara partisipatif bersama pendidik, tenaga kependidikan, dan Komite Madrasah sebagai wujud komitmen bersama dalam meningkatkan mutu pendidikan madrasah.</p><p>Ucapan terima kasih disampaikan kepada seluruh pihak yang telah mendukung penyusunan dokumen ini. Semoga Program Kerja Madrasah ini bermanfaat bagi kemajuan madrasah dan dapat dipertanggungjawabkan kepada seluruh pemangku kepentingan.</p>';
+    <h2 data-sec="kata-pengantar" style="margin-bottom:24px;">Kata Pengantar</h2>
+    <div class="rich-text" style="padding-top:12px;"><?php
+        $kp = '<p>Puji syukur ke hadirat Tuhan Yang Maha Esa atas tersusunnya Laporan Pelaksanaan Program Kerja ' . htmlspecialchars($nama_madrasah) . ' Tahun Ajaran ' . htmlspecialchars($tahun_ajaran) . '.</p><p>Laporan ini disusun sebagai bentuk pertanggungjawaban atas pelaksanaan program dan kegiatan madrasah selama periode pelaporan. Laporan memuat hasil pelaksanaan program, tingkat ketercapaian target, realisasi kegiatan dan anggaran, evaluasi pelaksanaan, serta tindak lanjut.</p><p>Penyusunan laporan ini diharapkan menjadi bahan evaluasi, perbaikan, dan pengembangan madrasah pada periode berikutnya. Ucapan terima kasih disampaikan kepada seluruh pihak yang telah berkontribusi dalam pelaksanaan dan penyusunan laporan ini.</p><p>Semoga Laporan Pelaksanaan Program Kerja ini bermanfaat dan dapat dipertanggungjawabkan kepada seluruh pemangku kepentingan madrasah.</p>';
+        echo $kp;
     ?></div>
 
     <!-- 5. Daftar Isi -->

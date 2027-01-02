@@ -96,7 +96,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_guru']) && isse
     $nuptk = sanitizeInput($_POST['nuptk']);
     $tempat_lahir = sanitizeInput($_POST['tempat_lahir']);
     $tanggal_lahir = !empty($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : null;
-    $jenis_kelamin = sanitizeInput($_POST['jenis_kelamin']);
+    $jenis_kelamin = strtoupper(trim(sanitizeInput($_POST['jenis_kelamin'] ?? '')));
+    if (in_array($jenis_kelamin, ['LAKI-LAKI', 'LAKI', 'PRIA'], true)) $jenis_kelamin = 'L';
+    if (in_array($jenis_kelamin, ['PEREMPUAN', 'WANITA'], true)) $jenis_kelamin = 'P';
     $pendidikan = normalizeGuruPendidikan($_POST['pendidikan'] ?? '');
     $password = $_POST['password'] ?? '';
     $mengajar = isset($_POST['mengajar']) ? json_encode($_POST['mengajar']) : null;
@@ -501,7 +503,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['add_guru'])) {
     $nuptk = sanitizeInput($_POST['nuptk']);
     $tempat_lahir = sanitizeInput($_POST['tempat_lahir']);
     $tanggal_lahir = !empty($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : null;
-    $jenis_kelamin = sanitizeInput($_POST['jenis_kelamin']);
+    $jenis_kelamin = strtoupper(trim(sanitizeInput($_POST['jenis_kelamin'] ?? '')));
+    if (in_array($jenis_kelamin, ['LAKI-LAKI', 'LAKI', 'PRIA'], true)) $jenis_kelamin = 'L';
+    if (in_array($jenis_kelamin, ['PEREMPUAN', 'WANITA'], true)) $jenis_kelamin = 'P';
     $pendidikan = normalizeGuruPendidikan($_POST['pendidikan'] ?? '');
     $password = $_POST['password'];
     $mengajar = isset($_POST['mengajar']) ? json_encode($_POST['mengajar']) : null;
@@ -600,7 +604,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_guru']) && !iss
     $nuptk = sanitizeInput($_POST['nuptk']);
     $tempat_lahir = sanitizeInput($_POST['tempat_lahir']);
     $tanggal_lahir = !empty($_POST['tanggal_lahir']) ? $_POST['tanggal_lahir'] : null;
-    $jenis_kelamin = sanitizeInput($_POST['jenis_kelamin']);
+    $jenis_kelamin = strtoupper(trim(sanitizeInput($_POST['jenis_kelamin'] ?? '')));
+    if (in_array($jenis_kelamin, ['LAKI-LAKI', 'LAKI', 'PRIA'], true)) $jenis_kelamin = 'L';
+    if (in_array($jenis_kelamin, ['PEREMPUAN', 'WANITA'], true)) $jenis_kelamin = 'P';
     $pendidikan = normalizeGuruPendidikan($_POST['pendidikan'] ?? '');
     $password = $_POST['password'];
     $mengajar = isset($_POST['mengajar']) ? json_encode($_POST['mengajar']) : null;
@@ -1815,8 +1821,8 @@ function setImportType(type) {
                                                 <label>Jenis Kelamin</label>
                                                 <select class="form-control" name="jenis_kelamin" required>
                                                     <option value="">Pilih Jenis Kelamin</option>
-                                                    <option value="Laki-laki" ' . ($teacher['jenis_kelamin'] == 'Laki-laki' ? 'selected' : '') . '>Laki-laki</option>
-                                                    <option value="Perempuan" ' . ($teacher['jenis_kelamin'] == 'Perempuan' ? 'selected' : '') . '>Perempuan</option>
+                                                    <option value="Laki-laki" ' . (in_array(strtoupper(trim((string)$teacher['jenis_kelamin'])), ['L', 'LAKI-LAKI', 'LAKI', 'PRIA'], true) ? 'selected' : '') . '>Laki-laki</option>
+                                                    <option value="Perempuan" ' . (in_array(strtoupper(trim((string)$teacher['jenis_kelamin'])), ['P', 'PEREMPUAN', 'WANITA'], true) ? 'selected' : '') . '>Perempuan</option>
                                                 </select>
                                             </div>
                                         </div>

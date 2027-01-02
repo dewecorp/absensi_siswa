@@ -257,7 +257,10 @@ body { font-family: Arial, Helvetica, sans-serif; color:#111; font-size:12pt; li
 .sheet .pgnum { position:absolute; bottom:9mm; right:20mm; text-align:right; font-size:11pt; color:#333; }
 h1,h2,h3,h4 { font-family: Arial, Helvetica, sans-serif; margin:0 0 8px; }
 h1 { font-size:20pt; text-align:center; }
-h2 { font-size:14pt; font-weight:bold; text-align:center; text-transform:uppercase; letter-spacing:.4px; margin:26px 0 10px; }
+h2 { font-size:14pt; font-weight:bold; text-align:center; text-transform:uppercase; letter-spacing:.4px; margin:26px 0 20px; }
+h2 + p, h2 + table, h2 + .toc, h2 + .rich-text, h2 + h3 { margin-top:16px !important; padding-top:8px; }
+h3 + p, h3 + table, h3 + .toc, h3 + .rich-text { margin-top:12px !important; padding-top:6px; }
+.sheet > h2 + .toc { padding-top:12px; }
 h2[data-bab]::before { content: attr(data-bab); display:block; margin-bottom:6px; }
 .sheet > h2 { page-break-before:always; }
 .sheet > .cover + h2 { page-break-before:auto; }
@@ -306,6 +309,7 @@ tbody th { text-align:left; }
 .toc .lvl1 { font-weight:bold; }
 .toc .lvl2 { margin-left:22px; }
 .rich-text { margin-left:var(--cx); }
+h2 + .rich-text { padding-top:12px; }
 .rich-text p { margin:0 0 6px; text-indent:1.25cm; }
 .rich-text ol, .rich-text ul { margin:6px 0; padding:0; list-style:none; }
 .rich-text li { position:relative; padding-left:1.8em; margin:2px 0; text-align:justify; }
