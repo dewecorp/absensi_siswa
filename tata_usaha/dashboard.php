@@ -26,8 +26,8 @@ $result = $stmt->fetch(PDO::FETCH_ASSOC);
 $total_kelas = isset($result['total_kelas']) ? (int)$result['total_kelas'] : 0;
 
 $stmt = $pdo->query("SELECT COUNT(*) as total_guru,
-                             SUM(CASE WHEN jenis_kelamin = 'Laki-laki' THEN 1 ELSE 0 END) as total_laki,
-                             SUM(CASE WHEN jenis_kelamin = 'Perempuan' THEN 1 ELSE 0 END) as total_perempuan
+                             SUM(CASE WHEN UPPER(LEFT(TRIM(jenis_kelamin),1)) = 'L' THEN 1 ELSE 0 END) as total_laki,
+                             SUM(CASE WHEN UPPER(LEFT(TRIM(jenis_kelamin),1)) = 'P' THEN 1 ELSE 0 END) as total_perempuan
                       FROM tb_guru");
 $result = $stmt->fetch(PDO::FETCH_ASSOC);
 $total_guru = isset($result['total_guru']) ? (int)$result['total_guru'] : 0;

@@ -152,7 +152,7 @@ if (isset($_GET['msg'])) {
 }
 
 // Get Male Teachers
-$stmt = $pdo->query("SELECT id_guru, nama_guru FROM tb_guru WHERE jenis_kelamin = 'Laki-laki' ORDER BY nama_guru ASC");
+$stmt = $pdo->query("SELECT id_guru, nama_guru FROM tb_guru WHERE UPPER(LEFT(TRIM(jenis_kelamin),1)) = 'L' ORDER BY nama_guru ASC");
 $male_teachers = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $days = getUrutanHariPilihanModal7Hari($pdo);
