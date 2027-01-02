@@ -445,6 +445,13 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 
     $deleteResult = deleteGuruById($pdo, $_POST['id_guru'] ?? '');
 
     if ($deleteResult['ok']) {
+        // Rapikan modul gaji segera: baris guru yang dihapus tidak boleh
+        // tertinggal sebagai "guru hantu" pada daftar gaji pokok/legger.
+        try {
+            gaji_sync_guru_modul($pdo);
+        } catch (Throwable $e) {
+            error_log('Sinkronisasi gaji setelah hapus guru gagal: ' . $e->getMessage());
+        }
         $username = isset($_SESSION['username']) ? $_SESSION['username'] : 'system';
         $log_result = logActivity($pdo, $username, 'Hapus Guru', "Menghapus data guru: {$deleteResult['name']}");
         if (!$log_result) {
@@ -486,6 +493,11 @@ if ((isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET') == 
         }
 
         if ($deleted_count > 0) {
+            try {
+                gaji_sync_guru_modul($pdo);
+            } catch (Throwable $e) {
+                error_log('Sinkronisasi gaji setelah bulk hapus guru gagal: ' . $e->getMessage());
+            }
             $messageText = "Berhasil menghapus $deleted_count data guru!";
             if (!empty($deleteErrors)) {
                 $messageText .= ' ' . implode(' ', array_unique($deleteErrors));

@@ -36,7 +36,7 @@ $result = $conn->query($sql);
 $potongan = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
 
 // Get all teachers for dropdown
-$sql = "SELECT id, nama_lengkap FROM guru ORDER BY nama_lengkap ASC";
+$sql = "SELECT id, nama_lengkap FROM guru WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru) ORDER BY nama_lengkap ASC";
 $all_guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
 ?>
 

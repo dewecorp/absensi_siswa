@@ -113,7 +113,7 @@ if (!function_exists('gaji_ringkasan_data')) {
         $stats = [];
 
         // Total guru
-        $result = $conn->query("SELECT COUNT(*) as total FROM guru");
+        $result = $conn->query("SELECT COUNT(*) as total FROM guru WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru)");
         $stats['total_guru'] = $result ? (int) ($result->fetch_assoc()['total'] ?? 0) : 0;
 
         // Periode aktif dari settings
@@ -171,7 +171,7 @@ if (!function_exists('gaji_ringkasan_data')) {
 
             // Gaji pokok: jumlahkan baris "berjalan" tiap guru (tanpa menghitung riwayat per-periode)
             $total_pokok = 0;
-            $guru_pokok = $conn->query("SELECT id FROM guru ORDER BY id");
+            $guru_pokok = $conn->query("SELECT id FROM guru WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru) ORDER BY id");
             if ($guru_pokok) {
                 while ($g_row = $guru_pokok->fetch_assoc()) {
                     $total_pokok += gaji_ambil_gaji_pokok_modul($conn, (int) $g_row['id'], $periode_aktif ?? '');

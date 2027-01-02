@@ -23,7 +23,7 @@ $stmt->execute();
 $details = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
 // Get all teachers
-$sql = "SELECT * FROM guru ORDER BY nama_lengkap";
+$sql = "SELECT * FROM guru WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru) ORDER BY nama_lengkap";
 $guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
 ?>
 

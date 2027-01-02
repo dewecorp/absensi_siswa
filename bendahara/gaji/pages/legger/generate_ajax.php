@@ -49,7 +49,7 @@ try {
     $stmt_potongan->close();
     
     // Get all teachers with masa_bakti
-    $sql = "SELECT id, nama_lengkap, masa_bakti FROM guru ORDER BY nama_lengkap";
+    $sql = "SELECT id, nama_lengkap, masa_bakti FROM guru WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru) ORDER BY nama_lengkap";
     $result_guru = $conn->query($sql);
     if (!$result_guru) {
         throw new Exception('Gagal mengambil data guru: ' . $conn->error);

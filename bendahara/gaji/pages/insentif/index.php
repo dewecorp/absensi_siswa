@@ -55,7 +55,7 @@ $sql = "SELECT * FROM insentif WHERE aktif = 1 ORDER BY nama_insentif ASC";
 $result = $conn->query($sql);
 $insentif_aktif = $result ? $result->fetch_all(MYSQLI_ASSOC) : [];
 
-$sql = "SELECT id, nama_lengkap FROM guru ORDER BY nama_lengkap ASC";
+$sql = "SELECT id, nama_lengkap FROM guru WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru) ORDER BY nama_lengkap ASC";
 $all_guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
 
 $sql = "SELECT DISTINCT g.id AS guru_id, g.nama_lengkap

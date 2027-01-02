@@ -13,6 +13,7 @@ $honor_per_jam = floatval($settings['honor_per_jam'] ?? 0);
 // Get all teachers with their jumlah_jam_mengajar
 $sql = "SELECT id, nama_lengkap, jumlah_jam_mengajar 
         FROM guru 
+        WHERE EXISTS (SELECT 1 FROM tb_guru t WHERE t.id_guru = guru.simad_id_guru)
         ORDER BY LOWER(TRIM(nama_lengkap)) ASC, nama_lengkap ASC";
 $guru = $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
 
