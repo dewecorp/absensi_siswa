@@ -159,7 +159,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['ubah_password'])) {
     } elseif (strlen($new_password) < 6) {
         $message = ['type' => 'warning', 'text' => 'Password baru minimal 6 karakter!'];
     } else {
-        if ($teacher['password'] && password_verify($current_password, $teacher['password'])) {
+        if (verifyPassword($current_password, $teacher['password'] ?? null)) {
             $hashed_password = hashPassword($new_password);
             $stmt = $pdo->prepare("UPDATE tb_guru SET password=?, password_plain=? WHERE id_guru=?");
             if ($stmt->execute([$hashed_password, $new_password, $teacher['id_guru']])) {

@@ -183,7 +183,6 @@ function diskusi_fetch_link_meta(string $url): array {
             curl_setopt($ch, CURLOPT_ENCODING, '');
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             $html = (string)curl_exec($ch);
-            curl_close($ch);
         } else {
             $ctx = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 4, 'header' => "User-Agent: Mozilla/5.0 (SIMAD Link Preview)\r\n", 'follow_location' => 1, 'max_redirects' => 3]]);
             $html = (string)@file_get_contents($url, false, $ctx, 0, 300000);

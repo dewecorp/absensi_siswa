@@ -1891,7 +1891,6 @@ class PembayaranClient {
 
         $response = curl_exec($ch);
         $error = curl_error($ch);
-        curl_close($ch);
 
         if ($response === false) {
             return [
@@ -3124,7 +3123,16 @@ function hashPassword(string $password): string {
 }
 
 // Function to verify password
-function verifyPassword(string $password, string $hash): bool {
+// Hash NULL/kosong berarti akun belum punya password: login DITOLAK.
+// Tidak ada fallback ke password_plain, teks biasa, md5, atau password default.
+function verifyPassword(string $password, ?string $hash): bool {
+    if ($hash === null) {
+        return false;
+    }
+    $hash = trim($hash);
+    if ($hash === '') {
+        return false;
+    }
     return password_verify($password, $hash);
 }
 

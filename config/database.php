@@ -1,35 +1,85 @@
 <?php
-// Database configuration with environment detection.
-// Di hosting, isi environment variable DB_HOST, DB_USER, DB_PASS, DB_NAME jika tersedia.
-$env = static function (string $key, string $fallback): string {
+// Konfigurasi database SIMAD.
+// Kredensial TIDAK disimpan di file ini. Urutan sumber:
+//   1. environment variable: DB_HOST, DB_USER, DB_PASS, DB_NAME
+//   2. file config/database.local.php (tidak ikut git, untuk hosting tanpa env var)
+//   3. default lokal untuk Laragon/XAMPP (host .test/.local/localhost atau CLI)
+$simadEnv = static function (string $key): ?string {
     $value = getenv($key);
-    return ($value !== false && $value !== '') ? $value : $fallback;
+    if ($value !== false && $value !== '') {
+        return $value;
+    }
+    if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+        return (string) $_ENV[$key];
+    }
+    if (isset($_SERVER[$key]) && $_SERVER[$key] !== '') {
+        return (string) $_SERVER[$key];
+    }
+    return null;
+};
+
+$simadLocalConfig = [];
+$simadLocalConfigFile = __DIR__ . '/database.local.php';
+if (is_file($simadLocalConfigFile)) {
+    $simadLoaded = require $simadLocalConfigFile;
+    if (is_array($simadLoaded)) {
+        $simadLocalConfig = $simadLoaded;
+    }
+}
+
+$simadPick = static function (string $key, string $fallback) use ($simadEnv, $simadLocalConfig): string {
+    $fromEnv = $simadEnv($key);
+    if ($fromEnv !== null) {
+        return $fromEnv;
+    }
+    if (isset($simadLocalConfig[$key]) && $simadLocalConfig[$key] !== '') {
+        return (string) $simadLocalConfig[$key];
+    }
+    return $fallback;
 };
 
 $host = $_SERVER['HTTP_HOST'] ?? '';
-$isCli = (php_sapi_name() === 'cli');
-if ($isCli || $host == 'localhost' || $host == '127.0.0.1' || strpos($host, '.test') !== false || strpos($host, '.local') !== false) {
-    // Local environment (Laragon, XAMPP, etc.)
-    define('DB_HOST', $env('DB_HOST', 'localhost'));
-    define('DB_USER', $env('DB_USER', 'root'));
-    define('DB_PASS', $env('DB_PASS', ''));
-    define('DB_NAME', $env('DB_NAME', 'db_absensi'));
-} else {
-    // Hosting environment
-    define('DB_HOST', $env('DB_HOST', 'localhost'));
-    define('DB_USER', $env('DB_USER', 'kvzveyrg_simad'));
-    define('DB_PASS', $env('DB_PASS', 'sultanfattah26'));
-    define('DB_NAME', $env('DB_NAME', 'kvzveyrg_simad'));
-}
+$isCli = (PHP_SAPI === 'cli');
+$isLocalHost = $isCli || $host === 'localhost' || $host === '127.0.0.1'
+    || strpos($host, '.test') !== false || strpos($host, '.local') !== false;
 
 date_default_timezone_set('Asia/Jakarta');
 
+if ($isLocalHost) {
+    // Lingkungan lokal (Laragon, XAMPP).
+    define('DB_HOST', $simadPick('DB_HOST', 'localhost'));
+    define('DB_USER', $simadPick('DB_USER', 'root'));
+    define('DB_PASS', $simadPick('DB_PASS', ''));
+    define('DB_NAME', $simadPick('DB_NAME', 'db_absensi'));
+} else {
+    // Hosting: kredensial wajib berasal dari env var atau config/database.local.php.
+    define('DB_HOST', $simadPick('DB_HOST', 'localhost'));
+    define('DB_USER', $simadPick('DB_USER', ''));
+    define('DB_PASS', $simadPick('DB_PASS', ''));
+    define('DB_NAME', $simadPick('DB_NAME', ''));
+
+    if (DB_USER === '' || DB_NAME === '') {
+        error_log('simad: kredensial database belum diatur (env DB_USER/DB_NAME atau config/database.local.php).');
+        http_response_code(500);
+        die('Konfigurasi database belum lengkap. Silakan hubungi administrator.');
+    }
+}
+
+unset($simadEnv, $simadPick, $simadLocalConfig, $simadLocalConfigFile, $simadLoaded, $host, $isCli, $isLocalHost);
+
+
 try {
     // Tambahkan charset utf8mb4 untuk stabilitas data di hosting Linux
+    // PHP 8.5 men-deprecate PDO::MYSQL_ATTR_INIT_COMMAND; penggantinya Pdo\Mysql::ATTR_INIT_COMMAND.
+    // Pakai konstanta baru bila tersedia, kalau tidak (PHP < 8.5) tetap pakai yang lama.
+    $initCmdAttr = defined('Pdo\\Mysql::ATTR_INIT_COMMAND')
+        ? \Pdo\Mysql::ATTR_INIT_COMMAND
+        : PDO::MYSQL_ATTR_INIT_COMMAND;
+
     $pdo = new PDO("mysql:host=" . DB_HOST . ";dbname=" . DB_NAME . ";charset=utf8mb4", DB_USER, DB_PASS, [
         // Matikan strict mode sehingga ENUM/VARCHAR tidak memicu warning 1265
         // saat nilai seperti 'Laki-laki'/'Perempuan' masih tersimpan di kolom lama.
-        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+07:00', sql_mode = ''",
+        $initCmdAttr => "SET time_zone = '+07:00', sql_mode = ''",
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
     ]);
     

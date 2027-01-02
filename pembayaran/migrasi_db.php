@@ -31,11 +31,18 @@ $targetUser = DB_USER;
 $targetPass = DB_PASS;
 
 $sourceHost = getenv('PEMBAYARAN_DB_HOST') ?: $targetHost;
-$sourceName = getenv('PEMBAYARAN_DB_NAME') ?: ($isLocal ? 'spp' : 'kvzveyrg_pembayaran');
-$sourceUser = getenv('PEMBAYARAN_DB_USER') ?: ($isLocal ? $targetUser : 'kvzveyrg_pembayaran');
+$sourceName = getenv('PEMBAYARAN_DB_NAME') ?: ($isLocal ? 'spp' : '');
+$sourceUser = getenv('PEMBAYARAN_DB_USER') ?: ($isLocal ? $targetUser : '');
 $sourcePass = getenv('PEMBAYARAN_DB_PASS') !== false
     ? (string)getenv('PEMBAYARAN_DB_PASS')
-    : ($isLocal ? $targetPass : 'sultanfattah26');
+    : ($isLocal ? $targetPass : '');
+
+// Kredensial DB lama tidak disimpan di file ini. Di hosting wajib diisi lewat env var.
+if (!$isLocal && ($sourceName === '' || $sourceUser === '')) {
+    exit("DB lama belum dikonfigurasi. Set environment variable PEMBAYARAN_DB_NAME, "
+        . "PEMBAYARAN_DB_USER, PEMBAYARAN_DB_PASS (dan PEMBAYARAN_DB_HOST bila berbeda) "
+        . "sebelum menjalankan migrasi ini.\n");
+}
 
 if (function_exists('mysqli_report')) {
     mysqli_report(MYSQLI_REPORT_OFF);

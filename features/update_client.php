@@ -306,7 +306,6 @@ if (!function_exists('simad_update_http_download')) {
             $ok = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $error = $ok === false ? (curl_error($ch) ?: 'download_failed') : null;
-            curl_close($ch);
             fclose($fh);
             if ($error !== null) return ['ok' => false, 'error' => $error];
             if ($status < 200 || $status >= 300) return ['ok' => false, 'error' => 'http_' . $status];
@@ -757,10 +756,14 @@ if (!function_exists('simad_update_backup_database')) {
         // Query tidak boleh dibuffer penuh di memori PHP: tabel absensi/activity_log
         // bisa puluhan MB dan memicu fatal memory exhausted (HTTP 500 tanpa JSON).
         $bufferedBefore = null;
-        if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+        // PHP 8.5 men-deprecate PDO::MYSQL_ATTR_*; penggantinya Pdo\Mysql::ATTR_*.
+        $bufAttr = defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY')
+            ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY
+            : (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY') ? \PDO::MYSQL_ATTR_USE_BUFFERED_QUERY : null);
+        if ($bufAttr !== null) {
             try {
-                $bufferedBefore = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
-                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+                $bufferedBefore = $pdo->getAttribute($bufAttr);
+                $pdo->setAttribute($bufAttr, false);
             } catch (Throwable $e) {
                 $bufferedBefore = null;
             }
@@ -782,12 +785,12 @@ if (!function_exists('simad_update_backup_database')) {
             fclose($fh);
             @unlink($target);
             if ($bufferedBefore !== null) {
-                try { $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $bufferedBefore); } catch (Throwable $ignore) {}
+                try { $pdo->setAttribute($bufAttr, $bufferedBefore); } catch (Throwable $ignore) {}
             }
             return ['ok' => false, 'error' => 'db_backup_failed', 'detail' => $e->getMessage()];
         }
         if ($bufferedBefore !== null) {
-            try { $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $bufferedBefore); } catch (Throwable $ignore) {}
+            try { $pdo->setAttribute($bufAttr, $bufferedBefore); } catch (Throwable $ignore) {}
         }
         fwrite($fh, "\nSET FOREIGN_KEY_CHECKS=1;\n");
         fclose($fh);

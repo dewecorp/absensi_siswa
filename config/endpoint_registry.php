@@ -215,7 +215,6 @@ if (!function_exists('endpoint_fetch_url')) {
             $err = (string)curl_error($ch);
             $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
             $hsize = (int)curl_getinfo($ch, CURLINFO_HEADER_SIZE);
-            curl_close($ch);
             if ($resp === false) return [false, $code, $err !== '' ? $err : 'connect failed', $url];
             $body = substr($resp, $hsize);
             if (!in_array($code, [301, 302, 303, 307, 308], true)) return [$body, $code, '', $url];

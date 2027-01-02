@@ -7,6 +7,9 @@ vendor/
 .env.local
 .env.*.local
 
+# Kredensial database hosting (berisi password, jangan masuk git)
+config/database.local.php
+
 # IDE files
 .vscode/
 .idea/

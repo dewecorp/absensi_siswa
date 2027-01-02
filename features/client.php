@@ -58,7 +58,6 @@ if (!function_exists('simad_feature_http_json')) {
             $responseBody = curl_exec($ch);
             $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $error = $responseBody === false ? (curl_error($ch) ?: 'request_failed') : null;
-            curl_close($ch);
             return [
                 'status' => $status,
                 'body' => is_string($responseBody) ? $responseBody : '',

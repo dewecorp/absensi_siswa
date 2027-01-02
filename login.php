@@ -64,7 +64,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $stmt = $pdo->prepare("SELECT * FROM tb_pengguna WHERE username = ?");
     $stmt->execute([$login_identifier]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
-    if ($user && verifyPassword($password, $user['password'])) {
+    if ($user && verifyPassword($password, $user['password'] ?? null)) {
         $authenticated = true;
         $user_data = $user;
         $user_type = 'pengguna';
@@ -78,7 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         if ($guru) {
             $auth_guru = false;
             // A. Cek Password Hash
-            if (!empty($guru['password']) && password_verify($password, $guru['password'])) {
+            if (verifyPassword($password, $guru['password'] ?? null)) {
                 $auth_guru = true;
             }
             
@@ -97,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         $siswa = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($siswa) {
             $auth_siswa = false;
-            if (!empty($siswa['password']) && password_verify($password, $siswa['password'])) $auth_siswa = true;
+            if (verifyPassword($password, $siswa['password'] ?? null)) $auth_siswa = true;
             
             if ($auth_siswa) {
                 $authenticated = true;

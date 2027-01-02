@@ -128,7 +128,6 @@ if (!function_exists('bina_img_b64')) {
                 curl_setopt($ch, CURLOPT_USERAGENT, 'SIMAD-Madrasah/1.0');
                 $data = curl_exec($ch);
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-                curl_close($ch);
                 if ($code !== 200 || !is_string($data) || strlen($data) < 500) $data = false;
             } else {
                 $ctx = stream_context_create(['http' => ['timeout' => 15, 'user_agent' => 'SIMAD-Madrasah/1.0']]);

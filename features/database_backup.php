@@ -515,10 +515,15 @@ if (!function_exists('simad_db_backup_dump_pdo')) {
         $bufferedBefore = null;
         $tables = 0;
         try {
-            if (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY')) {
+            // PHP 8.5 men-deprecate PDO::MYSQL_ATTR_*; penggantinya Pdo\Mysql::ATTR_*.
+            // Guard ini tetap jalan di PHP lama (termasuk hosting < 8.5).
+            $bufAttr = defined('Pdo\\Mysql::ATTR_USE_BUFFERED_QUERY')
+                ? \Pdo\Mysql::ATTR_USE_BUFFERED_QUERY
+                : (defined('PDO::MYSQL_ATTR_USE_BUFFERED_QUERY') ? \PDO::MYSQL_ATTR_USE_BUFFERED_QUERY : null);
+            if ($bufAttr !== null) {
                 try {
-                    $bufferedBefore = $pdo->getAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
-                    $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
+                    $bufferedBefore = $pdo->getAttribute($bufAttr);
+                    $pdo->setAttribute($bufAttr, false);
                 } catch (Throwable $e) {
                     $bufferedBefore = null;
                 }
@@ -577,7 +582,7 @@ if (!function_exists('simad_db_backup_dump_pdo')) {
         } catch (Throwable $e) {
             if ($bufferedBefore !== null) {
                 try {
-                    $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $bufferedBefore);
+                    $pdo->setAttribute($bufAttr, $bufferedBefore);
                 } catch (Throwable $ignore) {
                 }
             }
@@ -587,7 +592,7 @@ if (!function_exists('simad_db_backup_dump_pdo')) {
         }
         if ($bufferedBefore !== null) {
             try {
-                $pdo->setAttribute(PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $bufferedBefore);
+                $pdo->setAttribute($bufAttr, $bufferedBefore);
             } catch (Throwable $ignore) {
             }
         }

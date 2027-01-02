@@ -106,7 +106,6 @@ if (!function_exists('ai_http_post_json')) {
             $body = curl_exec($ch);
             $err = (string)curl_error($ch);
             $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
             return [$code, (string)$body, $err];
         }
         $ctx = stream_context_create([
@@ -4571,7 +4570,6 @@ if (!function_exists('ai_generate_perangkat_batch')) {
                 $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
                 $cerr = (string)curl_error($ch);
                 curl_multi_remove_handle($mh, $ch);
-                curl_close($ch);
                 if ($code >= 200 && $code < 300) {
                     $j = json_decode($body, true);
                     $text = '';
@@ -4924,7 +4922,6 @@ if (!function_exists('ai_http_get')) {
             ]);
             $body = curl_exec($ch);
             $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            curl_close($ch);
             return [$code, (string)$body];
         }
         $ctx = stream_context_create([
